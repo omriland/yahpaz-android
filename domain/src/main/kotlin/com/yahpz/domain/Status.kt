@@ -53,7 +53,27 @@ fun overlayMissingKmOnDoneStamp(stamp: StampDescriptor, missingKm: Boolean): Sta
         stamp
     }
 
-fun cancelledStamp(): StampDescriptor = StampDescriptor("בוטל", StampTone.DRAFT)
+const val AWAITING_DOCUMENTATION_LABEL = "ממתין לתיעוד"
+const val CANCELLED_AWAITING_DOCUMENTATION_LABEL = "בוטל, ממתין לתיעוד"
+
+/**
+ * Cancelled stamp. A cancellation that still needs documentation keeps that
+ * need in the label, because בוטל alone hides ממתין לתיעוד.
+ */
+fun cancelledStamp(awaitingDocumentation: Boolean = false): StampDescriptor =
+    StampDescriptor(
+        if (awaitingDocumentation) CANCELLED_AWAITING_DOCUMENTATION_LABEL else "בוטל",
+        StampTone.DRAFT,
+    )
+
+/**
+ * Surfaces that replace the status with בוטל when the event is cancelled.
+ * Waiting for documentation stays visible. Every other status stays בוטל.
+ */
+fun cancelledEventStamp(documentation: StampDescriptor, isCancelled: Boolean): StampDescriptor {
+    if (!isCancelled) return documentation
+    return cancelledStamp(documentation.label == AWAITING_DOCUMENTATION_LABEL)
+}
 
 fun participationStamp(status: ParticipationStatus, isViewer: Boolean): StampDescriptor {
     if (status == ParticipationStatus.DONE) return StampDescriptor("הושלם", StampTone.DONE)

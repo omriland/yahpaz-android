@@ -55,7 +55,7 @@ import com.yahpz.domain.MINE_PENDING_EMPTY_VIEW_LOGGED
 import com.yahpz.domain.OVERDUE_FILL_CARD_TIP
 import com.yahpz.domain.MineListEvent
 import com.yahpz.domain.ParticipationStatus
-import com.yahpz.domain.cancelledStamp
+import com.yahpz.domain.cancelledEventStamp
 import com.yahpz.domain.formatDate
 import com.yahpz.domain.isMineFillOverdue
 import com.yahpz.domain.israelToday
@@ -499,11 +499,12 @@ private fun EventCard(
     val mine = userId?.let { event.ownParticipation(it) } ?: ParticipationStatus.PENDING
     val ownKm = userId?.let { event.ownTotalKm(it) }
     val missingLead = event.origin != "shift" && eventMissingLeadDoneDetails(event.endedAt)
-    val stamp = when {
-        event.isCancelled -> cancelledStamp()
-        event.isShiftBorn -> event.shiftBornStamp
-        else -> mineParticipationStamp(mine, ownKm, missingLead)
+    val documentation = if (event.isShiftBorn) {
+        event.shiftBornStamp
+    } else {
+        mineParticipationStamp(mine, ownKm, missingLead)
     }
+    val stamp = cancelledEventStamp(documentation, event.isCancelled)
     // The overdue clock does not run for shift-born events (server skips them too).
     val overdue = !event.isShiftBorn && isMineFillOverdue(
         isCancelled = event.isCancelled,
