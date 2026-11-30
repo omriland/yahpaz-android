@@ -90,7 +90,7 @@ import com.yahpz.domain.leadEnteredStamp
 import com.yahpz.domain.UNIT_EVENTS_LOAD_FAILED
 import com.yahpz.domain.canDeleteUnassignedEvent
 import com.yahpz.domain.canRemoveFromMyActive
-import com.yahpz.domain.cancelledStamp
+import com.yahpz.domain.cancelledEventStamp
 import com.yahpz.domain.eventHasMissingResponderKm
 import com.yahpz.domain.reportingDocumentationStamp
 import com.yahpz.domain.fieldsMatchQuery
@@ -1168,14 +1168,16 @@ private fun treatedPlatesLabel(plates: List<EventTreatedPlateRow>): String =
     }.joinToString(", ")
 
 /** The event's stamp as this viewer sees it: a lead whose part is done reads הוזן בהצלחה. */
-private fun unitEventStamp(event: EventListItem, viewerId: String?): StampDescriptor = when {
-    event.isCancelled -> cancelledStamp()
-    event.isShiftBorn -> event.shiftBornStamp
-    else -> {
-        val snapshot = event.asIncompleteSnapshot()
-        leadEnteredAwaitingStamp(snapshot, viewerId)
-            ?: reportingDocumentationStamp(event.status, eventHasMissingResponderKm(snapshot))
+private fun unitEventStamp(event: EventListItem, viewerId: String?): StampDescriptor {
+    val documentation = when {
+        event.isShiftBorn -> event.shiftBornStamp
+        else -> {
+            val snapshot = event.asIncompleteSnapshot()
+            leadEnteredAwaitingStamp(snapshot, viewerId)
+                ?: reportingDocumentationStamp(event.status, eventHasMissingResponderKm(snapshot))
+        }
     }
+    return cancelledEventStamp(documentation, event.isCancelled)
 }
 
 /**
