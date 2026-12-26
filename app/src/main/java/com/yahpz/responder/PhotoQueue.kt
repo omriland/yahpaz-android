@@ -50,6 +50,9 @@ object PhotoQueue {
     private var context: Context? = null
     private var prefs: SharedPreferences? = null
 
+    /** Sends one photo. Replaced in tests. */
+    internal var sendPhoto: suspend (QueuedPhoto) -> PhotoUploadOutcome = YahpazAPI::sendQueuedPhoto
+
     val photos: StateFlow<List<QueuedPhoto>> = queue.asStateFlow()
 
     fun init(appContext: Context) {
@@ -94,19 +97,22 @@ object PhotoQueue {
     /** True when nothing is left that a later try could send. */
     suspend fun sendAll(): Boolean = sending.withLock {
         val userId = YahpazAPI.sessionUserId() ?: return true
+        if (YahpazAPI.isSignInWaitingForConnection()) return queue.value.none { it.userId == userId }
         val tried = mutableSetOf<String>()
+        var allSettled = true
         var photo = nextQueuedPhoto(queue.value, userId, tried)
         while (photo != null) {
             tried += photo.id
             if (!photo.isUploaded) replace(photo.copy(state = QueuedPhotoState.UPLOADING))
-            val outcome = YahpazAPI.sendQueuedPhoto(photo)
+            val outcome = sendPhoto(photo)
             val settled = settleQueuedPhoto(photo, outcome, System.currentTimeMillis())
             if (settled == null) remove(photo.id) else replace(settled)
             if (settled?.isUploaded == true) File(photo.filePath).delete()
-            if (outcome == PhotoUploadOutcome.TryLater) return false
+            // The next one still gets its turn: a heavy video must not hold up the photos behind it.
+            if (outcome == PhotoUploadOutcome.TryLater) allSettled = false
             photo = nextQueuedPhoto(queue.value, userId, tried)
         }
-        true
+        allSettled
     }
 
     private fun scheduleForConnection() {

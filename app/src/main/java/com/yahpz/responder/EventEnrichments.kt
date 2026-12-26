@@ -75,6 +75,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -313,18 +314,22 @@ private fun EnrichmentComposer(
     }
 
     fun submit() {
+        val sent = draft
         scope.launch {
             saving = true
-            val error = add(eventId, enrichmentBodyForSave(draft.text), draft.images)
-            saving = false
-            if (error != null) {
-                onToast(error, StampTone.PENDING)
-                return@launch
+            // Closing the sheet must not cut the send in half. Meanwhile the draft is not offered again.
+            EnrichmentDrafts.save(draftKey, EnrichmentDraft())
+            val error = withContext(NonCancellable) {
+                val problem = add(eventId, enrichmentBodyForSave(sent.text), sent.images)
+                if (problem != null) EnrichmentDrafts.save(draftKey, sent) else sent.images.forEach { it.delete() }
+                onToast(problem ?: ENRICHMENT_ADDED, if (problem != null) StampTone.PENDING else StampTone.DONE)
+                problem
             }
-            draft.images.forEach { it.delete() }
-            change(EnrichmentDraft())
-            onToast(ENRICHMENT_ADDED, StampTone.DONE)
-            onAdded()
+            saving = false
+            if (error == null) {
+                draft = EnrichmentDraft()
+                onAdded()
+            }
         }
     }
 

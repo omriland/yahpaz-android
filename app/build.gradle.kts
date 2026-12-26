@@ -55,6 +55,11 @@ android {
     }
 
     buildTypes {
+        // Installs beside the released app, so a build can be tried without removing it.
+        debug {
+            applicationIdSuffix = ".trial"
+            versionNameSuffix = "-trial"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

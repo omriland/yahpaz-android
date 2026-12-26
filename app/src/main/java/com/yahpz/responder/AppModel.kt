@@ -1338,6 +1338,9 @@ class AppModel : ViewModel() {
         load
     }
 
+    fun isFillOnServer(assignmentId: String, draft: ResponderFillDraft): Boolean =
+        fillWriteLedger.serverHas(assignmentId, draft)
+
     /** The person's own save. Returns the error to show, or null once the report is on the server. */
     suspend fun saveFill(request: FillSaveRequest): String? {
         val ticket = fillWriteLedger.takeTicket()
@@ -1511,7 +1514,7 @@ class AppModel : ViewModel() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            when (sessionRestoreOutcome(hasSession = true, failure = error.sessionLoadFailure())) {
+            when (sessionRestoreOutcome(hasSession = true, failure = YahpazAPI.sessionLoadFailure(error))) {
                 SessionRestoreOutcome.KEEP_SIGNED_IN_OFFLINE -> keepSignedInOffline(userId)
                 else -> signOutLocally()
             }

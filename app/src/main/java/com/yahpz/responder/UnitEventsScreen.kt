@@ -118,6 +118,8 @@ import com.yahpz.domain.missingEventFields
 import com.yahpz.domain.participationStamp
 import com.yahpz.domain.partitionIncompleteEvents
 import com.yahpz.domain.plateDigits
+import com.yahpz.domain.plateLabel
+import com.yahpz.domain.plateTypeFrom
 import com.yahpz.domain.reportingDocumentationStamp
 import com.yahpz.domain.resolvePatrolCallsign
 import com.yahpz.domain.responderCardShowsLeadKm
@@ -1195,7 +1197,7 @@ private fun shiftEventPlates(detail: UnitEventDetailRespondersWrap): List<EventT
 
 private fun treatedPlatesLabel(plates: List<EventTreatedPlateRow>): String =
     plates.mapNotNull { plate ->
-        plate.plateNumber?.trim()?.takeIf { it.isNotEmpty() }?.let(::formatPlate)
+        plate.plateNumber?.trim()?.takeIf { it.isNotEmpty() }?.let { plateLabel(plateTypeFrom(plate.plateType, it), it) }
     }.joinToString(", ")
 
 /** The event's stamp as this viewer sees it: a lead whose part is done reads הוזן בהצלחה. */

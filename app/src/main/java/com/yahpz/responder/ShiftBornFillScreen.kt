@@ -29,6 +29,7 @@ import com.yahpz.domain.PlateType
 import com.yahpz.domain.SHIFT_BORN_CHIP
 import com.yahpz.domain.SHIFT_BORN_COMPLETE_FORM_ERROR
 import com.yahpz.domain.SHIFT_BORN_FILL_TITLE
+import com.yahpz.domain.SHIFT_BORN_REOPENED
 import com.yahpz.domain.STALE_SAVE_MESSAGE
 import com.yahpz.domain.SettledPendingPlate
 import com.yahpz.domain.ShiftBornFillDraft
@@ -296,6 +297,20 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
         }
     }
 
+    /** Opens a finished event again. It takes effect at once, together with what is on the screen. */
+    fun onReopen() {
+        if (saving || completing) return
+        saving = true
+        reopened = true
+        scope.launch {
+            try {
+                if (persist(complete = false)) app.showToast(SHIFT_BORN_REOPENED) else reopened = false
+            } finally {
+                saving = false
+            }
+        }
+    }
+
     /** Shows what is missing. True when the report can be finished. */
     fun passesCompletionCheck(cancelled: Boolean): Boolean {
         errors = shiftBornCompleteErrors(draft, cancelled)
@@ -399,7 +414,7 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
                                 },
                                 addPlate = { addPlate(platePending, platePendingType) },
                                 scanPlate = { plateScanOpen = true },
-                                reopen = { reopened = true },
+                                reopen = ::onReopen,
                                 save = ::onSave,
                                 complete = ::onComplete,
                             ),

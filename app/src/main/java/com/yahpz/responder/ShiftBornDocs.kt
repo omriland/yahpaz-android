@@ -256,18 +256,24 @@ private fun ShiftBornVehicleCounts(state: ShiftBornDocsState, actions: ShiftBorn
 
 @Composable
 private fun ShiftBornButtons(state: ShiftBornDocsState, actions: ShiftBornDocsActions) {
-    if (state.readOnly) {
-        if (state.canReopen) ReportActionBar { PrimaryButton(title = SHIFT_BORN_REOPEN_ACTION, onClick = actions.reopen) }
-        return
-    }
+    if (state.readOnly && !state.canReopen) return
     ReportActionBar {
-        ReportButtons(
-            primaryTitle = "סיום דיווח",
-            onPrimary = actions.complete,
-            primaryBusy = state.completing,
-            secondaryTitle = "שמירת טיוטה",
-            onSecondary = actions.save,
-            enabled = !state.saving && !state.completing,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.canReopen) GhostButton(
+                title = SHIFT_BORN_REOPEN_ACTION,
+                enabled = !state.saving && !state.completing,
+                onClick = actions.reopen,
+            )
+            if (!state.readOnly) {
+                ReportButtons(
+                    primaryTitle = "סיום דיווח",
+                    onPrimary = actions.complete,
+                    primaryBusy = state.completing,
+                    secondaryTitle = "שמירת טיוטה",
+                    onSecondary = actions.save,
+                    enabled = !state.saving && !state.completing,
+                )
+            }
+        }
     }
 }

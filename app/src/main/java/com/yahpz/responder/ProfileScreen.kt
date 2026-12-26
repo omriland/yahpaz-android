@@ -70,6 +70,7 @@ import com.yahpz.domain.israelToday
 import com.yahpz.domain.managesUnit
 import com.yahpz.domain.passwordRuleChecklist
 import com.yahpz.domain.plateDigits
+import com.yahpz.domain.plateWhileTyping
 import com.yahpz.domain.resolveCarLogoSlug
 import com.yahpz.domain.responderCardShowsLeadKm
 import com.yahpz.domain.vehicleFieldsForSave
@@ -486,7 +487,7 @@ private fun VehiclesSection(
                         FormField(
                             label = VEHICLE_PLATE_LABEL,
                             value = vehicle.plate,
-                            onValueChange = { patch(vehicle.key) { row -> row.copy(plate = formatPlate(it)) } },
+                            onValueChange = { patch(vehicle.key) { row -> row.copy(plate = plateWhileTyping(it)) } },
                             enabled = !vehicle.archived,
                             mono = true,
                             ltr = true,

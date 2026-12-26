@@ -241,6 +241,7 @@ import com.yahpz.domain.wallTimestamp
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.functions.Functions
@@ -264,6 +265,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -483,15 +485,27 @@ object YahpazAPI {
             install(Auth)
             install(Postgrest)
             install(Functions)
-            install(Storage)
+            install(Storage) {
+                // A short video on a weak signal needs longer than the default two minutes.
+                transferTimeout = 5.minutes
+            }
         }
     }
 
     suspend fun sessionUserId(): String? {
         fakeSignedInSession?.let { return it.userId }
         client.auth.awaitInitialization()
-        return client.auth.currentSessionOrNull()?.user?.id
+        client.auth.currentSessionOrNull()?.let { return it.user?.id }
+        // Still signed in: the stored sign-in only waits for a connection to be renewed.
+        return if (isSignInWaitingForConnection()) client.auth.sessionManager.loadSession()?.user?.id else null
     }
+
+    /** An expired sign-in that could not be renewed without a connection. Requests would go out as a stranger. */
+    fun isSignInWaitingForConnection(): Boolean =
+        fakeSignedInSession == null && client.auth.sessionStatus.value is SessionStatus.RefreshFailure
+
+    fun sessionLoadFailure(error: Throwable): SessionLoadFailure =
+        if (isSignInWaitingForConnection()) SessionLoadFailure.NETWORK else error.sessionLoadFailure()
 
     suspend fun signIn(email: String, password: String): String? {
         val loginEmail = normalizeLoginEmail(email)
@@ -2771,7 +2785,9 @@ object YahpazAPI {
                     finishedLogEditable = current.isFinishedLogEditable(),
                 )
             ) {
-                FillWriteGate.ALREADY_COMPLETE -> return null
+                // Finishing twice is fine; a correction that came too late was not saved, and must say so.
+                FillWriteGate.ALREADY_COMPLETE ->
+                    return current.lockError.takeIf { context.participationStatus == ParticipationStatus.DONE }
                 FillWriteGate.LOCKED -> return current.lockError
                 FillWriteGate.PROCEED -> Unit
             }
@@ -2855,7 +2871,11 @@ object YahpazAPI {
             canEditOwnFinalLog(status, finalizedAt, event?.isCancelled ?: false, Instant.now())
 
     private val FillLockRow.lockError: String
-        get() = if (status == ParticipationStatus.DONE && finalizedAt != null) FILL_WINDOW_CLOSED_ERROR else FILL_LOCKED_ERROR
+        get() = if (status == ParticipationStatus.DONE && finalizedAt != null && event?.isCancelled != true) {
+            FILL_WINDOW_CLOSED_ERROR
+        } else {
+            FILL_LOCKED_ERROR
+        }
 
     private suspend fun participationIsDone(assignmentId: String): Boolean =
         runCatching {

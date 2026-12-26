@@ -42,4 +42,18 @@ class FillWriteLedgerTest {
         ledger.failed("a1")
         assertTrue(ledger.mustWritePlates("a1", server.treatedPlates))
     }
+
+    @Test
+    fun knowsWhenTheServerHasTheTextAndWhenItDoesNot() {
+        val ledger = FillWriteLedger()
+        val loaded = ResponderFillDraft(route = "כביש 1")
+        val edited = loaded.copy(route = "כביש 4")
+        assertFalse(ledger.serverHas("a", loaded))
+        ledger.loaded("a", loaded)
+        assertTrue(ledger.serverHas("a", loaded))
+        assertFalse(ledger.serverHas("a", edited))
+        ledger.saved("a", edited, ledger.takeTicket(), finished = false)
+        assertTrue(ledger.serverHas("a", edited))
+        assertFalse(ledger.serverHas("a", edited.copy(treatedPlatePending = "123")))
+    }
 }

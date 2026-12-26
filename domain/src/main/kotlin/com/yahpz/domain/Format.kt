@@ -42,6 +42,9 @@ fun formatPlate(raw: String): String {
     }
 }
 
+/** Dashes are added on save: adding them while typing moves the digits under the cursor. */
+fun plateWhileTyping(raw: String): String = raw.filter { it.isDigit() || it == '-' }
+
 fun plateNumberForSave(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return null

@@ -34,6 +34,12 @@ class FillWriteLedger {
     private fun ResponderFillDraft.asSaved(): ResponderFillDraft =
         copy(treatedPlatePending = "", treatedPlatePendingType = PlateType.DEFAULT)
 
+    /** The server has all of this text, so the phone needs no copy of its own. */
+    fun serverHas(assignmentId: String, draft: ResponderFillDraft): Boolean {
+        val saved = entries[assignmentId]?.saved ?: return false
+        return draft.treatedPlatePending.isEmpty() && draft.asSaved() == saved.asSaved()
+    }
+
     /** False only when the vehicles on the server are certainly these: rewriting them replaces their rows. */
     fun mustWritePlates(assignmentId: String, plates: List<TreatedPlate>): Boolean {
         val entry = entries[assignmentId] ?: return true

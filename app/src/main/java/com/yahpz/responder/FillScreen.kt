@@ -188,7 +188,12 @@ fun FillScreen(eventId: String, app: AppModel) {
 
     fun persistLocalDraft() {
         val fill = latestContext ?: return
-        if (isReadOnly(fill) || latestDraft == fill.draft) return
+        if (isReadOnly(fill)) return
+        // A copy of text the server already has would come back later, on top of someone's newer edit.
+        if (app.isFillOnServer(fill.assignmentId, latestDraft)) {
+            FillDraftStore.clear(fill.assignmentId)
+            return
+        }
         localSavedAt = System.currentTimeMillis()
         FillDraftStore.stash(fill.assignmentId, latestDraft, localSavedAt)
     }
@@ -321,7 +326,7 @@ fun FillScreen(eventId: String, app: AppModel) {
     LaunchedEffect(draft, context?.assignmentId) {
         val fill = context ?: return@LaunchedEffect
         if (isReadOnly(fill)) return@LaunchedEffect
-        if (draft != fill.draft) FillDraftStore.rememberLive(fill.assignmentId, draft)
+        if (!app.isFillOnServer(fill.assignmentId, draft)) FillDraftStore.rememberLive(fill.assignmentId, draft)
         delay(FILL_SAVE_DEBOUNCE_MS)
         persistLocalDraft()
         if (isCorrectingFinished(fill)) return@LaunchedEffect

@@ -37,6 +37,8 @@ import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftCrewWindow
 import com.yahpz.domain.TreatedPlate
 import com.yahpz.domain.buildProfileKmBreakdown
+import java.io.File
+import java.time.Instant
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,8 +48,6 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.time.Instant
 
 /** The report, העשרות and ק״מ screens in every shape a phone can take. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -198,7 +198,7 @@ private fun fillContext(draft: ResponderFillDraft) = FillContext(
     participationStatus = ParticipationStatus.IN_PROGRESS,
     updatedAt = null,
     draft = draft,
-    vehicles = emptyList(),
+    vehicles = listOf(ResponderVehicle("1234567", "TOYOTA COROLLA")),
     endedAt = "2026-12-26T14:00:00",
 )
 

@@ -109,6 +109,7 @@ import com.yahpz.domain.israelToday
 import com.yahpz.domain.otpLoginActionLabel
 import com.yahpz.domain.otpUserLabel
 import com.yahpz.domain.otpUsersPageActionLabel
+import com.yahpz.domain.plateWhileTyping
 import com.yahpz.domain.roleLabels
 import com.yahpz.domain.setActiveActionLabel
 import com.yahpz.domain.toggleAssignableRole
@@ -670,7 +671,7 @@ private fun AdminUserForm(
                     value = vehicle.plateNumber,
                     onValueChange = {
                         val vehicles = draft.vehicles.toMutableList()
-                        vehicles[index] = vehicle.copy(plateNumber = formatPlate(it))
+                        vehicles[index] = vehicle.copy(plateNumber = plateWhileTyping(it))
                         onChange(draft.copy(vehicles = vehicles))
                     },
                     enabled = !vehicle.archived,
