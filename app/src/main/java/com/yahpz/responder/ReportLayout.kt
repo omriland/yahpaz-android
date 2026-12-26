@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -97,8 +97,19 @@ internal fun ReportPanes(
     }
 }
 
-/** The tab that is not shown keeps its text, scroll position and uploads. */
-private fun hiddenUnless(shown: Boolean): Modifier = if (shown) Modifier.fillMaxSize() else Modifier.size(0.dp)
+/**
+ * The tab that is not shown keeps its text, scroll position and uploads. It is measured but not
+ * placed, so nothing of it is drawn, can be touched or is read aloud.
+ */
+private fun hiddenUnless(shown: Boolean): Modifier =
+    if (shown) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier.layout { measurable, constraints ->
+            measurable.measure(constraints)
+            layout(0, 0) {}
+        }
+    }
 
 @Composable
 private fun ReportTabs(pane: ReportPane, onPaneChange: (ReportPane) -> Unit) {

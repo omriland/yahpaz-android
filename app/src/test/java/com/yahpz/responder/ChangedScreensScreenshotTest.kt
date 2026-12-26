@@ -16,11 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import coil.Coil
+import coil.ImageLoader
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yahpz.domain.EVENT_MEDIA_TAB_LABEL
 import com.yahpz.domain.EventEnrichment
@@ -39,6 +42,7 @@ import com.yahpz.domain.TreatedPlate
 import com.yahpz.domain.buildProfileKmBreakdown
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +76,9 @@ class ChangedScreensScreenshotTest(private val shape: String, private val qualif
             assumeTrue("screenshot tests run on the debug variant", BuildConfig.DEBUG)
             System.setProperty("roborazzi.test.record", "true")
             RuntimeEnvironment.setQualifiers(qualifiers)
+            // Pictures load at once, so they are never missing from a screenshot.
+            val loader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).dispatcher(Dispatchers.Unconfined)
+            Coil.setImageLoader(loader.build())
         }
     }
 
@@ -94,6 +101,7 @@ class ChangedScreensScreenshotTest(private val shape: String, private val qualif
         } else {
             compose.onNodeWithText(EVENT_MEDIA_TAB_LABEL).performClick()
             compose.onNodeWithText("לא הועלתה").assertExists()
+            compose.onNodeWithText("סיום דיווח").assertIsNotDisplayed()
             capture("own-report-photos")
         }
     }
