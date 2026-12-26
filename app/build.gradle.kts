@@ -79,6 +79,8 @@ android {
 
     kotlinOptions {
         jvmTarget = "21"
+        // The bottom sheets the whole app is built on are still marked experimental.
+        freeCompilerArgs += "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api"
     }
 
     buildFeatures {

@@ -48,7 +48,7 @@ fun reportingDocumentationStamp(status: EventStatus, missingKm: Boolean): StampD
 
 fun overlayMissingKmOnDoneStamp(stamp: StampDescriptor, missingKm: Boolean): StampDescriptor =
     if (missingKm && stamp.tone == StampTone.DONE && stamp.label == "הושלם") {
-        StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.ALERT)
+        StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.PARTIAL)
     } else {
         stamp
     }

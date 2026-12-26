@@ -7,7 +7,7 @@ class StatusTest {
     @Test
     fun `done with missing KM is חסר ק״מ for lead reporting`() {
         assertEquals(
-            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.ALERT),
+            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.PARTIAL),
             reportingDocumentationStamp(EventStatus.DONE, missingKm = true),
         )
     }
@@ -51,7 +51,7 @@ class StatusTest {
     @Test
     fun `overlays only a green הושלם stamp`() {
         assertEquals(
-            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.ALERT),
+            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.PARTIAL),
             overlayMissingKmOnDoneStamp(StampDescriptor("הושלם", StampTone.DONE), true),
         )
         assertEquals(

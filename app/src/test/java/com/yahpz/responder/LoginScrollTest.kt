@@ -22,7 +22,7 @@ class LoginScrollTest {
     @Test
     fun submitButtonIsReachableOnAShortScreen() {
         compose.setContent {
-            YahpazTestTheme {
+            YahpazTheme {
                 LoginScreen(
                     busy = false,
                     error = null,
@@ -45,7 +45,7 @@ class LoginScrollTest {
     @Test
     fun theFormTitleIsStillShown() {
         compose.setContent {
-            YahpazTestTheme {
+            YahpazTheme {
                 LoginScreen(false, null, "", "", LoginMode.SIGNIN, {}, {}, {}, {}, {})
             }
         }

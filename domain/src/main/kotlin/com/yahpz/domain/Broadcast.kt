@@ -29,7 +29,6 @@ const val BROADCAST_SUBJECT_MAX = 200
 const val BROADCAST_BODY_MAX = 2000
 
 const val BROADCAST_TITLE = "תפוצה לכלל היחידה"
-const val BROADCAST_CAPTION = "שליחת הודעה למנהלים, לאחמ״שים או לכלל המשתמשים הפעילים."
 const val BROADCAST_SUBJECT_REQUIRED = "יש למלא נושא לדוא״ל."
 const val BROADCAST_SUBJECT_TOO_LONG = "הנושא ארוך מדי."
 const val BROADCAST_BODY_REQUIRED = "יש למלא את תוכן ההודעה."

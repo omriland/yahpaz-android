@@ -31,6 +31,7 @@ import com.yahpz.domain.EventMediaTakenWhen
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.LookupOption
 import com.yahpz.domain.ParticipationStatus
+import com.yahpz.domain.PROFILE_KM_MONTHS_TAB
 import com.yahpz.domain.PlateType
 import com.yahpz.domain.ProfileKmMonth
 import com.yahpz.domain.QueuedPhoto
@@ -94,7 +95,7 @@ class ChangedScreensScreenshotTest(private val shape: String, private val qualif
 
     @Test
     fun ownReportShowsPhotosBesideTheTextOnlyWhereThereIsRoom() {
-        compose.setContent { YahpazTestTheme { OwnReport() } }
+        compose.setContent { YahpazTheme { OwnReport() } }
         capture("own-report")
         if (sideBySide) {
             compose.onNodeWithText("לא הועלתה").assertIsDisplayed()
@@ -108,14 +109,14 @@ class ChangedScreensScreenshotTest(private val shape: String, private val qualif
 
     @Test
     fun sharedShiftReport() {
-        compose.setContent { YahpazTestTheme { SharedReport() } }
+        compose.setContent { YahpazTheme { SharedReport() } }
         capture("shift-report")
         compose.onNodeWithText("סיום דיווח").assertIsDisplayed()
     }
 
     @Test
     fun enrichments() {
-        compose.setContent { YahpazTestTheme { Enrichments() } }
+        compose.setContent { YahpazTheme { Enrichments() } }
         compose.waitForIdle()
         compose.onNodeWithText("העשרות (2)").assertIsDisplayed()
         capture("enrichments")
@@ -124,20 +125,21 @@ class ChangedScreensScreenshotTest(private val shape: String, private val qualif
     @Test
     fun ownKilometres() {
         compose.setContent {
-            YahpazTestTheme {
-                Page {
+            YahpazTheme {
+                Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+                    ScreenBar("הק״מ שלי", onBack = {})
                     val months = listOf(
                         ProfileKmMonth("2026-12-01", 184.0),
                         ProfileKmMonth("2026-11-01", 1312.5),
                         ProfileKmMonth("2026-09-01", 96.0),
                     )
-                    ProfileKmCard(buildProfileKmBreakdown(months), failed = false, onRetry = {})
+                    MyKmContent(buildProfileKmBreakdown(months), failed = false, onRetry = {})
                 }
             }
         }
-        compose.onNodeWithText("דצמבר 2026").assertIsDisplayed()
-        compose.onNodeWithText("לפי רבעון").performClick()
         compose.onNodeWithText("רבעון 4, 2026").assertIsDisplayed()
+        compose.onNodeWithText(PROFILE_KM_MONTHS_TAB).performClick()
+        compose.onNodeWithText("דצמבר 2026").assertIsDisplayed()
         capture("own-km")
     }
 }
@@ -171,7 +173,7 @@ private fun OwnReport() {
         treatedPlates = plates,
     )
     Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
-        ReportTopBar("השלמת התיעוד שלי", "נשמר אוטומטית במכשיר ב־14:05", onBack = {})
+        ScreenBar("השלמת התיעוד שלי", sub = "רכב תקוע · כביש 1", onBack = {})
         ReportPanes(
             sideBySide = currentAdaptiveLayout().reportSideBySide,
             pane = pane,
@@ -265,7 +267,7 @@ private fun SharedReport() {
     )
     val now = Instant.parse("2026-12-26T12:00:00Z")
     Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
-        ReportTopBar("תיעוד אירוע משמרת", null, onBack = {})
+        ScreenBar("תיעוד אירוע משמרת", onBack = {})
         ReportPanes(
             sideBySide = currentAdaptiveLayout().reportSideBySide,
             pane = ReportPane.DOCS,

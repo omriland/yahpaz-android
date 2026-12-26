@@ -1,34 +1,23 @@
 package com.yahpz.responder
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.UnfoldMore
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,10 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AssignableProfile
 import com.yahpz.domain.EVENT_ASSIGN_EDIT_HINT
@@ -49,74 +37,15 @@ import com.yahpz.domain.EVENT_ASSIGN_REMOVE
 import com.yahpz.domain.LookupOption
 import com.yahpz.domain.filterAssignableProfiles
 import com.yahpz.domain.textIncludesQuery
+import kotlinx.coroutines.flow.drop
 
-private val fieldShape = RoundedCornerShape(4.dp)
-
-/** Read-only field that opens a sheet. Keeps the tap target at 44dp like every other row. */
+/** One line of a list that picks a single thing. */
 @Composable
-private fun PickerField(
-    label: String,
-    value: String,
-    placeholder: String,
-    error: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = TypeScale.label, color = FieldTheme.textSecondary)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(FormControlHeight)
-                .background(FieldTheme.raised, fieldShape)
-                .border(1.dp, if (error == null) FieldTheme.strong else FieldTheme.alert, fieldShape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = value.ifEmpty { placeholder },
-                style = TypeScale.body,
-                color = if (value.isEmpty()) FieldTheme.textMuted else FieldTheme.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(Icons.Outlined.UnfoldMore, contentDescription = null, tint = FieldTheme.accent)
-        }
-        if (error != null) {
-            Text(error, style = TypeScale.caption, color = FieldTheme.alert)
-        }
-    }
+internal fun ChoiceRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    RecordRow(title = title, selected = selected, onClick = onClick, leading = { RadioMark(selected) })
 }
 
-@Composable
-private fun ChoiceRow(title: String, caption: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = if (selected) TypeScale.bodyStrong else TypeScale.body,
-                color = FieldTheme.textPrimary,
-            )
-            if (caption != null) {
-                Text(caption, style = TypeScale.caption, color = FieldTheme.textMuted)
-            }
-        }
-        if (selected) {
-            Icon(Icons.Outlined.Check, contentDescription = null, tint = FieldTheme.accent)
-        }
-    }
-}
-
-/** Inline selector for short closed lists (shift kind, vehicle type). */
+/** Inline selector for short closed lists (shift kind, vehicle type): every option is in sight. */
 @Composable
 fun OptionRowSelector(
     label: String,
@@ -124,35 +53,65 @@ fun OptionRowSelector(
     selected: String,
     onSelect: (String) -> Unit,
     error: String? = null,
+    needed: Boolean = false,
+    /** A small line under an option's name, by its value. */
+    captions: Map<String, String> = emptyMap(),
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = TypeScale.label, color = FieldTheme.textSecondary)
-        FieldCard {
-            options.forEachIndexed { index, (value, title) ->
-                ChoiceRow(
-                    title = title,
-                    caption = null,
-                    selected = selected == value,
-                    onClick = { onSelect(value) },
-                )
-                if (index < options.lastIndex) {
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(FieldTheme.hairline),
-                    )
+    FieldFrame(label, error = error, needed = needed && selected.isEmpty()) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            choiceRows(options).forEach { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (value, title) ->
+                        ChoiceTile(
+                            title = title,
+                            caption = captions[value],
+                            selected = selected == value,
+                            onClick = { onSelect(value) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
                 }
             }
-        }
-        if (error != null) {
-            Text(error, style = TypeScale.caption, color = FieldTheme.alert)
         }
     }
 }
 
+/** Rows of two or three, so no tile is narrow and none stands alone. */
+internal fun <T> choiceRows(options: List<T>): List<List<T>> = when {
+    options.size <= 3 -> listOf(options).filter { it.isNotEmpty() }
+    options.size % 3 == 0 -> options.chunked(3)
+    else -> listOf(options.take(2)) + choiceRows(options.drop(2))
+}
+
+@Composable
+internal fun ChoiceTile(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    caption: String? = null,
+    icon: ImageVector? = null,
+) {
+    val ink = if (selected) FieldTheme.accentOnSubtle else FieldTheme.textPrimary
+    Column(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(fieldShape)
+            .background(if (selected) FieldTheme.accentSubtle else FieldTheme.raised)
+            .border(1.dp, if (selected) FieldTheme.accent else FieldTheme.strong, fieldShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+            Text(title, style = TypeScale.bodyStrong, color = ink)
+        }
+        if (caption != null) Text(caption, style = TypeScale.micro, color = if (selected) ink else FieldTheme.textMuted)
+    }
+}
+
 /** Searchable single-select over a long closed list (roads, event types, שלוחות). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LookupPickerField(
     label: String,
@@ -164,85 +123,81 @@ fun LookupPickerField(
     modifier: Modifier = Modifier,
     error: String? = null,
     allowClear: Boolean = false,
+    needed: Boolean = false,
+    optional: Boolean = false,
+    help: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
     val selectedName = options.firstOrNull { it.id == selectedId }?.name.orEmpty()
-
     PickerField(
         label = label,
         value = selectedName,
         placeholder = placeholder,
-        error = error,
-        onClick = {
-            query = ""
-            open = true
-        },
+        onClick = { open = true },
         modifier = modifier,
+        error = error,
+        help = help,
+        needed = needed,
+        optional = optional,
     )
-
     if (open) {
-        val trimmed = query.trim()
-        val visible = if (trimmed.isEmpty()) {
-            options
-        } else {
-            options.filter { textIncludesQuery(it.name, trimmed) }
-        }
-        AdaptiveBottomSheet(onDismissRequest = { open = false }) {
-            Column(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(label, style = TypeScale.section, color = FieldTheme.textPrimary)
-                SearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = searchPlaceholder,
-                )
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    if (allowClear) {
-                        ChoiceRow(
-                            title = "ללא",
-                            caption = null,
-                            selected = selectedId.isEmpty(),
-                            onClick = {
-                                onSelect("")
-                                open = false
-                            },
-                        )
-                    }
-                    if (visible.isEmpty()) {
-                        Text(
-                            "לא נמצאו פריטים תואמים",
-                            style = TypeScale.body,
-                            color = FieldTheme.textMuted,
-                            modifier = Modifier.padding(vertical = 16.dp),
-                        )
-                    }
-                    visible.forEach { option ->
-                        ChoiceRow(
-                            title = option.name,
-                            caption = null,
-                            selected = option.id == selectedId,
-                            onClick = {
-                                onSelect(option.id)
-                                open = false
-                            },
-                        )
-                    }
+        LookupSheet(
+            title = label,
+            options = options,
+            selectedId = selectedId,
+            searchPlaceholder = searchPlaceholder,
+            allowClear = allowClear,
+            onSelect = {
+                onSelect(it)
+                open = false
+            },
+            onDismiss = { open = false },
+        )
+    }
+}
+
+/** A list this short is read faster than it is searched. */
+private const val SEARCH_FROM = 8
+
+@Composable
+private fun LookupSheet(
+    title: String,
+    options: List<LookupOption>,
+    selectedId: String,
+    searchPlaceholder: String,
+    allowClear: Boolean,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val trimmed = query.trim()
+    val visible = if (trimmed.isEmpty()) options else options.filter { textIncludesQuery(it.name, trimmed) }
+    AdaptiveBottomSheet(onDismissRequest = onDismiss) {
+        SheetBody(title, scrolls = false) {
+            if (options.size > SEARCH_FROM) SearchField(query, { query = it }, searchPlaceholder)
+            SheetList {
+                if (allowClear && trimmed.isEmpty()) {
+                    item { ChoiceRow("ללא", selected = selectedId.isEmpty(), onClick = { onSelect("") }) }
                 }
+                items(visible, key = { it.id }) { option ->
+                    ChoiceRow(option.name, selected = option.id == selectedId, onClick = { onSelect(option.id) })
+                }
+                if (visible.isEmpty()) item { SheetEmpty("לא נמצאו פריטים תואמים") }
             }
         }
     }
 }
 
-private const val ASSIGNMENT_MOTION_MS = 200
+/** The scrolling part of a picking sheet. */
+@Composable
+internal fun SheetList(content: LazyListScope.() -> Unit) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), content = content)
+}
+
+@Composable
+internal fun SheetEmpty(text: String) {
+    Text(text, style = TypeScale.body, color = FieldTheme.textSecondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp))
+}
 
 @Composable
 fun FormCheckbox(
@@ -250,38 +205,30 @@ fun FormCheckbox(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    note: String? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) },
+            .heightIn(min = 48.dp)
+            .clip(fieldShape)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = if (enabled) onCheckedChange else null,
-            enabled = enabled,
-            colors = CheckboxDefaults.colors(
-                checkedColor = FieldTheme.accent,
-                uncheckedColor = FieldTheme.strong,
-                checkmarkColor = FieldTheme.textOnAccent,
-            ),
-        )
-        Text(
-            label,
-            style = TypeScale.body,
-            color = if (enabled) FieldTheme.textPrimary else FieldTheme.textMuted,
-        )
+        CheckMark(checked, enabled = enabled)
+        Column {
+            Text(label, style = TypeScale.body, color = if (enabled) FieldTheme.textPrimary else FieldTheme.textMuted)
+            if (note != null) Text(note, style = TypeScale.meta, color = FieldTheme.textSecondary)
+        }
     }
 }
 
 /**
- * Lead assignment: selected crew on the form, searchable add-sheet for the rest.
- * Selected rows animate in/out at 200ms so adding/removing doesn't pop.
+ * Lead assignment: the chosen crew as a list on the form, and a last line that opens a searchable
+ * sheet with the rest. The sheet stays open while several people are added.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CrewAssignmentSection(
     assignOpenLabel: String,
@@ -295,6 +242,7 @@ fun CrewAssignmentSection(
     emptyRoster: String,
     emptyQuery: String,
     modifier: Modifier = Modifier,
+    title: String = caption,
     error: String? = null,
     removeLabel: String = EVENT_ASSIGN_REMOVE,
     onResponderClick: ((String) -> Unit)? = null,
@@ -309,184 +257,104 @@ fun CrewAssignmentSection(
     emptyCandidates: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
     val selectedPeople = selectedIds.map { id ->
         profiles.firstOrNull { it.id == id } ?: AssignableProfile(id, "מתנדב", "—")
     }
-
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(caption, style = TypeScale.label, color = FieldTheme.textSecondary)
-        GhostButton(
-            title = if (open) assignCloseLabel else assignOpenLabel,
-            onClick = {
-                if (open) {
-                    open = false
-                } else {
-                    query = ""
-                    open = true
-                }
-            },
-        )
-        if (error != null) {
-            Text(error, style = TypeScale.caption, color = FieldTheme.alert)
-        }
-        AnimatedVisibility(
-            visible = selectedPeople.isNotEmpty(),
-            enter = fadeIn(tween(ASSIGNMENT_MOTION_MS)) + expandVertically(tween(ASSIGNMENT_MOTION_MS)),
-            exit = fadeOut(tween(ASSIGNMENT_MOTION_MS)) + shrinkVertically(tween(ASSIGNMENT_MOTION_MS)),
-        ) {
-            FieldCard {
-                selectedPeople.forEachIndexed { index, person ->
-                    val pressable = onResponderClick != null
-                    val rowCaption = rowCaptions[person.id] ?: EVENT_ASSIGN_EDIT_HINT
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp)
-                                .then(
-                                    if (pressable) {
-                                        Modifier
-                                            .clickable { onResponderClick(person.id) }
-                                            .semantics {
-                                                contentDescription = "${person.display}. $rowCaption"
-                                                role = Role.Button
-                                            }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    person.display,
-                                    style = TypeScale.body,
-                                    color = FieldTheme.textPrimary,
-                                )
-                                if (pressable) {
-                                    Text(
-                                        rowCaption,
-                                        style = TypeScale.caption,
-                                        color = FieldTheme.textMuted,
-                                    )
-                                }
-                            }
-                            if (pressable) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                                    contentDescription = null,
-                                    tint = FieldTheme.accent,
-                                )
-                            }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .clickable { onRemove(person.id) }
-                                .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
-                                .semantics {
-                                    contentDescription = removeLabel
-                                    role = Role.Button
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = null,
-                                tint = FieldTheme.alert,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                "הסרה",
-                                style = TypeScale.caption,
-                                color = FieldTheme.alert,
-                            )
-                        }
-                    }
-                    if (index < selectedPeople.lastIndex) {
-                        Spacer(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(FieldTheme.hairline),
-                        )
-                    }
-                }
+        SectionHead(title, count = selectedPeople.size.takeIf { it > 0 })
+        RecordGroup {
+            selectedPeople.forEach { person ->
+                CrewRow(
+                    person = person,
+                    caption = (rowCaptions[person.id] ?: EVENT_ASSIGN_EDIT_HINT).takeIf { onResponderClick != null },
+                    onClick = onResponderClick?.let { { it(person.id) } },
+                    removeLabel = "$removeLabel: ${person.fullName}",
+                    onRemove = { onRemove(person.id) },
+                )
             }
+            AddRow(assignOpenLabel) { open = true }
         }
-        if (selectedPeople.isEmpty()) {
-            Text(emptyHint, style = TypeScale.body, color = FieldTheme.textSecondary)
+        when {
+            error != null -> InlineNote(error, tone = NoteTone.BAD)
+            selectedPeople.isEmpty() -> FieldNote(note = emptyHint)
         }
     }
-
     if (open) {
         val pool = candidates ?: profiles.filter { it.id !in selectedIds }
-        val visible = filterAssignableProfiles(pool, query)
-        AdaptiveBottomSheet(onDismissRequest = { open = false }) {
-            Column(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(assignOpenLabel, style = TypeScale.section, color = FieldTheme.textPrimary)
-                SearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = "חיפוש לפי שם או או״ק",
-                )
-                Text(caption, style = TypeScale.caption, color = FieldTheme.textMuted)
-                pickerNote?.let { Text(it, style = TypeScale.caption, color = FieldTheme.textMuted) }
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    if (visible.isEmpty()) {
-                        Text(
-                            when {
-                                profiles.isEmpty() -> emptyRoster
-                                pool.isEmpty() && emptyCandidates != null -> emptyCandidates
-                                else -> emptyQuery
-                            },
-                            style = TypeScale.body,
-                            color = FieldTheme.textMuted,
-                            modifier = Modifier.padding(vertical = 16.dp),
-                        )
-                    }
-                    visible.forEach { profile ->
-                        val disabled = profile.id in disabledIds
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 44.dp)
-                                .clickable(enabled = !disabled) { onAdd(profile.id) }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                profile.display,
-                                style = TypeScale.body,
-                                color = if (disabled) FieldTheme.textMuted else FieldTheme.textPrimary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                if (disabled) disabledHint ?: "לא ניתן לשבץ" else "הוספה",
-                                style = TypeScale.caption,
-                                color = if (disabled) FieldTheme.textMuted else FieldTheme.accent,
-                            )
-                        }
-                    }
+        PeopleSheet(
+            title = assignOpenLabel,
+            closeLabel = assignCloseLabel,
+            people = pool,
+            note = pickerNote,
+            emptyText = { query ->
+                when {
+                    profiles.isEmpty() -> emptyRoster
+                    pool.isEmpty() && emptyCandidates != null -> emptyCandidates
+                    query.isBlank() && pool.isEmpty() -> "כולם כבר שובצו"
+                    else -> emptyQuery
                 }
-                GhostButton(title = assignCloseLabel, onClick = { open = false })
+            },
+            disabledIds = disabledIds,
+            disabledHint = disabledHint,
+            onAdd = { onAdd(it.id) },
+            onDismiss = { open = false },
+        )
+    }
+}
+
+@Composable
+private fun CrewRow(
+    person: AssignableProfile,
+    caption: String?,
+    onClick: (() -> Unit)?,
+    removeLabel: String,
+    onRemove: () -> Unit,
+) {
+    RecordRow(
+        title = person.fullName,
+        meta = listOfNotNull(person.callsign.takeIf { it.isNotBlank() && it != "—" }, caption).joinToString(" · ").ifEmpty { null },
+        onClick = onClick,
+        leading = { Avatar(person.fullName) },
+        trailing = { YzIconButton(YzIcons.Close, label = removeLabel, onClick = onRemove, tint = FieldTheme.textMuted) },
+    )
+}
+
+/** A searchable list of people to add; it stays open so several can be added in a row. */
+@Composable
+internal fun PeopleSheet(
+    title: String,
+    closeLabel: String,
+    people: List<AssignableProfile>,
+    emptyText: (query: String) -> String,
+    onAdd: (AssignableProfile) -> Unit,
+    onDismiss: () -> Unit,
+    note: String? = null,
+    disabledIds: Set<String> = emptySet(),
+    disabledHint: String? = null,
+) {
+    var query by remember { mutableStateOf("") }
+    val visible = filterAssignableProfiles(people, query)
+    AdaptiveBottomSheet(onDismissRequest = onDismiss) {
+        SheetBody(title, sub = note, scrolls = false) {
+            SearchField(query, { query = it }, "חיפוש לפי שם או או״ק")
+            SheetList {
+                items(visible, key = { it.id }) { person ->
+                    val disabled = person.id in disabledIds
+                    RecordRow(
+                        title = person.fullName,
+                        meta = if (disabled) disabledHint ?: "לא ניתן לשבץ" else person.callsign,
+                        titleColor = if (disabled) FieldTheme.textMuted else FieldTheme.textPrimary,
+                        onClick = { onAdd(person) }.takeUnless { disabled },
+                        onClickLabel = "הוספה",
+                        leading = { Avatar(person.fullName) },
+                        trailing = {
+                            if (!disabled) Icon(YzIcons.Plus, contentDescription = null, tint = FieldTheme.accent, modifier = Modifier.size(24.dp))
+                        },
+                    )
+                }
+                if (visible.isEmpty()) item { SheetEmpty(emptyText(query)) }
             }
+            GhostButton(title = closeLabel, onClick = onDismiss)
         }
     }
 }

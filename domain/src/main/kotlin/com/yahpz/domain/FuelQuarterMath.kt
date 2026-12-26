@@ -92,13 +92,8 @@ private fun parseLocalCreatedAt(raw: String, zone: ZoneId): ZonedDateTime? {
 fun payableKm(opening: Double, buckets: MonthKmBuckets): Double =
     opening + buckets.kmMonth1 + buckets.kmMonth2 + buckets.kmMonth3
 
-private val HE_MONTHS = listOf(
-    "ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני",
-    "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר",
-)
-
 fun quarterMonthLabels(quarter: Int): List<String> =
-    quarterMonthIndexes(quarter).map { HE_MONTHS[it - 1] }
+    quarterMonthIndexes(quarter).map { HEBREW_MONTH_NAMES[it - 1] }
 
 data class FuelQuarterSelection(val year: Int, val quarter: Int)
 

@@ -10,19 +10,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -65,22 +59,9 @@ fun PrivacyPolicyScreen(onClose: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(FieldTheme.page)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .safeDrawingPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("מדיניות פרטיות", style = TypeScale.title, color = FieldTheme.textPrimary)
-            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 44.dp)) {
-                Text("סגירה", style = TypeScale.bodyStrong, color = FieldTheme.accent)
-            }
-        }
+        ScreenBar("מדיניות פרטיות", onBack = onClose, backLabel = "סגירה", backIcon = YzIcons.Close)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 key(reloadKey) {
@@ -137,28 +118,16 @@ fun PrivacyPolicyScreen(onClose: () -> Unit) {
                 )
             }
             if (failed) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        "טעינת מדיניות הפרטיות נכשלה.",
-                        style = TypeScale.body,
-                        color = FieldTheme.textPrimary,
-                    )
-                    PrimaryButton(
-                        title = "ניסיון נוסף",
-                        onClick = {
-                            failed = false
-                            loading = true
-                            reloadKey += 1
-                        },
-                    )
-                    GhostButton(title = "סגירה", onClick = onClose)
-                }
+                EmptyState(
+                    title = "טעינת מדיניות הפרטיות נכשלה.",
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    actionTitle = "ניסיון נוסף",
+                    onAction = {
+                        failed = false
+                        loading = true
+                        reloadKey += 1
+                    },
+                )
             }
         }
     }

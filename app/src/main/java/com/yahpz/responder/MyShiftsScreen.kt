@@ -1,21 +1,13 @@
 package com.yahpz.responder
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,240 +16,118 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.yahpz.domain.ADD_OPTIONAL_ODOMETER_LABEL
-import com.yahpz.domain.AdaptiveLayout
 import com.yahpz.domain.MINE_SHIFTS_LOGGED_EMPTY
 import com.yahpz.domain.MINE_SHIFTS_NONE
 import com.yahpz.domain.MINE_SHIFTS_PENDING_EMPTY
-import com.yahpz.domain.SHIFT_FILL_TITLE
-import com.yahpz.domain.SHIFT_KIND_LABELS
-import com.yahpz.domain.SHIFT_TOO_EARLY_MESSAGE
-import com.yahpz.domain.ShiftFillButton
-import com.yahpz.domain.VEHICLE_TYPE_LABELS
-import com.yahpz.domain.formatDate
-import com.yahpz.domain.formatPlate
-import com.yahpz.domain.hebrewWeekdayLetter
+import com.yahpz.domain.MineShiftItem
 import com.yahpz.domain.israelToday
 import com.yahpz.domain.partitionMineShifts
-import com.yahpz.domain.shiftFillButton
-import com.yahpz.domain.shiftStamp
+import com.yahpz.domain.shiftReopenLine
 import java.time.Instant
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The person's own shifts: the one running, what waits for documentation, what comes next, and what is done. */
 @Composable
-fun MyShiftsScreen(app: AppModel, ui: AppUiState, layout: AdaptiveLayout = currentAdaptiveLayout()) {
+fun MyShiftsScreen(app: AppModel, ui: AppUiState, now: Instant, header: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    var windowsLoaded by remember { mutableIntStateOf(1) }
-    var selected by remember { mutableStateOf<ShiftListItem?>(null) }
-    var odometerShift by remember { mutableStateOf<ShiftListItem?>(null) }
+    var details by remember { mutableStateOf<ShiftListItem?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(ui.userId) {
         if (ui.userId != null && ui.shifts.isEmpty()) app.reloadShifts()
     }
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                app.reloadShifts()
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize().background(FieldTheme.page),
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            header()
+            MyShiftsContent(
+                ui = ui,
+                now = now,
+                onOpen = { shift -> if (shift.isLive) app.openListedLiveShift(shift.id) else details = shift },
+                onReload = { scope.launch { app.reloadShifts() } },
+            )
+        }
+    }
+    details?.let { ShiftDetailsSheet(it, app, ui, now, onDismiss = { details = null }) }
+}
 
+@Composable
+internal fun MyShiftsContent(ui: AppUiState, now: Instant, onOpen: (ShiftListItem) -> Unit, onReload: () -> Unit) {
+    var windowsLoaded by rememberSaveable { mutableIntStateOf(1) }
     val sections = partitionMineShifts(ui.shifts.map { it.mineItem }, israelToday(), windowsLoaded)
     val byId = ui.shifts.associateBy { it.id }
-    val pending = sections.pending.mapNotNull { byId[it.id] }
-    val future = sections.future.mapNotNull { byId[it.id] }
-    val logged = sections.logged.mapNotNull { byId[it.id] }
+    val running = ui.shifts.filter { it.isRunning(now) }
+    fun shiftsOf(items: List<MineShiftItem>) = items.mapNotNull { byId[it.id] }.filterNot { it in running }
 
-    val liveShiftPane: (@Composable () -> Unit)? = ui.liveShiftScreenId?.let { shiftId ->
-        { LiveShiftScreen(shiftId, app, ui, onBack = app::closeLiveShift) }
-    }
-    ListDetailLayout(layout = layout, detailPane = liveShiftPane, onCloseDetail = app::closeLiveShift) {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                scope.launch {
-                    refreshing = true
-                    app.reloadShifts()
-                    refreshing = false
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        when {
+            ui.shiftsFailed -> EmptyState(ui.shiftsFailedMessage, actionTitle = "ניסיון נוסף", onAction = onReload)
+            ui.shiftsLoading && ui.shifts.isEmpty() -> LoadingBlock("טוען משמרות…")
+            ui.shifts.isEmpty() -> EmptyState(MINE_SHIFTS_NONE)
+            else -> {
+                val pending = shiftsOf(sections.pending)
+                val future = shiftsOf(sections.future)
+                val logged = shiftsOf(sections.logged)
+                if (running.isNotEmpty()) {
+                    ShiftSection("עכשיו", running, showsCount = false) { OwnShiftRow(it, ui, now, onOpen) }
                 }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .background(FieldTheme.page),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text("המשמרות שלי", style = TypeScale.title, color = FieldTheme.textPrimary)
-                when {
-                    ui.shiftsFailed -> EmptyState(
-                        title = ui.shiftsFailedMessage,
-                        actionTitle = "רענון",
-                        onAction = { scope.launch { app.reloadShifts() } },
-                    )
-                    ui.shiftsLoading && ui.shifts.isEmpty() -> Column(
-                        Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        CircularProgressIndicator(color = FieldTheme.accent)
-                        Spacer(Modifier.height(12.dp))
-                        Text("טוען משמרות…", style = TypeScale.body, color = FieldTheme.textSecondary)
-                    }
-                    ui.shifts.isEmpty() -> EmptyState(title = MINE_SHIFTS_NONE)
-                    else -> Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        val today = israelToday()
-                        val now = Instant.now()
-                        val fillButton = { shift: ShiftListItem ->
-                            shiftFillButton(
-                                shiftDate = shift.shiftDate,
-                                status = shift.logStatus(now),
-                                canManage = ui.canManageUnit,
-                                today = today,
-                                crewEditExpired = shift.crewWindow.isCrewEditExpired(now),
-                            )
-                        }
-                        val onFillShift = { shift: ShiftListItem ->
-                            if (shift.isLive) app.openListedLiveShift(shift.id) else odometerShift = shift
-                        }
-                        ShiftSection("משמרות ממתינות לתיעוד", MINE_SHIFTS_PENDING_EMPTY, pending, fillButton, onFillShift, app::openFill) { selected = it }
-                        if (future.isNotEmpty()) {
-                            ShiftSection("משמרות עתידיות", null, future, fillButton, onFillShift, app::openFill) { selected = it }
-                        }
-                        ShiftSection("משמרות שתועדו", MINE_SHIFTS_LOGGED_EMPTY, logged, fillButton, onFillShift, app::openFill) { selected = it }
-                        if (sections.hasMoreLogged) {
-                            GhostButton(title = "הצג 30 יום נוספים", onClick = { windowsLoaded += 1 })
-                        }
-                        Spacer(Modifier.height(24.dp))
-                    }
-                }
+                ShiftSection("ממתינות לתיעוד", pending, empty = MINE_SHIFTS_PENDING_EMPTY) { OwnShiftRow(it, ui, now, onOpen) }
+                if (future.isNotEmpty()) ShiftSection("עתידיות", future) { OwnShiftRow(it, ui, now, onOpen, future = true) }
+                ShiftSection("משמרות שתועדו", logged, empty = MINE_SHIFTS_LOGGED_EMPTY) { OwnShiftRow(it, ui, now, onOpen) }
+                if (sections.hasMoreLogged) GhostButton("הצגת 30 יום נוספים", { windowsLoaded += 1 })
             }
         }
-    }
-
-    selected?.let { shift ->
-        AdaptiveBottomSheet(onDismissRequest = { selected = null }) {
-            Column(Modifier.padding(16.dp)) {
-                Text("פרטי המשמרת", style = TypeScale.section, color = FieldTheme.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                LedgerRow("תאריך", "${formatDate(shift.shiftDate)} (${hebrewWeekdayLetter(shift.shiftDate)})")
-                LedgerRow("שם משמרת", SHIFT_KIND_LABELS[shift.shiftKind] ?: shift.shiftKind)
-                LedgerRow("רכב", VEHICLE_TYPE_LABELS[shift.vehicleType] ?: shift.vehicleType)
-                if (shift.vehicleType == "personal") {
-                    LedgerRow("לוחית", formatPlate(shift.personalVehicle?.plateNumber.orEmpty()))
-                }
-                LedgerRow("אחמ״ש", shift.shiftLead?.display.orEmpty())
-                LedgerRow("מתנדבים", "${shift.responders.size}")
-                LedgerRow("אירועים", "${shift.bornEvents.size}")
-                TextButton(onClick = { selected = null }, modifier = Modifier.align(Alignment.End)) {
-                    Text("סגירה", color = FieldTheme.accent)
-                }
-            }
-        }
-    }
-
-    odometerShift?.let { shift ->
-        ShiftOdometerSheet(shift = shift, app = app, roles = ui.roles, onDismiss = { odometerShift = null })
     }
 }
 
 @Composable
 private fun ShiftSection(
     title: String,
-    empty: String?,
-    items: List<ShiftListItem>,
-    fillButton: (ShiftListItem) -> ShiftFillButton,
-    onFill: (ShiftListItem) -> Unit,
-    onEvent: (String) -> Unit,
-    onOpen: (ShiftListItem) -> Unit,
+    shifts: List<ShiftListItem>,
+    showsCount: Boolean = true,
+    empty: String = "",
+    row: @Composable (ShiftListItem) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = TypeScale.label, color = FieldTheme.textSecondary)
-        if (items.isEmpty() && empty != null) {
-            Text(empty, style = TypeScale.body, color = FieldTheme.textSecondary)
-        } else {
-            items.forEach { shift -> ShiftCard(shift, fillButton(shift), onFill, onOpen, onEvent) }
+        SectionHead(title, count = shifts.size.takeIf { showsCount && it > 0 })
+        RecordGroup {
+            if (shifts.isEmpty()) EmptyLine(empty)
+            shifts.forEach { row(it) }
         }
     }
 }
 
 @Composable
-private fun ShiftCard(
-    shift: ShiftListItem,
-    fillButton: ShiftFillButton,
-    onFill: (ShiftListItem) -> Unit,
-    onOpen: (ShiftListItem) -> Unit,
-    onEvent: (String) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    FieldCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { open = !open },
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(shift.title, style = TypeScale.section, color = FieldTheme.textPrimary)
-                Text(
-                    "${shift.responders.size} מתנדבים · ${shift.bornEvents.size} אירועים",
-                    style = TypeScale.body,
-                    color = FieldTheme.textSecondary,
-                )
-                Text(
-                    "${formatDate(shift.shiftDate)} (${hebrewWeekdayLetter(shift.shiftDate)})",
-                    style = TypeScale.caption,
-                    color = FieldTheme.textMuted,
-                )
-            }
-            StampChip(shiftStamp(shift.logStatus(Instant.now())))
-        }
-        Spacer(Modifier.height(12.dp))
-        when (fillButton) {
-            ShiftFillButton.ENABLED -> {
-                PrimaryButton(title = SHIFT_FILL_TITLE, onClick = { onFill(shift) })
-                Spacer(Modifier.height(8.dp))
-            }
-            ShiftFillButton.TOO_EARLY -> {
-                PrimaryButton(title = SHIFT_FILL_TITLE, enabled = false, onClick = {})
-                Text(SHIFT_TOO_EARLY_MESSAGE, style = TypeScale.caption, color = FieldTheme.textMuted)
-                Spacer(Modifier.height(8.dp))
-            }
-            ShiftFillButton.HIDDEN -> if (shift.offersOptionalOdometer(Instant.now())) {
-                GhostButton(title = ADD_OPTIONAL_ODOMETER_LABEL, onClick = { onFill(shift) })
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-        GhostButton(title = "פרטי המשמרת", onClick = { onOpen(shift) })
-        if (open) {
-            Spacer(Modifier.height(8.dp))
-            if (shift.bornEvents.isEmpty()) {
-                Text("אין אירועים ממשמרת זו.", style = TypeScale.body, color = FieldTheme.textSecondary)
-            } else {
-                shift.bornEvents.forEach { event ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .background(FieldTheme.sunken)
-                            .clickable { onEvent(event.id) }
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text(event.eventType?.name ?: "אירוע", style = TypeScale.bodyStrong, color = FieldTheme.textPrimary)
-                            Text(event.policeEventId ?: formatDate(event.eventDate), style = TypeScale.caption, color = FieldTheme.textMuted)
-                        }
-                        StampChip(event.stamp)
-                    }
-                }
-            }
-        }
-    }
+private fun OwnShiftRow(shift: ShiftListItem, ui: AppUiState, now: Instant, onOpen: (ShiftListItem) -> Unit, future: Boolean = false) {
+    val events = eventCountLabel(shift.bornEvents.size)
+    val lead = shift.shiftLead?.fullName?.takeIf { it.isNotBlank() }?.let { "אחמ״ש $it" }
+    ShiftRecordRow(
+        shift = shift,
+        onClick = { onOpen(shift) },
+        meta = listOfNotNull(shift.hoursLabel(), if (future) lead else events).joinToString(" · "),
+        stamp = if (future) null else ({ ShiftStateStamp(shift, now) }),
+        selected = ui.liveShiftScreenId == shift.id,
+        below = if (shift.crewWindow.isReopened(now)) ({ ReopenedNote(shift) }) else null,
+    )
+}
+
+@Composable
+internal fun ReopenedNote(shift: ShiftListItem) {
+    shift.crewWindow.reopenedUntil?.let { InlineNote(shiftReopenLine(it), icon = YzIcons.Clock) }
 }

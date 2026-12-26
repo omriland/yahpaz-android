@@ -14,11 +14,6 @@ data class KmPeriod(val key: String, val label: String, val km: Double)
 
 data class ProfileKmBreakdown(val months: List<KmPeriod>, val quarters: List<KmPeriod>)
 
-private val MONTH_NAMES_HE = listOf(
-    "ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני",
-    "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר",
-)
-
 private const val MONTHS_PER_QUARTER = 3
 
 private data class YearMonthKm(val year: Int, val month: Int, val km: Double) {
@@ -27,7 +22,7 @@ private data class YearMonthKm(val year: Int, val month: Int, val km: Double) {
 
 private fun ProfileKmMonth.parsed(): YearMonthKm? {
     val parts = month.split("-").mapNotNull { it.toIntOrNull() }
-    if (parts.size < 2 || parts[1] !in 1..MONTH_NAMES_HE.size) return null
+    if (parts.size < 2 || parts[1] !in 1..HEBREW_MONTH_NAMES.size) return null
     return YearMonthKm(parts[0], parts[1], km)
 }
 
@@ -42,7 +37,7 @@ fun buildProfileKmBreakdown(rows: List<ProfileKmMonth>): ProfileKmBreakdown {
         months = kmPeriods(
             parsed,
             key = { "${it.year}-${it.month.toString().padStart(2, '0')}" },
-            label = { "${MONTH_NAMES_HE[it.month - 1]} ${it.year}" },
+            label = { "${HEBREW_MONTH_NAMES[it.month - 1]} ${it.year}" },
         ),
         quarters = kmPeriods(
             parsed,

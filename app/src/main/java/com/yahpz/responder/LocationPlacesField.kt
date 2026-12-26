@@ -7,14 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,9 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -64,8 +61,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-private val fieldShape = RoundedCornerShape(4.dp)
-
 @Composable
 fun LocationPlacesField(
     value: LocationPinFields,
@@ -79,6 +74,7 @@ fun LocationPlacesField(
     label: String = "מיקום",
     placeholder: String = LOCATION_PLACEHOLDER,
     allowFreeText: Boolean = true,
+    needed: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,9 +218,9 @@ fun LocationPlacesField(
         keyboard?.hide()
     }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = TypeScale.label, color = FieldTheme.textSecondary)
-        TextField(
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormField(
+            label = label,
             value = query,
             onValueChange = { next ->
                 query = next
@@ -239,45 +235,28 @@ fun LocationPlacesField(
                     ),
                 )
             },
-            singleLine = true,
-            textStyle = TypeScale.body,
-            placeholder = {
-                Text(placeholder, style = TypeScale.body, color = FieldTheme.textMuted)
+            placeholder = placeholder,
+            error = error,
+            needed = needed,
+            imeAction = ImeAction.Done,
+            onSubmit = { if (allowFreeText) commitFreeText(query) },
+            trailing = {
+                val onMap = value.locationLat != null
+                Icon(
+                    YzIcons.Pin,
+                    contentDescription = if (onMap) "המיקום נמצא במפה" else null,
+                    tint = if (onMap) FieldTheme.accent else FieldTheme.textSecondary,
+                    modifier = Modifier.padding(end = 10.dp).size(24.dp),
+                )
             },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    if (allowFreeText) commitFreeText(query)
-                    focusManager.clearFocus()
-                    keyboard?.hide()
-                },
-            ),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = FieldTheme.raised,
-                unfocusedContainerColor = FieldTheme.raised,
-                disabledContainerColor = FieldTheme.raised,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                focusedTextColor = FieldTheme.textPrimary,
-                unfocusedTextColor = FieldTheme.textPrimary,
-                disabledTextColor = FieldTheme.textMuted,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(FormControlHeight)
-                .border(1.dp, if (error == null) FieldTheme.strong else FieldTheme.alert, fieldShape)
-                .onFocusChanged { if (it.isFocused) open = true },
         )
-        if (error != null) {
-            Text(error, style = TypeScale.caption, color = FieldTheme.alert)
-        }
         if (open && query.trim().isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(FieldTheme.raised, fieldShape)
-                    .border(1.dp, FieldTheme.hairline, fieldShape),
+                    .clip(fieldShape)
+                    .border(1.dp, FieldTheme.strong, fieldShape),
             ) {
                 if (searching) {
                     SuggestionStatus(LOCATION_SEARCHING)
@@ -297,8 +276,8 @@ fun LocationPlacesField(
                     if (groupLabel != null) {
                         Text(
                             groupLabel,
-                            style = TypeScale.caption,
-                            color = FieldTheme.textMuted,
+                            style = TypeScale.label,
+                            color = FieldTheme.textSecondary,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
@@ -345,12 +324,13 @@ private fun SuggestionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Text(primary, style = TypeScale.body, color = FieldTheme.textPrimary)
         if (secondary != null) {
-            Text(secondary, style = TypeScale.caption, color = FieldTheme.textMuted)
+            Text(secondary, style = TypeScale.meta, color = FieldTheme.textSecondary)
         }
     }
 }

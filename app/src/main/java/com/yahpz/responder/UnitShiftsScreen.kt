@@ -1,21 +1,14 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.formatPlate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,44 +16,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.yahpz.domain.SHIFT_FILL_TITLE
 import com.yahpz.domain.SHIFT_KIND_LABELS
 import com.yahpz.domain.UNIT_SHIFTS_LOAD_FAILED
 import com.yahpz.domain.VEHICLE_TYPE_LABELS
-import com.yahpz.domain.canEditShift
 import com.yahpz.domain.fieldsMatchQuery
-import com.yahpz.domain.formatDate
-import com.yahpz.domain.formatDayHeading
-import com.yahpz.domain.formatPlate
-import com.yahpz.domain.hebrewWeekdayLetter
-import com.yahpz.domain.shiftStamp
+import com.yahpz.domain.israelTodayDate
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Every shift of the unit, by day, newest first. */
 @Composable
-fun UnitShiftsScreen(app: AppModel, ui: AppUiState) {
+fun UnitShiftsScreen(app: AppModel, ui: AppUiState, now: Instant, header: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    var detail by remember { mutableStateOf<ShiftListItem?>(null) }
-    var odometerShift by remember { mutableStateOf<ShiftListItem?>(null) }
+    var details by remember { mutableStateOf<ShiftListItem?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(ui.userId) {
         if (ui.userId != null && ui.unitShifts.isEmpty()) app.reloadUnitShifts()
     }
-
-    val trimmed = query.trim()
-    val shifts = if (trimmed.isEmpty()) {
-        ui.unitShifts
-    } else {
-        ui.unitShifts.filter { fieldsMatchQuery(it.unitSearchFields, trimmed) }
-    }.sortedByDescending { it.shiftDate }
-
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -70,176 +48,88 @@ fun UnitShiftsScreen(app: AppModel, ui: AppUiState) {
                 refreshing = false
             }
         },
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FieldTheme.page),
+        modifier = Modifier.fillMaxSize().background(FieldTheme.page),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("משמרות", style = TypeScale.title, color = FieldTheme.textPrimary)
-            }
-            SearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = "תאריך, משמרת או אחמ״ש",
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            header()
+            UnitShiftsContent(
+                ui = ui,
+                now = now,
+                onOpen = { shift -> if (shift.isLive) app.openListedLiveShift(shift.id) else details = shift },
+                onReload = { scope.launch { app.reloadUnitShifts() } },
             )
-            when {
-                ui.unitShiftsFailed -> EmptyState(
-                    title = UNIT_SHIFTS_LOAD_FAILED,
-                    actionTitle = "רענון",
-                    onAction = { scope.launch { app.reloadUnitShifts() } },
-                )
-                ui.unitShiftsLoading && ui.unitShifts.isEmpty() -> LoadingBlock("טוען משמרות…")
-                shifts.isEmpty() -> EmptyState(
-                    title = if (trimmed.isEmpty()) "אין משמרות להצגה" else "לא נמצאו משמרות תואמות",
-                    actionTitle = if (trimmed.isEmpty()) null else "ניקוי חיפוש",
-                    onAction = if (trimmed.isEmpty()) null else ({ query = "" }),
-                )
-                else -> Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "${shifts.size} משמרות אחרונות ביחידה",
-                        style = TypeScale.caption,
-                        color = FieldTheme.textMuted,
-                    )
-                    // Grouped by day, newest first (the list is already sorted by date).
-                    shifts.groupBy { it.shiftDate }.forEach { (day, dayShifts) ->
-                        Text(
-                            formatDayHeading(day),
-                            style = TypeScale.label,
-                            color = FieldTheme.textSecondary,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        dayShifts.forEach { shift -> UnitShiftRow(shift) { detail = shift } }
-                    }
-                    Spacer(Modifier.height(88.dp))
+        }
+    }
+    details?.let { ShiftDetailsSheet(it, app, ui, now, onDismiss = { details = null }) }
+}
+
+@Composable
+internal fun UnitShiftsContent(ui: AppUiState, now: Instant, onOpen: (ShiftListItem) -> Unit, onReload: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val wanted = query.trim()
+    val shifts = ui.unitShifts
+        .filter { wanted.isEmpty() || fieldsMatchQuery(it.unitSearchFields, wanted) }
+        .sortedByDescending { it.shiftDate }
+
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = LIST_END_ROOM),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        SearchField(query, { query = it }, "תאריך, משמרת או אחמ״ש")
+        when {
+            ui.unitShiftsFailed -> EmptyState(UNIT_SHIFTS_LOAD_FAILED, actionTitle = "ניסיון נוסף", onAction = onReload)
+            ui.unitShiftsLoading && ui.unitShifts.isEmpty() -> LoadingBlock("טוען משמרות…")
+            shifts.isEmpty() -> EmptyState(
+                title = if (wanted.isEmpty()) "אין משמרות להצגה" else "לא נמצאו משמרות תואמות",
+                actionTitle = "ניקוי חיפוש".takeIf { wanted.isNotEmpty() },
+                onAction = if (wanted.isEmpty()) null else ({ query = "" }),
+            )
+            else -> shifts.groupBy { shiftPeriod(it.shiftDate, israelTodayDate()) }.toSortedMap().forEach { (period, inPeriod) ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHead(period.title, count = inPeriod.size)
+                    RecordGroup { inPeriod.forEach { UnitShiftRow(it, ui, now, wanted, onOpen) } }
                 }
             }
         }
     }
+}
 
-    detail?.let { shift ->
-        AdaptiveBottomSheet(onDismissRequest = { detail = null }) {
-            Column(
-                Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text("פרטי המשמרת", style = TypeScale.section, color = FieldTheme.textPrimary)
-                LedgerRow("תאריך", "${formatDate(shift.shiftDate)} (${hebrewWeekdayLetter(shift.shiftDate)})")
-                LedgerRow("שם משמרת", SHIFT_KIND_LABELS[shift.shiftKind] ?: shift.shiftKind)
-                LedgerRow("סוג רכב", VEHICLE_TYPE_LABELS[shift.vehicleType] ?: shift.vehicleType)
-                if (shift.vehicleType == "personal") {
-                    LedgerRow("לוחית", formatPlate(shift.personalVehicle?.plateNumber.orEmpty()))
-                }
-                LedgerRow("אחמ״ש", shift.shiftLead?.display.orEmpty())
-                LedgerRow("מתנדבים", "${shift.responders.size}")
-                LedgerRow("אירועים", "${shift.bornEvents.size}")
-                if (shift.bornEvents.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("אירועי המשמרת", style = TypeScale.section, color = FieldTheme.textPrimary)
-                    shift.bornEvents.forEach { event ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 44.dp)
-                                .clickable { app.openFill(event.id) }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    event.eventType?.name ?: "אירוע",
-                                    style = TypeScale.bodyStrong,
-                                    color = FieldTheme.textPrimary,
-                                )
-                                Text(
-                                    event.policeEventId ?: formatDate(event.eventDate),
-                                    style = TypeScale.caption,
-                                    color = FieldTheme.textMuted,
-                                )
-                            }
-                            StampChip(event.stamp)
-                        }
-                    }
-                }
-                val isCrew = shift.responders.any { it.responderId == ui.userId }
-                if (canEditShift(ui.canManageUnit, isCrew, shift.crewWindow, Instant.now())) {
-                    Spacer(Modifier.height(8.dp))
-                    GhostButton(
-                        title = SHIFT_FILL_TITLE,
-                        onClick = {
-                            detail = null
-                            if (shift.isLive) app.openListedLiveShift(shift.id) else odometerShift = shift
-                        },
-                    )
-                }
-                if (ui.canManageUnit) {
-                    Spacer(Modifier.height(8.dp))
-                    PrimaryButton(
-                        title = "עריכה",
-                        onClick = {
-                            val id = shift.id
-                            detail = null
-                            app.openEditShift(id)
-                        },
-                    )
-                }
-                TextButton(onClick = { detail = null }, modifier = Modifier.align(Alignment.End)) {
-                    Text("סגירה", color = FieldTheme.accent)
-                }
-            }
-        }
-    }
+/** In the order the list shows them. */
+internal enum class ShiftPeriod(val title: String) {
+    TODAY("היום"),
+    FUTURE("עתידיות"),
+    LAST_WEEK("7 הימים האחרונים"),
+    EARLIER("קודם לכן"),
+}
 
-    odometerShift?.let { shift ->
-        ShiftOdometerSheet(shift = shift, app = app, roles = ui.roles, onDismiss = { odometerShift = null })
+private const val DAYS_IN_WEEK = 7L
+
+internal fun shiftPeriod(shiftDate: String, today: LocalDate): ShiftPeriod {
+    val date = runCatching { LocalDate.parse(shiftDate.take(10)) }.getOrNull() ?: return ShiftPeriod.EARLIER
+    return when {
+        date > today -> ShiftPeriod.FUTURE
+        date == today -> ShiftPeriod.TODAY
+        date >= today.minusDays(DAYS_IN_WEEK) -> ShiftPeriod.LAST_WEEK
+        else -> ShiftPeriod.EARLIER
     }
 }
 
 @Composable
-private fun UnitShiftRow(shift: ShiftListItem, onOpen: () -> Unit) {
-    FieldCard(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clickable(onClick = onOpen),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(shift.title, style = TypeScale.section, color = FieldTheme.textPrimary)
-                Text(
-                    "${formatDate(shift.shiftDate)} (${hebrewWeekdayLetter(shift.shiftDate)})",
-                    style = TypeScale.caption,
-                    color = FieldTheme.textMuted,
-                )
-                shift.shiftLead?.display?.let { lead ->
-                    Text("אחמ״ש: $lead", style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
-            }
-            StampChip(shiftStamp(shift.logStatus(Instant.now())))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "${shift.responders.size} מתנדבים · ${shift.bornEvents.size} אירועים",
-            style = TypeScale.caption,
-            color = FieldTheme.textSecondary,
-        )
-    }
+private fun UnitShiftRow(shift: ShiftListItem, ui: AppUiState, now: Instant, query: String, onOpen: (ShiftListItem) -> Unit) {
+    val vehicle = VEHICLE_TYPE_LABELS[shift.vehicleType] ?: shift.vehicleType
+    val plate = shift.personalVehicle?.plateNumber?.takeIf { shift.vehicleType == "personal" && it.isNotEmpty() }
+    ShiftRecordRow(
+        shift = shift,
+        onClick = { onOpen(shift) },
+        title = listOfNotNull(vehicle, plate?.let(::formatPlate)).joinToString(" · "),
+        meta = listOfNotNull(
+            shift.shiftLead?.fullName?.takeIf { it.isNotBlank() }?.let { "אחמ״ש $it" },
+            "${shift.responders.size} בצוות",
+            shift.bornEvents.size.takeIf { it > 0 }?.let(::eventCountLabel),
+        ).joinToString(" · "),
+        dateBelow = SHIFT_KIND_LABELS[shift.shiftKind] ?: shift.shiftKind,
+        stamp = { ShiftStateStamp(shift, now) },
+        selected = ui.liveShiftScreenId == shift.id,
+        highlight = query,
+    )
 }

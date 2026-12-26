@@ -28,20 +28,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,7 +54,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -93,7 +85,6 @@ import com.yahpz.domain.EVENT_MEDIA_PHOTO_LOST
 import com.yahpz.domain.EVENT_MEDIA_PLATES_TITLE
 import com.yahpz.domain.EVENT_MEDIA_STEP_TITLE
 import com.yahpz.domain.EVENT_MEDIA_TAKE_PHOTO
-import com.yahpz.domain.EVENT_MEDIA_TITLE
 import com.yahpz.domain.EVENT_MEDIA_UNASSIGNED_LABEL
 import com.yahpz.domain.EVENT_MEDIA_UPDATED
 import com.yahpz.domain.EVENT_MEDIA_VEHICLE_PROMPT
@@ -143,9 +134,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val fieldShape = RoundedCornerShape(4.dp)
-private val cardShape = RoundedCornerShape(8.dp)
-
 internal data class MediaDraft(
     val key: String,
     val uri: Uri,
@@ -159,7 +147,6 @@ internal data class MediaDraft(
     val error: String? = null,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FillMediaTab(
     eventId: String,
@@ -400,45 +387,33 @@ fun FillMediaTab(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(EVENT_MEDIA_TITLE, style = TypeScale.label, color = FieldTheme.textSecondary)
-                if (canWrite) {
-                    Text(
-                        "${items.size}/$EVENT_MEDIA_CAP",
-                        style = TypeScale.caption,
-                        color = FieldTheme.textMuted,
-                    )
-                }
+            if (canWrite) {
+                MediaSources(
+                    enabled = addEnabled,
+                    count = items.size,
+                    onCamera = ::takePhoto,
+                    onGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                )
             }
-            leftoverError?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
-            if (loading) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    CircularProgressIndicator(color = FieldTheme.accent, modifier = Modifier.size(28.dp))
-                }
-            }
+            leftoverError?.let { NoteBox(it, tone = NoteTone.BAD) }
+            if (loading) LoadingBlock("טוען תמונות…")
             if (loadFailed && !loading) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(EVENT_MEDIA_LOAD_FAILED, style = TypeScale.body, color = FieldTheme.textPrimary)
-                    GhostButton(title = "ניסיון נוסף", onClick = { scope.launch { load() } })
-                }
+                NoteBox(
+                    EVENT_MEDIA_LOAD_FAILED,
+                    tone = NoteTone.WARN,
+                    actionTitle = "ניסיון נוסף",
+                    onAction = { scope.launch { load() } },
+                )
             }
-            if (waitingForUpload.any { it.state == QueuedPhotoState.WAITING }) {
-                Text(PHOTO_QUEUE_HINT, style = TypeScale.caption, color = FieldTheme.textSecondary)
-            }
-            if (!loading && !loadFailed && items.isEmpty() && drafts.isEmpty() && !canWrite) {
-                Text(EVENT_MEDIA_EMPTY, style = TypeScale.body, color = FieldTheme.textMuted)
+            if (waitingForUpload.any { it.state == QueuedPhotoState.WAITING }) NoteBox(PHOTO_QUEUE_HINT, icon = YzIcons.Offline)
+            if (!loading && !loadFailed && items.isEmpty() && waitingForUpload.isEmpty()) {
+                EmptyState(
+                    title = EVENT_MEDIA_EMPTY,
+                    caption = "תמונות שמצלמים כאן נשמרות בטלפון ונשלחות גם כשהקליטה חוזרת.".takeIf { canWrite },
+                )
             }
             MediaBand(
                 heading = eventMediaTakenWhenLabel(EventMediaTakenWhen.BEFORE_TREATMENT),
@@ -476,15 +451,10 @@ fun FillMediaTab(
                     },
                     sheetState = sheetState,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    SheetBody(
+                        EVENT_MEDIA_STEP_TITLE,
+                        sub = "אחרי השמירה אפשר לשייך את התמונה הבאה.".takeIf { drafts.size > 1 },
                     ) {
-                        Text(EVENT_MEDIA_STEP_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary)
                         MediaDraftCard(
                             draft = draft,
                             plates = options,
@@ -502,34 +472,9 @@ fun FillMediaTab(
                             },
                             onRemove = { drafts = drafts.filterNot { it.key == draft.key } },
                         )
-                        if (drafts.size > 1) {
-                            Text(
-                                "אחרי השמירה אפשר לשייך את התמונה הבאה.",
-                                style = TypeScale.caption,
-                                color = FieldTheme.textMuted,
-                            )
-                        }
                     }
                 }
             } }
-        }
-        if (canWrite) {
-            Column(
-                modifier = Modifier
-                    .background(FieldTheme.raised)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AddMediaButton(EVENT_MEDIA_TAKE_PHOTO, Icons.Outlined.PhotoCamera, addEnabled, Modifier.weight(1f), ::takePhoto)
-                    AddMediaButton(EVENT_MEDIA_FROM_GALLERY, Icons.Outlined.AddPhotoAlternate, addEnabled, Modifier.weight(1f)) {
-                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                    }
-                }
-                if (!addEnabled) {
-                    Text(EVENT_MEDIA_CAP_ERROR, style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
-            }
         }
     }
 
@@ -539,23 +484,14 @@ fun FillMediaTab(
             onDismissRequest = { if (!assigning) assignTarget = null },
             sheetState = sheetState,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(EVENT_MEDIA_ASSIGN, style = TypeScale.section, color = FieldTheme.textPrimary)
-                Text(EVENT_MEDIA_ASSIGN_HINT, style = TypeScale.body, color = FieldTheme.textSecondary)
+            SheetBody(EVENT_MEDIA_ASSIGN, sub = EVENT_MEDIA_ASSIGN_HINT) {
                 MediaPlateChips(
                     plates = options,
                     selected = assignPlateIds,
                     enabled = !assigning,
                     onChange = { assignPlateIds = it },
                 )
-                assignError?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
+                assignError?.let { NoteBox(it, tone = NoteTone.BAD) }
                 PrimaryButton(title = "שמירה", busy = assigning, onClick = {
                     scope.launch {
                         assigning = true
@@ -604,26 +540,16 @@ fun FillMediaTab(
             },
             sheetState = sheetState,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    when {
-                        !confirmDelete -> eventMediaTakenWhenLabel(current.takenWhen)
+            SheetBody(
+                when {
+                    !confirmDelete -> eventMediaTakenWhenLabel(current.takenWhen)
                         currentIsVideo -> "למחוק את הסרטון?"
                         else -> "למחוק את התמונה?"
-                    },
-                    style = TypeScale.section,
-                    color = FieldTheme.textPrimary,
-                )
+                },
+            ) {
                 if (confirmDelete) {
                     Text("לא ניתן לשחזר.", style = TypeScale.body, color = FieldTheme.textPrimary)
-                    PrimaryButton(title = "מחיקה", busy = deleting, onClick = {
+                    YzButton("מחיקה", look = ButtonLook.DANGER, busy = deleting, onClick = {
                         scope.launch {
                             deleting = true
                             val result = withContext(Dispatchers.IO) {
@@ -661,7 +587,7 @@ fun FillMediaTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 420.dp)
-                                .clip(cardShape)
+                                .clip(tileShape)
                                 .background(FieldTheme.sunken)
                                 .clickable { immersive = true },
                         )
@@ -733,29 +659,33 @@ fun FillMediaTab(
                         })
                         GhostButton(title = "ביטול", enabled = !savingEdit, onClick = { editing = false })
                     } else {
+                        current.caption?.trim()?.ifEmpty { null }?.let {
+                            Text(it, style = TypeScale.body, color = FieldTheme.textPrimary)
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("תיאור", style = TypeScale.label, color = FieldTheme.textSecondary)
-                            Text(
-                                current.caption?.trim()?.ifEmpty { null } ?: "—",
-                                style = TypeScale.body,
-                                color = FieldTheme.textPrimary,
-                            )
                             Text("רכבים בתמונה", style = TypeScale.label, color = FieldTheme.textSecondary)
                             if (linked.isEmpty()) {
                                 Text(EVENT_MEDIA_UNASSIGNED_LABEL, style = TypeScale.body, color = FieldTheme.textPrimary)
                             } else {
                                 linked.forEach { plate -> MediaPlateRow(plate) }
                             }
-                            Text(
-                                listOfNotNull(current.uploaderName, formatDateTime(current.createdAt))
-                                    .joinToString(" · "),
-                                style = TypeScale.caption,
-                                color = FieldTheme.textMuted,
-                            )
                         }
+                        Text(
+                            listOfNotNull(current.uploaderName, formatDateTime(current.createdAt)).joinToString(" · "),
+                            style = TypeScale.meta,
+                            color = FieldTheme.textSecondary,
+                        )
                         if (own) {
-                            GhostButton(title = "עריכה", onClick = { editing = true })
-                            GhostButton(title = "מחיקה", danger = true, onClick = { confirmDelete = true })
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                YzButton(
+                                    "מחיקה",
+                                    onClick = { confirmDelete = true },
+                                    modifier = Modifier.weight(1f),
+                                    look = ButtonLook.DANGER_OUTLINE,
+                                    icon = YzIcons.Trash,
+                                )
+                                GhostButton("עריכה", onClick = { editing = true }, modifier = Modifier.weight(1f), icon = YzIcons.Edit)
+                            }
                         }
                     }
                 }
@@ -787,18 +717,14 @@ internal fun MediaDraftCard(
     onRemove: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(FieldTheme.raised, cardShape)
-            .border(1.dp, FieldTheme.hairline, cardShape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box {
             val preview = Modifier
                 .fillMaxWidth()
-                .aspectRatio(4f / 3f)
-                .clip(fieldShape)
+                .aspectRatio(16f / 9f)
+                .clip(tileShape)
             if (draft.kind == EventMediaKind.VIDEO) {
                 VideoTile(contentDescription = "סרטון", modifier = preview)
             } else {
@@ -813,25 +739,16 @@ internal fun MediaDraftCard(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(Color.Black.copy(alpha = 0.35f)),
+                        .clip(tileShape)
+                        .background(FieldTheme.scrim),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
                 }
             }
-            IconButton(
-                onClick = onRemove,
-                enabled = !draft.saving,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .size(48.dp)
-                    .background(Color.Black.copy(alpha = 0.35f)),
-            ) {
-                Icon(Icons.Outlined.Close, contentDescription = "הסרה", tint = Color.White)
-            }
         }
         if (!platesLoaded) {
-            Text("טוען רכבים…", style = TypeScale.caption, color = FieldTheme.textMuted)
+            Text("טוען רכבים…", style = TypeScale.meta, color = FieldTheme.textSecondary)
         } else {
             MediaPlateChips(
                 plates = plates,
@@ -843,7 +760,7 @@ internal fun MediaDraftCard(
             val vehicleNote = photoStepVehicleNote(plates.size)
                 ?: EVENT_MEDIA_PENDING_VEHICLE.takeIf { pendingVehicle }
             vehicleNote?.let {
-                Text(it, style = TypeScale.caption, color = FieldTheme.textSecondary)
+                FieldNote(note = it)
             }
         }
         FormField(
@@ -851,7 +768,8 @@ internal fun MediaDraftCard(
             value = draft.caption,
             onValueChange = onCaption,
             enabled = !draft.saving,
-            placeholder = "אופציונלי, למשל: פגיעה בגלגל קדמי",
+            optional = true,
+            placeholder = "למשל: פגיעה בגלגל קדמי",
         )
         TakenWhenPicker(
             value = draft.takenWhen,
@@ -859,20 +777,14 @@ internal fun MediaDraftCard(
             required = true,
             onChange = onTakenWhen,
         )
-        draft.error?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
-        if (draft.saving) {
-            Text("שומרת…", style = TypeScale.caption, color = FieldTheme.textMuted)
-        }
-        PrimaryButton(
-            title = "שמירה",
-            busy = draft.saving,
-            enabled = canSave,
-            onClick = onSave,
-        )
-        GhostButton(
-            title = "ביטול",
-            enabled = !draft.saving,
-            onClick = onRemove,
+        draft.error?.let { NoteBox(it, tone = NoteTone.BAD) }
+        ReportButtons(
+            primaryTitle = "שמירה",
+            onPrimary = onSave,
+            secondaryTitle = "ביטול",
+            onSecondary = onRemove,
+            primaryBusy = draft.saving,
+            primaryEnabled = canSave,
         )
     }
 }
@@ -884,31 +796,15 @@ private fun TakenWhenPicker(
     onChange: (EventMediaTakenWhen) -> Unit,
     required: Boolean = false,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("מתי צולמה", style = TypeScale.label, color = FieldTheme.textSecondary)
-        EventMediaTakenWhen.entries.forEach { option ->
-            val selected = value == option
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .border(
-                        1.dp,
-                        when {
-                            selected -> FieldTheme.accent
-                            required && value == null -> FieldTheme.alert
-                            else -> FieldTheme.strong
-                        },
-                        fieldShape,
-                    )
-                    .clickable(enabled = enabled) { onChange(option) }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
+    FieldFrame("מתי צולמה", needed = required && value == null) {
+        ChipRow(Modifier.selectableGroup()) {
+            EventMediaTakenWhen.entries.forEach { option ->
+                YzChip(
                     eventMediaTakenWhenLabel(option),
-                    style = if (selected) TypeScale.bodyStrong else TypeScale.body,
-                    color = if (selected) FieldTheme.accent else FieldTheme.textPrimary,
+                    selected = value == option,
+                    onClick = { onChange(option) },
+                    role = Role.RadioButton,
+                    enabled = enabled,
                 )
             }
         }
@@ -1000,7 +896,7 @@ private fun MediaChoiceChip(
         Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
             if (checked) {
                 Icon(
-                    Icons.Outlined.Check,
+                    YzIcons.Check,
                     contentDescription = null,
                     tint = FieldTheme.accent,
                     modifier = Modifier.size(18.dp),
@@ -1091,7 +987,7 @@ internal fun ImmersiveImageViewer(
                     .size(48.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Close,
+                    imageVector = YzIcons.Close,
                     contentDescription = "סגירה",
                     tint = Color.White,
                 )
@@ -1146,18 +1042,22 @@ private fun copyVideo(context: Context, uri: Uri, target: File): String? {
     return rejectVideoFile(target.length())
 }
 
+/** The two ways to add a photo, and how many the event still takes. */
 @Composable
-private fun AddMediaButton(label: String, icon: ImageVector, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val color = if (enabled) FieldTheme.accent else FieldTheme.textMuted
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .border(1.dp, FieldTheme.strong, fieldShape),
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.padding(end = 8.dp))
-        Text(label, style = TypeScale.bodyStrong, color = color)
+private fun MediaSources(enabled: Boolean, count: Int, onCamera: () -> Unit, onGallery: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            YzButton(
+                EVENT_MEDIA_TAKE_PHOTO,
+                onClick = onCamera,
+                modifier = Modifier.weight(1f),
+                look = ButtonLook.TONAL,
+                icon = YzIcons.Camera,
+                enabled = enabled,
+            )
+            GhostButton(EVENT_MEDIA_FROM_GALLERY, onClick = onGallery, modifier = Modifier.weight(1f), icon = YzIcons.Image, enabled = enabled)
+        }
+        FieldNote(note = if (enabled) "$count מתוך $EVENT_MEDIA_CAP תמונות באירוע" else EVENT_MEDIA_CAP_ERROR)
     }
 }
 
@@ -1170,13 +1070,13 @@ private fun PlayVideoButton(url: String, mimeType: String) {
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(cardShape)
+            .clip(tileShape)
             .clickable {
                 val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), mimeType)
                 runCatching { context.startActivity(intent) }
             },
     )
-    Text("הקישו כדי להפעיל את הסרטון", style = TypeScale.caption, color = FieldTheme.textMuted)
+    Text("הקישו כדי להפעיל את הסרטון", style = TypeScale.meta, color = FieldTheme.textSecondary)
 }
 
 private fun cameraFileUri(context: Context, file: File): Uri =

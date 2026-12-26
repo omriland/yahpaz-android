@@ -65,20 +65,41 @@ fun liveShiftStamp(phase: ShiftPhase, status: ShiftStatus): StampDescriptor = wh
     else -> shiftStamp(status)
 }
 
-fun liveShiftCrewTitle(count: Int): String = "מתנדבים ($count)"
-
-fun liveShiftOpenedAtLabel(openedAt: Instant): String = "נפתח ב-${formatJerusalemTimeOfDay(openedAt)}"
-
 fun liveShiftEventsTitle(count: Int): String = "אירועי המשמרת ($count)"
 
 fun liveShiftEventTypeLabel(typeName: String): String =
     if (typeName.isEmpty()) "(משמרת)" else "$typeName (משמרת)"
 
-fun barText(shift: CurrentShift, phase: ShiftPhase, now: Instant): String {
-    if (phase == ShiftPhase.FINISHING) {
-        return "המשמרת הסתיימה, אפשר להשלים תיעוד · ${hoursLeftLabel(hoursLeftUntil(shift.endsAt.plus(CREW_GRACE), now))}"
-    }
-    return "במשמרת ${shiftKindLabel(shift.shiftKind)} עכשיו · עד ${formatJerusalemTimeOfDay(shift.endsAt)}"
+/** The bar over the navigation: which shift is running, or that its documentation is still open. */
+fun onShiftBarTitle(shift: CurrentShift, phase: ShiftPhase): String {
+    if (phase == ShiftPhase.FINISHING) return "המשמרת הסתיימה, אפשר להשלים תיעוד"
+    return "במשמרת ${currentShiftTitle(shift)}"
+}
+
+/** The end of the bar: until when the shift runs, or how long is left to document it. */
+fun onShiftBarNote(shift: CurrentShift, phase: ShiftPhase, now: Instant): String {
+    if (phase == ShiftPhase.FINISHING) return hoursLeftLabel(hoursLeftUntil(shift.endsAt.plus(CREW_GRACE), now))
+    return "עד ${formatJerusalemTimeOfDay(shift.endsAt)}"
+}
+
+fun currentShiftTitle(shift: CurrentShift): String =
+    "${shiftKindLabel(shift.shiftKind)} · ${VEHICLE_TYPE_LABELS[shift.vehicleType] ?: shift.vehicleType}"
+
+/** "נותרו 5:12 שעות". The last hour counts in minutes. */
+fun shiftClockLeftLabel(endsAt: Instant, now: Instant): String {
+    val minutes = Duration.between(now, endsAt).toMinutes().coerceAtLeast(0)
+    if (minutes < MINUTES_PER_HOUR) return "נותרו $minutes דקות"
+    val rest = (minutes % MINUTES_PER_HOUR).toString().padStart(2, '0')
+    return "נותרו ${minutes / MINUTES_PER_HOUR}:$rest שעות"
+}
+
+private const val MINUTES_PER_HOUR = 60L
+
+/** How much of the shift has passed, from 0 to 1. */
+fun shiftProgress(startsAt: Instant, endsAt: Instant, now: Instant): Float {
+    val whole = Duration.between(startsAt, endsAt).toMillis()
+    if (whole <= 0) return 1f
+    return (Duration.between(startsAt, now).toMillis().toFloat() / whole).coerceIn(0f, 1f)
 }
 
 fun shouldOpenShiftScreen(phase: ShiftPhase, alreadyOpened: Boolean): Boolean =

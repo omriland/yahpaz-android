@@ -476,8 +476,9 @@ object YahpazAPI {
         )
     """.trimIndent()
 
-    /** Built on first use, so a test that installs [fakeSignedInSession] never builds a real client. */
+    /** Built on first use, so a test that installs [fakeSignedInSession] never reaches the real system. */
     val client by lazy {
+        check(fakeSignedInSession == null) { "a fake session has no server behind it" }
         createSupabaseClient(
             supabaseUrl = AppConfig.supabaseUrl,
             supabaseKey = AppConfig.supabaseAnonKey,

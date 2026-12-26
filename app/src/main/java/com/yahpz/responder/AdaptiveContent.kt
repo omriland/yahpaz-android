@@ -2,26 +2,40 @@ package com.yahpz.responder
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AdaptiveLayout
 import com.yahpz.domain.LIST_DETAIL_EMPTY_HINT
@@ -50,12 +64,10 @@ internal fun AdaptiveContentFrame(
 }
 
 /** A bottom sheet that stays [SHEET_MAX_WIDTH_DP] wide on big screens instead of stretching. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdaptiveBottomSheet(
     onDismissRequest: () -> Unit,
-    sheetState: SheetState = rememberModalBottomSheetState(),
-    containerColor: Color = BottomSheetDefaults.ContainerColor,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -64,8 +76,79 @@ internal fun AdaptiveBottomSheet(
         modifier = modifier,
         sheetState = sheetState,
         sheetMaxWidth = SHEET_MAX_WIDTH_DP.dp,
-        containerColor = containerColor,
-        content = content,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = FieldTheme.over,
+        contentColor = FieldTheme.textPrimary,
+        scrimColor = FieldTheme.scrim,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(FieldTheme.strong, CircleShape),
+            )
+        },
+        content = {
+            CompositionLocalProvider(LocalFieldFill provides FieldTheme.page) { content() }
+        },
+    )
+}
+
+/** What a sheet holds: its name, a line about it, and the content, with the sheet's own margins. */
+@Composable
+internal fun SheetBody(
+    title: String?,
+    modifier: Modifier = Modifier,
+    sub: String? = null,
+    scrolls: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .imePadding()
+            .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (title != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = TypeScale.title, color = FieldTheme.textPrimary, modifier = Modifier.semantics { heading() })
+                if (!sub.isNullOrBlank()) Text(sub, style = TypeScale.meta, color = FieldTheme.textSecondary)
+            }
+        }
+        content()
+    }
+}
+
+/** A yes-or-no question over the screen. [danger] marks a step that cannot be taken back. */
+@Composable
+internal fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmTitle: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    dismissTitle: String = "ביטול",
+    danger: Boolean = false,
+    busy: Boolean = false,
+    error: String? = null,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = FieldTheme.over,
+        title = { Text(title, style = TypeScale.title, color = FieldTheme.textPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(text, style = TypeScale.body, color = FieldTheme.textSecondary)
+                error?.let { NoteBox(it, tone = NoteTone.BAD) }
+            }
+        },
+        confirmButton = {
+            YzButton(confirmTitle, onConfirm, look = if (danger) ButtonLook.DANGER_TEXT else ButtonLook.TEXT, busy = busy, enabled = !busy)
+        },
+        dismissButton = { YzButton(dismissTitle, onDismiss, look = ButtonLook.TEXT, enabled = !busy) },
     )
 }
 
@@ -90,14 +173,22 @@ internal fun ListDetailLayout(
     BackHandler(enabled = detailPane != null, onBack = onCloseDetail)
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.width(LIST_PANE_WIDTH_DP.dp).fillMaxHeight().testTag(LIST_PANE_TAG)) { list() }
-        Box(Modifier.weight(1f).fillMaxHeight().background(FieldTheme.raised)) {
+        val line = FieldTheme.hairline
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .drawBehind { drawLine(line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) },
+        ) {
             if (detailPane == null) {
-                Text(
-                    LIST_DETAIL_EMPTY_HINT,
-                    style = TypeScale.body,
-                    color = FieldTheme.textMuted,
-                    modifier = Modifier.align(Alignment.Center).padding(16.dp),
-                )
+                Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LeadIcon(YzIcons.Events)
+                    Text(LIST_DETAIL_EMPTY_HINT, style = TypeScale.body, color = FieldTheme.textMuted, textAlign = TextAlign.Center)
+                }
             } else {
                 Box(Modifier.fillMaxSize().testTag(DETAIL_PANE_TAG)) { detailPane() }
             }

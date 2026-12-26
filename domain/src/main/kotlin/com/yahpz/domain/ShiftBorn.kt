@@ -9,7 +9,6 @@ import java.time.Instant
  */
 
 const val SHIFT_ORIGIN = "shift"
-const val SHIFT_BORN_CHIP = "ממשמרת"
 const val SHIFT_BORN_FILL_TITLE = "תיעוד אירוע ממשמרת"
 const val SHIFT_BORN_REOPEN_ACTION = "פתיחה מחדש"
 const val SHIFT_BORN_REOPENED = "האירוע נפתח מחדש"

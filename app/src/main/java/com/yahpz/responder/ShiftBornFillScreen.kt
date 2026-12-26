@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.yahpz.domain.CommitTreatedPlateResult
@@ -26,7 +28,6 @@ import com.yahpz.domain.FillMode
 import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.PendingMediaLink
 import com.yahpz.domain.PlateType
-import com.yahpz.domain.SHIFT_BORN_CHIP
 import com.yahpz.domain.SHIFT_BORN_COMPLETE_FORM_ERROR
 import com.yahpz.domain.SHIFT_BORN_FILL_TITLE
 import com.yahpz.domain.SHIFT_BORN_REOPENED
@@ -36,7 +37,6 @@ import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftBornFillErrors
 import com.yahpz.domain.ShiftBornStash
 import com.yahpz.domain.ShiftLeadOption
-import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.StampTone
 import com.yahpz.domain.TreatedPlate
 import com.yahpz.domain.applyTreatedPlateLookup
@@ -359,21 +359,19 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
             .fillMaxSize()
             .background(FieldTheme.page),
     ) {
-        ReportTopBar(
-            title = SHIFT_BORN_FILL_TITLE,
-            caption = lastSavedByLabel(ctx?.lastSavedName),
-            onBack = { onBack() },
-        ) { StampChip(StampDescriptor(SHIFT_BORN_CHIP, StampTone.DRAFT)) }
+        ScreenBar(title = SHIFT_BORN_FILL_TITLE, sub = lastSavedByLabel(ctx?.lastSavedName) ?: ctx?.eventTypeName, onBack = { onBack() })
         when (load) {
-            ShiftBornLoad.LOADING -> LoadingBlock("טוען את הדיווח…")
+            ShiftBornLoad.LOADING -> LoadingBlock("טוען את הדיווח…", Modifier.padding(16.dp))
             ShiftBornLoad.NOT_FOUND -> EmptyState(
                 title = FILL_NOT_FOUND_TITLE,
+                modifier = Modifier.padding(16.dp),
                 actionTitle = "חזרה",
                 onAction = { app.closeFill() },
             )
             ShiftBornLoad.FAILED -> EmptyState(
                 title = loadError,
-                actionTitle = "רענון",
+                modifier = Modifier.padding(16.dp),
+                actionTitle = "ניסיון נוסף",
                 onAction = { scope.launch { fetch() } },
             )
             ShiftBornLoad.READY -> if (ctx != null) {

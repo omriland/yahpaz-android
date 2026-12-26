@@ -2,34 +2,23 @@ package com.yahpz.responder
 
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,8 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -69,11 +59,11 @@ import com.yahpz.domain.ISRAEL_MAP_LNG
 import com.yahpz.domain.ISRAEL_MAP_ZOOM
 import com.yahpz.domain.ISRAEL_VIEW_BBOX
 import com.yahpz.domain.LIVE_MAP_POLL_MS
+import com.yahpz.domain.LatLngBbox
 import com.yahpz.domain.LiveMapPin
-import com.yahpz.domain.MAP_CAPTION
+import com.yahpz.domain.MAP_LAYERS_TITLE
 import com.yahpz.domain.MAP_LAYER_MILE_POSTS
 import com.yahpz.domain.MAP_LAYER_POLICE
-import com.yahpz.domain.MAP_LAYERS_TITLE
 import com.yahpz.domain.MAP_LEGEND_ACTIVE
 import com.yahpz.domain.MAP_LEGEND_PHONE
 import com.yahpz.domain.MAP_LEGEND_UNAVAILABLE
@@ -105,7 +95,6 @@ import com.yahpz.domain.pointInBbox
 import com.yahpz.domain.shouldShowMapPinLabels
 import com.yahpz.domain.shouldShowMilePosts
 import com.yahpz.domain.zoomAfterCatalogClusterClick
-import com.yahpz.domain.LatLngBbox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,7 +105,7 @@ import kotlinx.serialization.json.Json
 import org.json.JSONObject
 
 @Composable
-fun MapScreen(app: AppModel, ui: AppUiState) {
+fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mapsKey = BuildConfig.MAPS_API_KEY
@@ -204,94 +193,50 @@ fun MapScreen(app: AppModel, ui: AppUiState) {
     }
 
     if (mapsKey.isBlank()) {
-        EmptyState(title = MAP_UNAVAILABLE_TITLE)
+        Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+            ScreenBar(MAP_TITLE, onBack = onBack)
+            EmptyState(title = MAP_UNAVAILABLE_TITLE, modifier = Modifier.padding(16.dp))
+        }
         return
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FieldTheme.page),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(MAP_TITLE, style = TypeScale.title, color = FieldTheme.textPrimary)
-            Text(MAP_CAPTION, style = TypeScale.caption, color = FieldTheme.textMuted)
-            SearchField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = MAP_SEARCH_PLACEHOLDER,
+    fun openPrediction(prediction: PlacePredictionUi) {
+        scope.launch {
+            val place = fetchPlaceLatLng(context, prediction.placeId)
+            if (place == null) {
+                placesError = MAP_PLACES_ONLY_ERROR
+                return@launch
+            }
+            searchQuery = prediction.primary
+            predictions = emptyList()
+            searchOrigin = place
+            sessionToken = AutocompleteSessionToken.newInstance()
+            nearby = nearbyResponders(pins, place.latitude, place.longitude)
+            val bounds = mapBoundsForRadiusKm(
+                place.latitude,
+                place.longitude,
+                SEARCH_VIEW_RADIUS_KM,
             )
-            placesError?.let {
-                Text(it, style = TypeScale.caption, color = FieldTheme.alert)
-            }
-            if (predictions.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = FieldTheme.raised,
-                    tonalElevation = 2.dp,
-                ) {
-                    Column {
-                        predictions.take(6).forEach { prediction ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        scope.launch {
-                                            val place = fetchPlaceLatLng(context, prediction.placeId)
-                                            if (place == null) {
-                                                placesError = MAP_PLACES_ONLY_ERROR
-                                                return@launch
-                                            }
-                                            searchQuery = prediction.primary
-                                            predictions = emptyList()
-                                            searchOrigin = place
-                                            sessionToken = AutocompleteSessionToken.newInstance()
-                                            nearby = nearbyResponders(pins, place.latitude, place.longitude)
-                                            val bounds = mapBoundsForRadiusKm(
-                                                place.latitude,
-                                                place.longitude,
-                                                SEARCH_VIEW_RADIUS_KM,
-                                            )
-                                            cameraPositionState.animate(
-                                                CameraUpdateFactory.newLatLngBounds(
-                                                    LatLngBounds(
-                                                        LatLng(bounds.south, bounds.west),
-                                                        LatLng(bounds.north, bounds.east),
-                                                    ),
-                                                    80,
-                                                ),
-                                            )
-                                        }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                            ) {
-                                Text(prediction.primary, style = TypeScale.body, color = FieldTheme.textPrimary)
-                                Text(prediction.full, style = TypeScale.caption, color = FieldTheme.textMuted)
-                            }
-                            HorizontalDivider(color = FieldTheme.hairline)
-                        }
-                    }
-                }
-            }
+            cameraPositionState.animate(
+                CameraUpdateFactory.newLatLngBounds(
+                    LatLngBounds(
+                        LatLng(bounds.south, bounds.west),
+                        LatLng(bounds.north, bounds.east),
+                    ),
+                    80,
+                ),
+            )
         }
+    }
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
+    Box(Modifier.fillMaxSize().background(FieldTheme.page)) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = FieldTheme.accent)
                 }
                 loadFailed && pins.isEmpty() -> EmptyState(
                     title = MAP_LOAD_FAILED,
-                    actionTitle = "רענון",
+                    actionTitle = "ניסיון נוסף",
                     onAction = {
                         scope.launch {
                             loading = true
@@ -351,10 +296,10 @@ fun MapScreen(app: AppModel, ui: AppUiState) {
                         val showLabels = shouldShowMapPinLabels(zoom)
                         catalogPoints.forEach { pin ->
                             val chrome = mapUserPinChrome(pin)
-                            val fill = when {
-                                chrome.unavailable -> FieldTheme.draft
-                                chrome.tone == MapUserPinTone.PHONE -> FieldTheme.draft
-                                else -> FieldTheme.done
+                            val tone = when {
+                                chrome.unavailable -> MapPinTone.AWAY
+                                chrome.tone == MapUserPinTone.PHONE -> MapPinTone.PHONE
+                                else -> MapPinTone.READY
                             }
                             val key = "${pin.userId}:${pin.kind}:${pin.lat}:${pin.lng}"
                             val label = if (showLabels) {
@@ -368,9 +313,9 @@ fun MapScreen(app: AppModel, ui: AppUiState) {
                                 snippet = chrome.tooltip,
                                 icon = MapPinBitmaps.disc(
                                     context,
-                                    fill = fill,
+                                    fill = tone.fill,
                                     label = label,
-                                    phoneInLabel = chrome.tone == MapUserPinTone.PHONE && label != null,
+                                    phoneInLabel = tone == MapPinTone.PHONE && label != null,
                                 ),
                                 anchor = Offset(0.5f, MapPinBitmaps.anchorVForLabeled(label != null)),
                                 zIndex = if (focusedPinKey == key) 2f else 1f,
@@ -401,7 +346,7 @@ fun MapScreen(app: AppModel, ui: AppUiState) {
                                 title = "חיפוש",
                                 icon = MapPinBitmaps.disc(
                                     context,
-                                    fill = Color(0xFF7B5EA7),
+                                    fill = FieldTheme.navy,
                                     label = if (showLabels) "חיפוש" else null,
                                 ),
                                 anchor = Offset(0.5f, MapPinBitmaps.anchorVForLabeled(showLabels)),
@@ -442,35 +387,22 @@ fun MapScreen(app: AppModel, ui: AppUiState) {
                             )
                         }
                     }
-
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(12.dp)
-                            .zIndex(2f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = FieldTheme.raised) {
-                            IconButton(onClick = { layersOpen = true }) {
-                                Icon(Icons.Outlined.Layers, contentDescription = MAP_LAYERS_TITLE, tint = FieldTheme.accent)
-                            }
-                        }
-                        MapLegendCard()
-                    }
-
-                    if (layersOpen) {
-                        LayersSheet(
-                            layers = layers,
-                            onChange = { layers = it },
-                            onClose = { layersOpen = false },
-                        )
-                    }
                 }
             }
-        }
-
+        MapSearch(
+            query = searchQuery,
+            onQuery = { searchQuery = it },
+            predictions = predictions,
+            onPrediction = ::openPrediction,
+            error = placesError,
+            showLegend = searchOrigin == null && predictions.isEmpty(),
+            onLayers = { layersOpen = true },
+            onBack = onBack,
+            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 560.dp),
+        )
         if (searchOrigin != null) {
-            NearbySheet(
+            NearbyPanel(
+                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp),
                 nearby = nearby,
                 onFocus = { row ->
                     focusedPinKey = "${row.userId}:${row.kind}:${row.lat}:${row.lng}"
@@ -489,6 +421,7 @@ fun MapScreen(app: AppModel, ui: AppUiState) {
             )
         }
     }
+    if (layersOpen) LayersSheet(layers, onChange = { layers = it }, onClose = { layersOpen = false })
 }
 
 @Composable
@@ -519,140 +452,106 @@ private fun PoliceGeoJsonEffect(enabled: Boolean) {
     }
 }
 
+/** The search and its answers, floating over the map. */
 @Composable
-private fun MapLegendCard() {
-    Surface(shape = RoundedCornerShape(12.dp), color = FieldTheme.raised.copy(alpha = 0.95f)) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            LegendRow(FieldTheme.done, MAP_LEGEND_ACTIVE)
-            LegendRow(FieldTheme.draft, MAP_LEGEND_PHONE, phoneIcon = true)
-            LegendRow(FieldTheme.draft, MAP_LEGEND_UNAVAILABLE)
-        }
-    }
-}
-
-@Composable
-private fun LegendRow(color: Color, label: String, phoneIcon: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            modifier = Modifier
-                .size(12.dp)
-                .clip(CircleShape)
-                .background(color),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (phoneIcon) {
-                Icon(
-                    Icons.Outlined.Phone,
-                    contentDescription = null,
-                    tint = FieldTheme.textOnAccent,
-                    modifier = Modifier.size(8.dp),
-                )
-            }
-        }
-        Text(label, style = TypeScale.caption, color = FieldTheme.textSecondary, maxLines = 1)
-    }
-}
-
-@Composable
-private fun LayersSheet(
-    layers: OpsMapLayers,
-    onChange: (OpsMapLayers) -> Unit,
-    onClose: () -> Unit,
+private fun MapSearch(
+    query: String,
+    onQuery: (String) -> Unit,
+    predictions: List<PlacePredictionUi>,
+    onPrediction: (PlacePredictionUi) -> Unit,
+    error: String?,
+    showLegend: Boolean,
+    onLayers: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.25f))
-            .clickable(onClick = onClose),
-    ) {
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-            color = FieldTheme.raised,
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(MAP_LAYERS_TITLE, style = TypeScale.title, color = FieldTheme.textPrimary)
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Outlined.Close, contentDescription = "סגירה")
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FloatingIcon(YzIcons.Back, BACK_LABEL, onBack)
+            SearchField(query, onQuery, MAP_SEARCH_PLACEHOLDER, Modifier.weight(1f).shadow(4.dp, CircleShape))
+            FloatingIcon(YzIcons.Layers, MAP_LAYERS_TITLE, onLayers)
+        }
+        error?.let { NoteBox(it, tone = NoteTone.WARN) }
+        if (predictions.isNotEmpty()) {
+            Surface(shape = RoundedCornerShape(16.dp), color = FieldTheme.raised, shadowElevation = 4.dp) {
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    predictions.take(6).forEachIndexed { index, prediction ->
+                        if (index > 0) RowDivider()
+                        RecordRow(title = prediction.primary, meta = prediction.full, onClick = { onPrediction(prediction) })
                     }
                 }
-                LayerToggle(MAP_LAYER_POLICE, layers.policeStations) {
-                    onChange(layers.copy(policeStations = it))
-                }
-                LayerToggle(MAP_LAYER_MILE_POSTS, layers.milePosts) {
-                    onChange(layers.copy(milePosts = it))
-                }
-                Spacer(Modifier.height(8.dp))
+            }
+        }
+        if (showLegend) MapLegendCard()
+    }
+}
+
+@Composable
+private fun FloatingIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Surface(shape = CircleShape, color = FieldTheme.raised, shadowElevation = 4.dp) {
+        YzIconButton(icon, label, onClick = onClick)
+    }
+}
+
+@Composable
+private fun MapLegendCard() {
+    Surface(shape = RoundedCornerShape(12.dp), color = FieldTheme.raised, shadowElevation = 2.dp) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LegendRow(MapPinTone.READY, MAP_LEGEND_ACTIVE)
+            LegendRow(MapPinTone.PHONE, MAP_LEGEND_PHONE)
+            LegendRow(MapPinTone.AWAY, MAP_LEGEND_UNAVAILABLE)
+        }
+    }
+}
+
+@Composable
+private fun LegendRow(tone: MapPinTone, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(tone.fill))
+        Text(label, style = TypeScale.micro, color = FieldTheme.textSecondary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun LayersSheet(layers: OpsMapLayers, onChange: (OpsMapLayers) -> Unit, onClose: () -> Unit) {
+    AdaptiveBottomSheet(onDismissRequest = onClose) {
+        SheetBody(MAP_LAYERS_TITLE) {
+            RecordGroup {
+                SwitchRow(MAP_LAYER_POLICE, layers.policeStations, { onChange(layers.copy(policeStations = it)) })
+                SwitchRow(MAP_LAYER_MILE_POSTS, layers.milePosts, { onChange(layers.copy(milePosts = it)) })
             }
         }
     }
 }
 
 @Composable
-private fun LayerToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = TypeScale.body, color = FieldTheme.textPrimary)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun NearbySheet(
+private fun NearbyPanel(
     nearby: List<NearbyResponder>,
     onFocus: (NearbyResponder) -> Unit,
     onClear: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 220.dp),
+        modifier = modifier.fillMaxWidth().heightIn(max = 320.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = FieldTheme.raised,
-        shadowElevation = 4.dp,
+        shadowElevation = 8.dp,
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(MAP_NEARBY_TITLE, style = TypeScale.title, color = FieldTheme.textPrimary)
-                TextButton(onClick = onClear) {
-                    Text("נקה", color = FieldTheme.accent)
-                }
-            }
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SectionHead(MAP_NEARBY_TITLE, count = nearby.size.takeIf { it > 0 }, actionTitle = "ניקוי", onAction = onClear)
             if (nearby.isEmpty()) {
-                Text("אין מתנדבים בטווח 30 ק״מ", style = TypeScale.caption, color = FieldTheme.textMuted)
+                SheetEmpty("אין מתנדבים בטווח 30 ק״מ")
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(nearby, key = { it.userId }) { row ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onFocus(row) }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                "${row.callsign} · ${row.name} · ${formatMapDistanceKm(row.km)}",
-                                style = TypeScale.body,
-                                color = FieldTheme.textPrimary,
-                            )
-                            Text(row.formattedAddress, style = TypeScale.caption, color = FieldTheme.textMuted)
-                        }
+                LazyColumn {
+                    itemsIndexed(nearby, key = { _, row -> row.userId }) { index, row ->
+                        RecordRow(
+                            title = row.name,
+                            modifier = Modifier.recordRules(first = index == 0, last = index == nearby.lastIndex),
+                            meta = listOf(formatMapDistanceKm(row.km), row.callsign, row.formattedAddress)
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            onClick = { onFocus(row) },
+                            leading = { Avatar(row.name) },
+                        )
                     }
                 }
             }

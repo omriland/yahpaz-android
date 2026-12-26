@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -32,13 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.yahpz.domain.EVENT_MEDIA_ASSIGN
+import com.yahpz.domain.EVENT_MEDIA_UNASSIGNED_LABEL
 import com.yahpz.domain.EventMedia
 import com.yahpz.domain.PHOTO_QUEUE_RETRY
 import com.yahpz.domain.QueuedPhoto
@@ -48,7 +48,7 @@ import com.yahpz.domain.mediaGridColumns
 import com.yahpz.domain.queuedPhotoLabel
 import java.io.File
 
-private val tileShape = RoundedCornerShape(4.dp)
+internal val tileShape = RoundedCornerShape(12.dp)
 
 @Composable
 internal fun MediaBand(
@@ -64,7 +64,7 @@ internal fun MediaBand(
 ) {
     if (items.isEmpty() && queued.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(heading, style = TypeScale.label, color = FieldTheme.textSecondary)
+        SectionHead(heading, count = items.size + queued.size)
         TileGrid(count = items.size + queued.size) { index, tile ->
             val item = items.getOrNull(index)
             if (item != null) {
@@ -127,6 +127,7 @@ private fun MediaTile(
                 modifier = tile,
             )
         }
+        if (item.treatedPlateIds.isEmpty() && canAssign && hasMenu) TileCaption(EVENT_MEDIA_UNASSIGNED_LABEL)
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = FieldTheme.raised) {
             TileMenuItem("צפייה") { choose(onOpen) }
             if (canAssign) TileMenuItem(EVENT_MEDIA_ASSIGN) { choose(onAssign) }
@@ -158,16 +159,14 @@ internal fun QueuedTile(photo: QueuedPhoto, modifier: Modifier) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Text(
+        TileCaption(
             label,
-            style = TypeScale.caption,
-            color = if (failed) FieldTheme.alert else FieldTheme.textPrimary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(FieldTheme.raised.copy(alpha = 0.92f))
-                .padding(vertical = 6.dp),
+            icon = when (photo.state) {
+                QueuedPhotoState.WAITING -> YzIcons.Clock
+                QueuedPhotoState.FAILED -> YzIcons.Alert
+                QueuedPhotoState.UPLOADING, QueuedPhotoState.LINKING -> YzIcons.Upload
+            },
+            failed = failed,
         )
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = FieldTheme.raised) {
             photo.error?.let {
@@ -190,6 +189,26 @@ internal fun QueuedTile(photo: QueuedPhoto, modifier: Modifier) {
     }
 }
 
+/** What the photo's state is, on a strip along its bottom edge. */
+@Composable
+private fun BoxScope.TileCaption(text: String, icon: ImageVector? = null, failed: Boolean = false) {
+    val ink = if (failed) Color.White else FieldTheme.onNavy
+    Row(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .background(if (failed) FAILED_STRIP else FieldTheme.navy.copy(alpha = 0.88f), RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let { Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp)) }
+        Text(text, style = TypeScale.micro, color = ink, maxLines = 2)
+    }
+}
+
+private val FAILED_STRIP = Color(0xFFB3261E)
+
 @Composable
 private fun TileMenuItem(label: String, danger: Boolean = false, onClick: () -> Unit) {
     DropdownMenuItem(
@@ -203,18 +222,18 @@ private fun TileMenuItem(label: String, danger: Boolean = false, onClick: () -> 
 internal fun VideoTile(contentDescription: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .background(Color(0xFF1F2328))
+            .background(FieldTheme.navy)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(FieldTheme.raised),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = FieldTheme.textPrimary)
+            Icon(YzIcons.Play, contentDescription = null, tint = FieldTheme.textPrimary)
         }
     }
 }

@@ -3,17 +3,14 @@ package com.yahpz.responder
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,7 +36,6 @@ import com.yahpz.domain.CommitTreatedPlateResult
 import com.yahpz.domain.FILL_CANCELLED_NOTE
 import com.yahpz.domain.FillBackAction
 import com.yahpz.domain.FillMode
-import com.yahpz.domain.LookupOption
 import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.NO_LINKED_VEHICLE_FILL_HINT
 import com.yahpz.domain.ParticipationStatus
@@ -65,7 +61,6 @@ import com.yahpz.domain.loadFailedMessage
 import com.yahpz.domain.logEditDeadline
 import com.yahpz.domain.mineParticipationStamp
 import com.yahpz.domain.odometerDelta
-import com.yahpz.domain.odometerEndWithDistance
 import com.yahpz.domain.odometerRangeError
 import com.yahpz.domain.plateDigits
 import com.yahpz.domain.removeTreatedPlate
@@ -96,7 +91,6 @@ private const val FILL_SAVE_DEBOUNCE_MS = 600L
 private const val LOOKUP_BEFORE_FINISH_MS = 3_000L
 private const val EDIT_WINDOW_CHECK_MS = 30_000L
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FillScreen(eventId: String, app: AppModel) {
     val ui by app.state.collectAsState()
@@ -356,21 +350,19 @@ fun FillScreen(eventId: String, app: AppModel) {
             .background(FieldTheme.page),
     ) {
         val fill = context
-        ReportTopBar(
-            title = "השלמת התיעוד שלי",
-            caption = fill?.takeIf { !isReadOnly(it) }?.let { savedCaption(localSavedAt, isCorrectingFinished(it)) },
-            onBack = { onFillBack() },
-        )
+        ScreenBar(title = "השלמת התיעוד שלי", sub = fill?.let(::fillSubtitle), onBack = { onFillBack() })
         when {
-            loading -> LoadingBlock("טוען את הדיווח…")
+            loading -> LoadingBlock("טוען את הדיווח…", Modifier.padding(16.dp))
             notAssigned -> EmptyState(
                 title = FILL_NOT_FOUND_TITLE,
+                modifier = Modifier.padding(16.dp),
                 actionTitle = "חזרה",
                 onAction = { app.closeFill() },
             )
             failed || fill == null -> EmptyState(
                 title = loadError.ifEmpty { loadFailedMessage("הדיווח", network = true) },
-                actionTitle = "רענון",
+                modifier = Modifier.padding(16.dp),
+                actionTitle = "ניסיון נוסף",
                 onAction = { scope.launch { load() } },
             )
             else -> ReportPanes(
@@ -387,6 +379,7 @@ fun FillScreen(eventId: String, app: AppModel) {
                             readOnly = isReadOnly(fill),
                             correctingFinished = isCorrectingFinished(fill),
                             restoredFromDevice = restoredFromDevice,
+                            savedLine = savedCaption(localSavedAt, isCorrectingFinished(fill)),
                             completing = completing,
                             savingDraft = savingDraft,
                         ),
@@ -447,6 +440,9 @@ fun FillScreen(eventId: String, app: AppModel) {
     }
 }
 
+private fun fillSubtitle(fill: FillContext): String =
+    listOfNotNull(fill.eventTypeName, fill.roadName?.let(::roadLabel), fill.location).filter { it.isNotBlank() }.joinToString(" · ")
+
 private fun savedCaption(localSavedAt: Long, correctingFinished: Boolean): String = when {
     correctingFinished -> "השינויים יישלחו רק בלחיצה על שמירת עדכון."
     localSavedAt > 0L -> "נשמר אוטומטית במכשיר ${fillDraftSavedLabel(localSavedAt)}"
@@ -461,6 +457,8 @@ internal data class FillDocsState(
     val readOnly: Boolean = false,
     val correctingFinished: Boolean = false,
     val restoredFromDevice: Boolean = false,
+    /** Where the text is kept until it is sent. */
+    val savedLine: String? = null,
     val completing: Boolean = false,
     val savingDraft: Boolean = false,
 )
@@ -478,64 +476,86 @@ internal fun FillDocs(
 ) {
     val draft = state.draft
     val readOnly = state.readOnly
+    val open = !readOnly && !state.fill.isCancelled
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            FillEventCard(state.fill)
             FillNotices(state)
-            Text("הפרטים שלי", style = TypeScale.section, color = FieldTheme.textPrimary)
             FillVehicleField(state, onSelect = { onDraftChange(draft.copy(vehiclePlate = it)) })
             FillOdometerFields(state, onDraftChange)
-            FormArea("נתיב נסיעה", draft.route, { onDraftChange(draft.copy(route = it)) }, error = state.errors.route, enabled = !readOnly)
+            FormArea(
+                "נתיב נסיעה",
+                draft.route,
+                { onDraftChange(draft.copy(route = it)) },
+                minHeight = 80,
+                error = state.errors.route,
+                needed = open && draft.route.isBlank(),
+                enabled = !readOnly,
+            )
             val detailCounter = treatmentDetailCounter(draft.treatmentDetail)
             FormArea(
                 "פירוט הטיפול",
                 draft.treatmentDetail,
                 { onDraftChange(draft.copy(treatmentDetail = it)) },
                 error = state.errors.treatmentDetail,
+                needed = open && draft.treatmentDetail.isBlank(),
                 enabled = !readOnly,
-                counter = detailCounter.text.takeIf { !readOnly && !state.fill.isCancelled },
+                counter = detailCounter.text.takeIf { open },
                 counterMet = detailCounter.met,
             )
             FillTreatedPlates(state, onDraftChange, onAddPlate, onScanPlate)
-            FormArea("הערות לטיפול", draft.treatmentNotes, { onDraftChange(draft.copy(treatmentNotes = it)) }, minHeight = 80, enabled = !readOnly)
-            state.formError?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
+            FormArea(
+                "הערות לטיפול",
+                draft.treatmentNotes,
+                { onDraftChange(draft.copy(treatmentNotes = it)) },
+                minHeight = 80,
+                optional = !readOnly,
+                enabled = !readOnly,
+            )
+            state.formError?.let { NoteBox(it, tone = NoteTone.BAD) }
+            FillEventFacts(state.fill)
             footer()
         }
-        if (!readOnly) ReportActionBar { FillButtons(state, onSave) }
+        if (!readOnly) ActionDock { FillButtons(state, onSave) }
     }
 }
 
 @Composable
-private fun FillEventCard(fill: FillContext) {
-    FieldCard {
-        LedgerRow("תאריך", formatDate(fill.eventDate))
-        LedgerRow("מספר אירוע", fill.policeEventId.orEmpty())
-        LedgerRow("סוג אירוע", fill.eventTypeName.orEmpty())
-        LedgerRow("כביש", fill.roadName.orEmpty())
-        LedgerRow("מיקום", fill.location.orEmpty())
-        LedgerRow("אחמ״ש", fill.shiftLeadName.orEmpty())
+private fun FillEventFacts(fill: FillContext) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHead("פרטי האירוע")
+        RecordGroup {
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                LedgerRow("תאריך", formatDate(fill.eventDate))
+                LedgerRow("מספר אירוע", fill.policeEventId.orEmpty())
+                LedgerRow("סוג אירוע", fill.eventTypeName.orEmpty())
+                LedgerRow("כביש", fill.roadName.orEmpty())
+                LedgerRow("מיקום", fill.location.orEmpty())
+                LedgerRow("אחמ״ש", fill.shiftLeadName.orEmpty())
+            }
+        }
     }
 }
 
 @Composable
 private fun FillNotices(state: FillDocsState) {
     val fill = state.fill
+    if (!state.readOnly) state.savedLine?.let { SavedLine(it) }
     if (state.restoredFromDevice && !state.readOnly) {
         val button = if (state.correctingFinished) "שמירת עדכון" else "סיום דיווח"
-        ReportBanner("שוחזרו פרטים שנשמרו במכשיר ולא נשלחו. בדקו אותם ולחצו על $button.")
+        NoteBox("שוחזרו פרטים שנשמרו במכשיר ולא נשלחו. בדקו אותם ולחצו על $button.", tone = NoteTone.WARN)
     }
-    if (fill.isCancelled) ReportBanner(FILL_CANCELLED_NOTE)
+    if (fill.isCancelled) NoteBox(FILL_CANCELLED_NOTE)
     if (fill.participationStatus != ParticipationStatus.DONE && !state.readOnly) return
     val kmNote = leadKmPendingNote(fill.participationStatus, fill.totalKm)
-    StampWithNote(mineParticipationStamp(fill.participationStatus, fill.totalKm), note = kmNote)
-    finishedNote(fill, state.correctingFinished)?.let {
-        Text(it, style = TypeScale.caption, color = FieldTheme.textMuted)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StampWithNote(mineParticipationStamp(fill.participationStatus, fill.totalKm), note = kmNote)
+        finishedNote(fill, state.correctingFinished)?.let { FieldNote(note = it) }
     }
 }
 
@@ -549,78 +569,104 @@ private fun finishedNote(fill: FillContext, correctingFinished: Boolean): String
 
 @Composable
 private fun FillVehicleField(state: FillDocsState, onSelect: (String) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
     val vehicles = state.fill.vehicles
     val selected = vehicles.firstOrNull { it.plate == state.draft.vehiclePlate }
-    when {
-        vehicles.isEmpty() ->
-            Text(NO_LINKED_VEHICLE_FILL_HINT, style = TypeScale.caption, color = FieldTheme.textSecondary)
-        state.readOnly || (vehicles.size == 1 && selected != null) ->
-            FormField(label = VEHICLE_FIELD_LABEL, value = selected?.label.orEmpty(), onValueChange = {}, enabled = false)
-        else -> LookupPickerField(
-            label = VEHICLE_FIELD_LABEL,
-            options = vehicles.map { LookupOption(id = it.plate, name = it.label) },
-            selectedId = state.draft.vehiclePlate,
-            onSelect = onSelect,
-            placeholder = "בחירת רכב",
-            searchPlaceholder = "חיפוש רכב",
-            error = state.errors.vehiclePlate,
-        )
+    if (vehicles.isEmpty()) {
+        NoteBox(NO_LINKED_VEHICLE_FILL_HINT, icon = YzIcons.Car)
+        return
+    }
+    val canChoose = !state.readOnly && (vehicles.size > 1 || selected == null)
+    PickerField(
+        label = VEHICLE_FIELD_LABEL,
+        value = selected?.label.orEmpty(),
+        placeholder = "בחירת רכב",
+        onClick = { choosing = true },
+        error = state.errors.vehiclePlate,
+        needed = selected == null && !state.readOnly,
+        enabled = canChoose,
+        content = selected?.let { vehicle -> { VehicleChoice(vehicle, hint = "הקשה להחלפת רכב".takeIf { canChoose }) } },
+    )
+    if (choosing) {
+        AdaptiveBottomSheet(onDismissRequest = { choosing = false }) {
+            SheetBody("בחירת רכב") {
+                RecordGroup {
+                    vehicles.forEach { vehicle ->
+                        RecordRow(
+                            title = vehicle.model.ifBlank { "רכב" },
+                            onClick = {
+                                onSelect(vehicle.plate)
+                                choosing = false
+                            },
+                            leading = { RadioMark(vehicle.plate == state.draft.vehiclePlate) },
+                            trailing = { LicensePlate(vehicle.plate) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
-private const val VEHICLE_FIELD_LABEL = "לוחית רישוי"
+@Composable
+private fun VehicleChoice(vehicle: ResponderVehicle, hint: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(vehicle.model.ifBlank { "הרכב שלי" }, style = TypeScale.bodyStrong, color = FieldTheme.textPrimary)
+            if (hint != null) Text(hint, style = TypeScale.micro, color = FieldTheme.textMuted)
+        }
+        LicensePlate(vehicle.plate)
+    }
+}
+
+private const val VEHICLE_FIELD_LABEL = "הרכב שלי באירוע"
+private const val KM_FOR_RECORD_NOTE = "להחזר הדלק נכנס רק המספר שהאחמ״ש רשם. מד האוץ נשמר לתיעוד בלבד."
 
 @Composable
 private fun FillOdometerFields(state: FillDocsState, onDraftChange: (ResponderFillDraft) -> Unit) {
     val draft = state.draft
-    val readOnly = state.readOnly
-    FormField(
-        label = "מד אוץ התחלה",
-        value = draft.odometerStart,
-        onValueChange = { onDraftChange(draft.copy(odometerStart = digitsOnly(it))) },
-        keyboardType = KeyboardType.Number,
-        mono = true,
-        error = state.errors.odometerStart,
-        enabled = !readOnly,
-    )
-    if (readOnly) {
-        FormField(
-            label = ODOMETER_END_LABEL,
-            value = odometerEndWithDistance(draft.odometerStart, draft.odometerEnd),
-            onValueChange = {},
-            mono = true,
-            enabled = false,
-        )
-        return
+    val open = !state.readOnly && !state.fill.isCancelled
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormFieldRow {
+            FormField(
+                label = "מד אוץ התחלה",
+                value = draft.odometerStart,
+                onValueChange = { onDraftChange(draft.copy(odometerStart = digitsOnly(it))) },
+                modifier = Modifier.weight(1f),
+                keyboardType = KeyboardType.Number,
+                mono = true,
+                error = state.errors.odometerStart,
+                needed = open && draft.odometerStart.isBlank(),
+                enabled = !state.readOnly,
+            )
+            FormField(
+                label = "מד אוץ סיום",
+                value = draft.odometerEnd,
+                onValueChange = { onDraftChange(draft.copy(odometerEnd = digitsOnly(it))) },
+                modifier = Modifier.weight(1f),
+                keyboardType = KeyboardType.Number,
+                mono = true,
+                error = state.errors.odometerEnd,
+                needed = open && draft.odometerEnd.isBlank(),
+                enabled = !state.readOnly,
+            )
+        }
+        odometerRangeError(draft.odometerStart, draft.odometerEnd)
+            ?.takeIf { it != state.errors.odometerEnd && !state.readOnly }
+            ?.let { NoteBox(it, tone = NoteTone.BAD) }
+        TripKm(draft, state.fill)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        FormField(
-            label = ODOMETER_END_LABEL,
-            value = draft.odometerEnd,
-            onValueChange = { onDraftChange(draft.copy(odometerEnd = digitsOnly(it))) },
-            modifier = Modifier.weight(1f),
-            keyboardType = KeyboardType.Number,
-            mono = true,
-            error = state.errors.odometerEnd,
-        )
-        TripDistance(draft.odometerStart, draft.odometerEnd)
-    }
-    odometerRangeError(draft.odometerStart, draft.odometerEnd)
-        ?.takeIf { it != state.errors.odometerEnd }
-        ?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
 }
 
-private const val ODOMETER_END_LABEL = "מד אוץ סיום"
-
-/** The distance next to the reading that completes it. Nothing until both readings make sense. */
+/** The two numbers side by side: what the car says, and what counts. Nothing until both readings make sense. */
 @Composable
-private fun TripDistance(odometerStart: String, odometerEnd: String) {
-    val distance = odometerDelta(odometerStart, odometerEnd) ?: return
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("סה״כ", style = TypeScale.label, color = FieldTheme.textSecondary)
-        Box(Modifier.height(FormControlHeight), contentAlignment = Alignment.CenterStart) {
-            Text("${formatNumber(distance)} ק״מ", style = TypeScale.bodyStrong, color = FieldTheme.textPrimary)
-        }
+private fun TripKm(draft: ResponderFillDraft, fill: FillContext) {
+    val distance = odometerDelta(draft.odometerStart, draft.odometerEnd)
+    if (distance == null && fill.totalKm == null) return
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        if (distance != null) LedgerRow("לפי מד האוץ שלך", "${formatNumber(distance)} ק״מ")
+        LedgerRow("האחמ״ש רשם לך", fill.totalKm?.let { "${formatNumber(it)} ק״מ" } ?: "עוד לא רשם")
+        FieldNote(note = KM_FOR_RECORD_NOTE)
     }
 }
 
@@ -665,7 +711,7 @@ private fun FillTreatedPlates(
 @Composable
 private fun FillButtons(state: FillDocsState, onSave: (complete: Boolean) -> Unit) {
     if (state.correctingFinished) {
-        PrimaryButton(title = "שמירת עדכון", busy = state.completing, onClick = { onSave(true) })
+        PrimaryButton(title = "שמירת עדכון", busy = state.completing, onClick = { onSave(true) }, icon = YzIcons.Check, large = true)
         return
     }
     ReportButtons(
@@ -675,5 +721,6 @@ private fun FillButtons(state: FillDocsState, onSave: (complete: Boolean) -> Uni
         secondaryTitle = "שמירת טיוטה",
         onSecondary = { onSave(false) },
         enabled = !state.savingDraft && !state.completing,
+        primaryIcon = YzIcons.Check,
     )
 }

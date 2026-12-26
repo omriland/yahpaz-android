@@ -1,5 +1,6 @@
 package com.yahpz.responder
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,17 +9,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,13 +31,12 @@ import com.yahpz.domain.NEW_EVENT_SHEET_CLOSE
 import com.yahpz.domain.NEW_EVENT_SHEET_TITLE
 import com.yahpz.domain.orderEventTypesForNewEvent
 
-private val TypeTileShape = RoundedCornerShape(4.dp)
-private val TypeTileMinHeight = 56.dp
+private val TypeTileShape = RoundedCornerShape(12.dp)
+private val TypeTileMinHeight = 64.dp
 private val TypeChipMinHeight = 48.dp
 private const val PRIMARY_TILES_PER_ROW = 2
 
 /** One tap on an event type opens the event; the primary types are big tiles, the rest smaller chips. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewShiftEventSheet(
     types: List<LookupOption>,
@@ -44,22 +45,12 @@ fun NewShiftEventSheet(
     onDismiss: () -> Unit,
 ) {
     val ordered = orderEventTypesForNewEvent(types) { it.name }
-    AdaptiveBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(NEW_EVENT_SHEET_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary)
+    AdaptiveBottomSheet(onDismissRequest = onDismiss) {
+        SheetBody(NEW_EVENT_SHEET_TITLE, sub = NEW_EVENT_HINT) {
+            errorMessage?.let { NoteBox(it, tone = NoteTone.BAD) }
             PrimaryTypeTiles(ordered.primary, onPick)
             if (ordered.more.isNotEmpty()) MoreTypeChips(ordered.more, onPick)
-            errorMessage?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
-            Text(NEW_EVENT_HINT, style = TypeScale.caption, color = FieldTheme.textMuted)
-            GhostButton(title = NEW_EVENT_SHEET_CLOSE, onClick = onDismiss, modifier = Modifier.heightIn(min = TypeChipMinHeight))
+            YzButton(NEW_EVENT_SHEET_CLOSE, onDismiss, Modifier.fillMaxWidth(), look = ButtonLook.TEXT)
         }
     }
 }
@@ -99,14 +90,27 @@ private fun TypeButton(
     onPick: (LookupOption) -> Unit,
     modifier: Modifier,
 ) {
-    Box(
+    Row(
         modifier = modifier
             .heightIn(min = minHeight)
+            .clip(TypeTileShape)
+            .background(FieldTheme.raised)
             .border(1.dp, FieldTheme.strong, TypeTileShape)
             .clickable(role = Role.Button) { onPick(type) }
             .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        eventTypeIcon(type.name)?.let { Icon(it, contentDescription = null, tint = FieldTheme.textSecondary) }
         Text(type.name, style = TypeScale.bodyStrong, color = FieldTheme.textPrimary)
     }
+}
+
+/** A sign for the types people open in a hurry. The rest go by name alone. */
+private fun eventTypeIcon(name: String): ImageVector? = when (name) {
+    "תאונה" -> YzIcons.Car
+    "תקוע" -> YzIcons.Alert
+    "הפוך" -> YzIcons.Swap
+    "נטוש" -> YzIcons.Flag
+    else -> null
 }

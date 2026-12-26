@@ -49,7 +49,6 @@ import com.yahpz.domain.broadcastResultCopy
 import com.yahpz.domain.buildShiftWindow
 import com.yahpz.domain.canRemoveFromMyActive
 import com.yahpz.domain.canToggleEventCancelled
-import com.yahpz.domain.defaultMobileView
 import com.yahpz.domain.defaultReportRange
 import com.yahpz.domain.effectiveRoles
 import com.yahpz.domain.eventCancelToast
@@ -92,15 +91,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class AppTab { INBOX, SHIFTS, CONTACTS, MAP, UNIT_EVENTS, UNIT_SHIFTS, TOOLS, REPORTS, PROFILE }
+enum class AppTab { TODAY, INBOX, UNIT_EVENTS, SHIFTS, UNIT_SHIFTS, CONTACTS, MORE }
 
 enum class ToolsDestination {
-    HUB, REPORT_CATALOG, REPORT, ADMIN_USERS, NEW_EVENT, EDIT_EVENT, NEW_SHIFT, EDIT_SHIFT, BROADCAST, FUEL_QUARTER, CLOSED_LISTS, COCKPIT
+    /** No tool is open: the tab itself shows. */
+    HUB,
+    PROFILE, MY_KM, MAP, COCKPIT,
+    REPORT_CATALOG, REPORT,
+    ADMIN_USERS, CLOSED_LISTS, FUEL_QUARTER, BROADCAST,
+    NEW_EVENT, EDIT_EVENT, NEW_SHIFT, EDIT_SHIFT
 }
 
 /** Destinations that need no id or report kind kept beside them, so they can reopen alone. */
 private val RESTORABLE_TOOLS_DESTINATIONS = listOf(
     ToolsDestination.HUB,
+    ToolsDestination.PROFILE,
+    ToolsDestination.MY_KM,
+    ToolsDestination.MAP,
     ToolsDestination.REPORT_CATALOG,
     ToolsDestination.ADMIN_USERS,
     ToolsDestination.NEW_EVENT,
@@ -111,17 +118,37 @@ private val RESTORABLE_TOOLS_DESTINATIONS = listOf(
     ToolsDestination.COCKPIT,
 )
 
-fun appTabForMobileView(view: String): AppTab = when (view) {
+/** The tab of a mobile view, or null for a view that opens over the tabs instead. */
+fun appTabForMobileView(view: String): AppTab? = when (view) {
+    "today" -> AppTab.TODAY
     "mine" -> AppTab.INBOX
     "my_shifts" -> AppTab.SHIFTS
     "contacts" -> AppTab.CONTACTS
-    "map" -> AppTab.MAP
     "events" -> AppTab.UNIT_EVENTS
     "shifts" -> AppTab.UNIT_SHIFTS
-    "users" -> AppTab.TOOLS
-    "reports" -> AppTab.REPORTS
-    "profile" -> AppTab.PROFILE
-    else -> AppTab.INBOX
+    "more" -> AppTab.MORE
+    else -> null
+}
+
+fun allowedTabs(roles: List<String>): Set<AppTab> =
+    mobileNavEntries(roles).mapNotNull { appTabForMobileView(it.view) }.toSet()
+
+/** What a role must hold before a restored destination may open again. */
+private fun ToolsDestination.isAllowed(ui: AppUiState): Boolean = when (this) {
+    ToolsDestination.ADMIN_USERS,
+    ToolsDestination.CLOSED_LISTS,
+    ToolsDestination.FUEL_QUARTER,
+    ToolsDestination.BROADCAST,
+    -> ui.canAdmin
+    ToolsDestination.COCKPIT,
+    ToolsDestination.REPORT_CATALOG,
+    ToolsDestination.REPORT,
+    ToolsDestination.NEW_EVENT,
+    ToolsDestination.EDIT_EVENT,
+    ToolsDestination.NEW_SHIFT,
+    ToolsDestination.EDIT_SHIFT,
+    -> ui.canManageUnit
+    ToolsDestination.HUB, ToolsDestination.PROFILE, ToolsDestination.MY_KM, ToolsDestination.MAP -> true
 }
 
 data class AppUiState(
@@ -190,7 +217,7 @@ data class AppUiState(
     val fuelQuarterFailed: Boolean = false,
     val fuelQuarterYear: Int? = null,
     val fuelQuarterQuarter: Int? = null,
-    val tab: AppTab = AppTab.INBOX,
+    val tab: AppTab = AppTab.TODAY,
     val toolsDestination: ToolsDestination = ToolsDestination.HUB,
     val toast: String? = null,
     val toastTone: StampTone = StampTone.DONE,
@@ -202,11 +229,12 @@ data class AppUiState(
     val signingIn: Boolean = false,
     val signInError: String? = null,
     val privacyOpen: Boolean = false,
-    val feedbackHiddenUntilRefresh: Boolean = false,
     val currentShift: CurrentShift? = null,
     /** The shift whose live screen is on show: the current shift, or one opened from a shift list. */
     val liveShiftScreenId: String? = null,
     val unitEventsQuery: String = "",
+    /** The event whose record is open: over the tabs on a phone, beside its list on a wide screen. */
+    val openEventId: String? = null,
     /** The profile could not load for lack of a connection: the user stays signed in and can retry. */
     val sessionOffline: Boolean = false,
 ) {
@@ -232,6 +260,9 @@ data class ShiftBornSaveRequest(
     val reopen: Boolean,
     val photoLinks: List<PendingMediaLink>,
 )
+
+/** Long enough to read two lines, and to find the message at the bottom of the screen. */
+private const val TOAST_MS = 4_500L
 
 class AppModel : ViewModel() {
     private val _state = MutableStateFlow(AppUiState())
@@ -322,7 +353,7 @@ class AppModel : ViewModel() {
         reloadCurrentShift()
         val snapshot = restoreNavSnapshot(
             map = saved,
-            validTabs = mobileNavEntries(_state.value.roles).map { appTabForMobileView(it.view).name }.toSet(),
+            validTabs = allowedTabs(_state.value.roles).map { it.name }.toSet(),
             validToolsDestinations = restorableToolsDestinationNames(),
             currentShiftId = _state.value.currentShift?.id,
         ) ?: return
@@ -338,15 +369,8 @@ class AppModel : ViewModel() {
         }
     }
 
-    private fun restorableToolsDestinationNames(): Set<String> {
-        val adminOnly = setOf(ToolsDestination.ADMIN_USERS, ToolsDestination.COCKPIT)
-        val allowed = if (_state.value.canAdmin) {
-            RESTORABLE_TOOLS_DESTINATIONS
-        } else {
-            RESTORABLE_TOOLS_DESTINATIONS.filterNot { it in adminOnly }
-        }
-        return allowed.map { it.name }.toSet()
-    }
+    private fun restorableToolsDestinationNames(): Set<String> =
+        RESTORABLE_TOOLS_DESTINATIONS.filter { it.isAllowed(_state.value) }.map { it.name }.toSet()
 
     fun setUnitEventsQuery(query: String) {
         _state.update { it.copy(unitEventsQuery = query) }
@@ -357,9 +381,9 @@ class AppModel : ViewModel() {
         _state.update { state ->
             val id = state.currentShift?.id ?: return@update state
             if (closingFill) {
-                state.copy(liveShiftScreenId = id, fillEventId = null, fillShiftBorn = false)
+                state.copy(liveShiftScreenId = id, openEventId = null, fillEventId = null, fillShiftBorn = false)
             } else {
-                state.copy(liveShiftScreenId = id)
+                state.copy(liveShiftScreenId = id, openEventId = null)
             }
         }
     }
@@ -436,10 +460,6 @@ class AppModel : ViewModel() {
         _state.update { it.copy(privacyOpen = false) }
     }
 
-    fun hideFeedbackUntilRefresh() {
-        _state.update { it.copy(feedbackHiddenUntilRefresh = true) }
-    }
-
     suspend fun submitUserFeedback(
         kind: String,
         body: String,
@@ -461,16 +481,15 @@ class AppModel : ViewModel() {
     }
 
     fun setTab(tab: AppTab) {
-        _state.update {
-            it.copy(
-                tab = tab,
-                toolsDestination = if (tab == AppTab.TOOLS) {
-                    ToolsDestination.ADMIN_USERS
-                } else {
-                    ToolsDestination.HUB
-                },
-            )
-        }
+        _state.update { it.copy(tab = tab, toolsDestination = ToolsDestination.HUB, openEventId = null, liveShiftScreenId = null) }
+    }
+
+    fun openEvent(eventId: String) {
+        _state.update { it.copy(openEventId = eventId) }
+    }
+
+    fun closeEvent() {
+        _state.update { it.copy(openEventId = null) }
     }
 
     fun setToolsDestination(destination: ToolsDestination) {
@@ -643,6 +662,22 @@ class AppModel : ViewModel() {
             runCatching { applySession(id) }
             showToast(IMPERSONATION_STOPPED, StampTone.DONE)
         }
+    }
+
+    /** Everything the היום screen draws on, side by side. */
+    suspend fun refreshToday() = coroutineScope {
+        launch { reloadCurrentShift() }
+        launch { reloadEvents() }
+        launch { reloadShifts() }
+        if (_state.value.canManageUnit) launch { reloadUnitEvents() }
+    }
+
+    fun reloadLookupsSoon() {
+        viewModelScope.launch { reloadLookups() }
+    }
+
+    fun reloadEventsSoon() {
+        viewModelScope.launch { reloadEvents() }
     }
 
     suspend fun reloadEvents() {
@@ -1421,11 +1456,16 @@ class AppModel : ViewModel() {
         return null
     }
 
+    fun dismissToast() {
+        toastJob?.cancel()
+        _state.update { it.copy(toast = null) }
+    }
+
     fun showToast(text: String, tone: StampTone = StampTone.DONE) {
         _state.update { it.copy(toast = text, toastTone = tone) }
         toastJob?.cancel()
         toastJob = viewModelScope.launch {
-            delay(2_400)
+            delay(TOAST_MS)
             _state.update { it.copy(toast = null) }
         }
     }
@@ -1478,7 +1518,8 @@ class AppModel : ViewModel() {
                     impersonationName = impersonation?.targetFullName,
                     impersonationCallsign = impersonation?.targetCallsign,
                     previewRole = preview?.raw,
-                    tab = appTabForMobileView(defaultMobileView(visible)),
+                    tab = AppTab.TODAY,
+                    openEventId = null,
                     toolsDestination = ToolsDestination.HUB,
                     mustChangePassword = profile.mustChangePassword,
                     vehiclesLoading = true,

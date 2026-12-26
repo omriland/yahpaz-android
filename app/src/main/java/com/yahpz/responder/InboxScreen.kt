@@ -1,34 +1,14 @@
 package com.yahpz.responder
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,103 +17,43 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.yahpz.domain.IncompleteField
+import com.yahpz.domain.FUEL_NOTE
 import com.yahpz.domain.MINE_LOGGED_EMPTY_TITLE
 import com.yahpz.domain.MINE_LOGGED_TAB_LABEL
+import com.yahpz.domain.MINE_LOGGED_WINDOW_DAYS
 import com.yahpz.domain.MINE_PENDING_EMPTY_CAPTION
 import com.yahpz.domain.MINE_PENDING_EMPTY_TITLE
 import com.yahpz.domain.MINE_PENDING_EMPTY_VIEW_LOGGED
 import com.yahpz.domain.MineListEvent
-import com.yahpz.domain.OVERDUE_FILL_CARD_TIP
 import com.yahpz.domain.ParticipationStatus
 import com.yahpz.domain.ShiftGroupBlock
-import com.yahpz.domain.cancelledEventStamp
-import com.yahpz.domain.eventMissingLeadDoneDetails
-import com.yahpz.domain.formatDate
+import com.yahpz.domain.addCalendarDays
 import com.yahpz.domain.groupByShift
-import com.yahpz.domain.isMineFillOverdue
 import com.yahpz.domain.israelToday
-import com.yahpz.domain.leadKmPendingNote
 import com.yahpz.domain.mineEventMatchesQuery
-import com.yahpz.domain.mineInboxIsOpen
 import com.yahpz.domain.mineLoggedNoResultsTitle
-import com.yahpz.domain.mineParticipationStamp
 import com.yahpz.domain.minePendingTabLabel
 import com.yahpz.domain.mineShiftBornIsOpen
-import com.yahpz.domain.mineShiftBornIsPending
-import com.yahpz.domain.missingEventFields
-import com.yahpz.domain.openMineSummary
-import com.yahpz.domain.participationStamp
 import com.yahpz.domain.partitionMineList
-import com.yahpz.domain.searchHighlightRanges
-import com.yahpz.domain.shiftGroupPendingCaption
-import com.yahpz.domain.shiftGroupShouldStartOpen
 import kotlinx.coroutines.launch
-
-private val searchHitYellow = Color(0xFFFFF59D)
 
 private enum class MineInboxTab { PENDING, LOGGED }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val WAITING_FOR_OTHERS_TITLE = "ממתינים לאחרים"
+
+/** The person's own events: what waits for a report, and what is already written. */
 @Composable
-fun InboxScreen(app: AppModel, ui: AppUiState) {
+fun InboxScreen(app: AppModel, ui: AppUiState, header: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(MineInboxTab.PENDING) }
-    var loggedQuery by remember { mutableStateOf("") }
-    var windowsLoaded by remember { mutableIntStateOf(1) }
-    var detail by remember { mutableStateOf<EventListItem?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(ui.userId) {
         if (ui.userId != null && ui.events.isEmpty()) app.reloadEvents()
     }
-
-    val today = israelToday()
-    val pending = ui.events.filter { event ->
-        val userId = ui.userId ?: return@filter false
-        if (!event.releasedToResponders()) return@filter false
-        if (event.isShiftBorn) {
-            // Shared report: open until פירוט הטיפול is in and the event is done; not before the shift date.
-            mineShiftBornIsPending(event.status, event.treatmentDetail, event.shiftBornDate, today, event.isCancelled)
-        } else {
-            mineInboxIsOpen(event.ownParticipation(userId), event.ownTotalKm(userId))
-        }
-    }.sortedByDescending { it.eventDate }
-
-    val loggedWindow = if (ui.userId == null) {
-        com.yahpz.domain.MineListSections<MineListEvent>(emptyList(), emptyList(), false)
-    } else {
-        partitionMineList(
-            ui.events.map {
-                MineListEvent(
-                    it.id,
-                    it.eventDate,
-                    it.ownParticipation(ui.userId) ?: ParticipationStatus.PENDING,
-                    it.ownTotalKm(ui.userId),
-                    shiftBornOpen = if (it.isShiftBorn) mineShiftBornIsOpen(it.status, it.treatmentDetail, it.isCancelled) else null,
-                )
-            },
-            today,
-            windowsLoaded,
-        )
-    }
-    val loggedIds = loggedWindow.logged.map { it.id }.toSet()
-    val logged = ui.events
-        .filter { it.id in loggedIds && it.releasedToResponders() }
-        .sortedByDescending { it.eventDate }
-    val query = loggedQuery.trim()
-    val filteredLogged = if (query.isEmpty()) logged else logged.filter { mineEventMatchesQuery(it.searchFields, query) }
-
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -143,473 +63,161 @@ fun InboxScreen(app: AppModel, ui: AppUiState) {
                 refreshing = false
             }
         },
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FieldTheme.page),
+        modifier = Modifier.fillMaxSize().background(FieldTheme.page),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("האירועים שלי", style = TypeScale.title, color = FieldTheme.textPrimary)
-            Text(
-                openMineSummary(pending.size, !ui.eventsLoading),
-                style = TypeScale.body,
-                color = FieldTheme.textSecondary,
-            )
-            // Nothing to document or look back on: the tabs (and the logged search) would
-            // only filter an empty list, so the empty state stands alone. Mirrors web.
-            val mineHasNoEvents = !ui.eventsFailed && !(ui.eventsLoading && ui.events.isEmpty()) &&
-                pending.isEmpty() && logged.isEmpty() && !loggedWindow.hasMoreLogged
-            if (!mineHasNoEvents) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TabChip(minePendingTabLabel(pending.size), tab == MineInboxTab.PENDING) { tab = MineInboxTab.PENDING }
-                    TabChip(MINE_LOGGED_TAB_LABEL, tab == MineInboxTab.LOGGED) { tab = MineInboxTab.LOGGED }
-                }
-            }
-            when {
-                ui.eventsFailed -> EmptyState(
-                    title = "טעינת האירועים נכשלה. בדקו את החיבור ונסו שוב.",
-                    actionTitle = "רענון",
-                    onAction = { scope.launch { app.reloadEvents() } },
-                )
-                ui.eventsLoading && ui.events.isEmpty() -> BoxCentered("טוען את הדיווחים שלך…")
-                mineHasNoEvents || tab == MineInboxTab.PENDING -> PendingList(
-                    pending = pending,
-                    userId = ui.userId,
-                    loggedIsEmpty = logged.isEmpty(),
-                    onOpen = { detail = it },
-                    onFill = app::openFill,
-                    onViewLogged = { tab = MineInboxTab.LOGGED },
-                )
-                else -> LoggedList(
-                    query = loggedQuery,
-                    onQuery = { loggedQuery = it },
-                    items = filteredLogged,
-                    userId = ui.userId,
-                    hasMore = loggedWindow.hasMoreLogged,
-                    onOpen = { detail = it },
-                    onMore = { windowsLoaded += 1 },
-                    onClear = { loggedQuery = "" },
-                )
-            }
-        }
-    }
-
-    detail?.let { event ->
-        AdaptiveBottomSheet(onDismissRequest = { detail = null }) {
-            Column(
-                Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (event.freeze.isFrozen) {
-                        FrozenEventMark(event.freeze)
-                    }
-                    Text("פרטי האירוע", style = TypeScale.section, color = FieldTheme.textPrimary)
-                    if (event.isShiftBorn) StampChip(event.shiftBornStamp)
-                }
-                val missingLead = missingEventFields(event.asIncompleteSnapshot())
-                LedgerRow("תאריך", formatDate(event.eventDate))
-                LedgerRow(
-                    "מספר אירוע",
-                    event.policeEventId.orEmpty(),
-                    missing = IncompleteField.POLICE_EVENT_ID in missingLead,
-                )
-                LedgerRow(
-                    "סוג אירוע",
-                    event.typeLabel,
-                    missing = IncompleteField.EVENT_TYPE in missingLead,
-                )
-                LedgerRow(
-                    "כביש",
-                    event.road?.name.orEmpty(),
-                    missing = IncompleteField.ROAD in missingLead,
-                )
-                LedgerRow(
-                    "מיקום",
-                    event.location.orEmpty(),
-                    missing = IncompleteField.LOCATION in missingLead,
-                )
-                EventLeadLedgerRows(event.shiftLead, event.secondaryLeads)
-                Text("מתנדבים (${event.responders.size})", style = TypeScale.section, color = FieldTheme.textPrimary)
-                event.responders.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            row.profile?.display ?: "מתנדב",
-                            style = TypeScale.body,
-                            color = FieldTheme.textPrimary,
-                        )
-                        val missingLead = event.origin != "shift" && eventMissingLeadDoneDetails(event.endedAt)
-                        // Shift-born: one shared report, so no per-responder stamp.
-                        if (!event.isShiftBorn) StampWithNote(
-                            if (row.responderId == ui.userId) {
-                                mineParticipationStamp(row.status, row.totalKm, missingLead)
-                            } else {
-                                participationStamp(row.status, false)
-                            },
-                            note = if (row.responderId == ui.userId) {
-                                leadKmPendingNote(
-                                    row.status,
-                                    row.totalKm,
-                                    origin = event.origin,
-                                    missingLeadDetails = missingLead,
-                                )
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-                event.fillCtaLabel(ui.userId)?.let { label ->
-                    PrimaryButton(title = label, onClick = {
-                        val id = event.id
-                        detail = null
-                        app.openFill(id)
-                    })
-                }
-                TextButton(onClick = { detail = null }, modifier = Modifier.align(Alignment.End)) {
-                    Text("סגירה", color = FieldTheme.accent)
-                }
-            }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            header()
+            MineEventsContent(ui, onOpen = app::openEvent, onReload = app::reloadEventsSoon)
         }
     }
 }
 
 @Composable
-private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .background(if (selected) FieldTheme.accentSubtle else FieldTheme.raised, RoundedCornerShape(4.dp))
-            .border(1.dp, if (selected) FieldTheme.accent else FieldTheme.strong, RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = label,
-            style = TypeScale.body,
-            color = if (selected) FieldTheme.accent else FieldTheme.textSecondary,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
+internal fun MineEventsContent(ui: AppUiState, onOpen: (String) -> Unit, onReload: () -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(MineInboxTab.PENDING) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var windowsLoaded by rememberSaveable { mutableIntStateOf(1) }
+    val today = israelToday()
+    val pending = pendingMineEvents(ui.events, ui.userId, today)
+    val logged = loggedMineEvents(ui.events, ui.userId, today, windowsLoaded)
+    val loading = ui.eventsLoading && ui.events.isEmpty()
+    // With nothing to write and nothing to look back on, the chips would only filter an empty list.
+    val hasNoEvents = pending.isEmpty() && logged.events.isEmpty() && !logged.hasMore
 
-@Composable
-private fun PendingList(
-    pending: List<EventListItem>,
-    userId: String?,
-    loggedIsEmpty: Boolean,
-    onOpen: (EventListItem) -> Unit,
-    onFill: (String) -> Unit,
-    onViewLogged: () -> Unit,
-) {
-    if (pending.isEmpty()) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            EmptyState(
-                title = MINE_PENDING_EMPTY_TITLE,
-                caption = MINE_PENDING_EMPTY_CAPTION,
-                actionTitle = if (loggedIsEmpty) null else MINE_PENDING_EMPTY_VIEW_LOGGED,
-                onAction = if (loggedIsEmpty) null else onViewLogged,
-            )
+    if (!ui.eventsFailed && !loading && !hasNoEvents) {
+        ChipRow(Modifier.padding(top = 8.dp), edge = 16) {
+            YzChip(minePendingTabLabel(pending.size), tab == MineInboxTab.PENDING, { tab = MineInboxTab.PENDING })
+            YzChip(MINE_LOGGED_TAB_LABEL, tab == MineInboxTab.LOGGED, { tab = MineInboxTab.LOGGED })
         }
-        return
     }
     Column(
-        modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        groupByShift(pending) { if (it.isShiftBorn) it.shiftId else null }.forEach { block ->
-            when (block) {
-                is ShiftGroupBlock.Single -> EventCard(block.item, userId, onOpen, onFill)
-                is ShiftGroupBlock.Group -> ShiftGroup(
-                    title = block.items.first().shiftGroupTitle,
-                    caption = shiftGroupPendingCaption(block.items.size),
-                    startsOpen = shiftGroupShouldStartOpen(block.items.size),
-                ) {
-                    block.items.forEach { EventCard(it, userId, onOpen, onFill) }
-                }
-            }
+        when {
+            ui.eventsFailed -> EmptyState(
+                title = "טעינת האירועים נכשלה",
+                caption = "בדקו את החיבור ונסו שוב.",
+                actionTitle = "ניסיון נוסף",
+                onAction = onReload,
+            )
+            loading -> LoadingBlock("טוען את הדיווחים שלך…")
+            hasNoEvents || tab == MineInboxTab.PENDING -> PendingEvents(
+                pending = pending,
+                ui = ui,
+                onOpen = onOpen,
+                onViewLogged = if (hasNoEvents) null else ({ tab = MineInboxTab.LOGGED }),
+            )
+            else -> LoggedEvents(
+                logged = logged,
+                query = query,
+                onQuery = { query = it },
+                ui = ui,
+                onOpen = onOpen,
+                onMore = { windowsLoaded += 1 },
+            )
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun LoggedList(
+private fun PendingEvents(pending: List<EventListItem>, ui: AppUiState, onOpen: (String) -> Unit, onViewLogged: (() -> Unit)?) {
+    if (pending.isEmpty()) {
+        EmptyState(
+            title = MINE_PENDING_EMPTY_TITLE,
+            caption = MINE_PENDING_EMPTY_CAPTION,
+            actionTitle = MINE_PENDING_EMPTY_VIEW_LOGGED.takeIf { onViewLogged != null },
+            onAction = onViewLogged,
+        )
+        return
+    }
+    val (others, mine) = pending.partition { it.waitsForLead(ui.userId) }
+    val blocks = groupByShift(mine) { if (it.isShiftBorn) it.shiftId else null }
+    val singles = blocks.filterIsInstance<ShiftGroupBlock.Single<EventListItem>>().map { it.item }
+    if (singles.isNotEmpty()) MineRows(singles, ui, onOpen)
+    blocks.filterIsInstance<ShiftGroupBlock.Group<EventListItem>>().forEach { group ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHead(group.items.first().shiftGroupTitle, count = group.items.size)
+            MineRows(group.items, ui, onOpen)
+        }
+    }
+    if (ui.canRespond) FieldNote(note = FUEL_NOTE)
+    if (others.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHead(WAITING_FOR_OTHERS_TITLE, count = others.size)
+            MineRows(others, ui, onOpen)
+        }
+    }
+}
+
+@Composable
+private fun MineRows(events: List<EventListItem>, ui: AppUiState, onOpen: (String) -> Unit, query: String = "") {
+    RecordGroup {
+        events.forEach { event ->
+            EventRecordRow(
+                event = event,
+                stamp = mineEventStamp(event, ui.userId),
+                onClick = { onOpen(event.id) },
+                note = mineEventNote(event, ui.userId),
+                selected = ui.openEventId == event.id,
+                highlight = query,
+            )
+        }
+    }
+}
+
+private class LoggedMineEvents(val events: List<EventListItem>, val hasMore: Boolean)
+
+private fun loggedMineEvents(events: List<EventListItem>, userId: String?, today: String, windowsLoaded: Int): LoggedMineEvents {
+    if (userId == null) return LoggedMineEvents(emptyList(), false)
+    val sections = partitionMineList(
+        events.map { event ->
+            MineListEvent(
+                event.id,
+                event.eventDate,
+                event.ownParticipation(userId) ?: ParticipationStatus.PENDING,
+                event.ownTotalKm(userId),
+                shiftBornOpen = if (event.isShiftBorn) {
+                    mineShiftBornIsOpen(event.status, event.treatmentDetail, event.isCancelled)
+                } else {
+                    null
+                },
+            )
+        },
+        today,
+        windowsLoaded,
+    )
+    val ids = sections.logged.map { it.id }.toSet()
+    val logged = events.filter { it.id in ids && it.releasedToResponders() }.sortedByDescending { it.eventDate }
+    return LoggedMineEvents(logged, sections.hasMoreLogged)
+}
+
+@Composable
+private fun LoggedEvents(
+    logged: LoggedMineEvents,
     query: String,
     onQuery: (String) -> Unit,
-    items: List<EventListItem>,
-    userId: String?,
-    hasMore: Boolean,
-    onOpen: (EventListItem) -> Unit,
+    ui: AppUiState,
+    onOpen: (String) -> Unit,
     onMore: () -> Unit,
-    onClear: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        TextField(
-            value = query,
-            onValueChange = onQuery,
-            placeholder = { Text("אירוע, כביש או מיקום", style = TypeScale.body) },
-            textStyle = TypeScale.body,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = FieldTheme.raised,
-                unfocusedContainerColor = FieldTheme.raised,
-                disabledContainerColor = FieldTheme.raised,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                errorIndicatorColor = Color.Transparent,
-                focusedTextColor = FieldTheme.textPrimary,
-                unfocusedTextColor = FieldTheme.textPrimary,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .border(1.dp, FieldTheme.strong, RoundedCornerShape(4.dp)),
+    val wanted = query.trim()
+    val shown = if (wanted.isEmpty()) logged.events else logged.events.filter { mineEventMatchesQuery(it.searchFields, wanted) }
+    SearchField(query, onQuery, "אירוע, כביש או מיקום")
+    if (shown.isEmpty()) {
+        EmptyState(
+            title = if (wanted.isEmpty()) MINE_LOGGED_EMPTY_TITLE else mineLoggedNoResultsTitle(wanted),
+            actionTitle = "ניקוי חיפוש".takeIf { wanted.isNotEmpty() },
+            onAction = if (wanted.isEmpty()) null else ({ onQuery("") }),
         )
-        Text("תועדו · 30 יום אחרונים", style = TypeScale.caption, color = FieldTheme.textMuted)
-        if (items.isEmpty()) {
-            EmptyState(
-                title = if (query.isBlank()) MINE_LOGGED_EMPTY_TITLE else mineLoggedNoResultsTitle(query.trim()),
-                actionTitle = if (query.isBlank()) null else "ניקוי חיפוש",
-                onAction = if (query.isBlank()) null else onClear,
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items.forEach { event ->
-                    val place = listOf(event.road?.name, event.location).filter { !it.isNullOrEmpty() }.joinToString(" · ")
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpen(event) }
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (event.freeze.isFrozen) {
-                                    FrozenEventMark(event.freeze)
-                                }
-                                HighlightedText(
-                                    text = event.typeLabel.ifEmpty { "אירוע" },
-                                    query = query,
-                                    style = TypeScale.bodyStrong,
-                                    color = FieldTheme.textPrimary,
-                                )
-                            }
-                            HighlightedText(
-                                text = listOf(formatDate(event.eventDate), event.policeEventId)
-                                    .filter { !it.isNullOrEmpty() }
-                                    .joinToString(" · "),
-                                query = query,
-                                style = TypeScale.caption,
-                                color = FieldTheme.textMuted,
-                            )
-                            if (place.isNotEmpty()) {
-                                HighlightedText(
-                                    text = place,
-                                    query = query,
-                                    style = TypeScale.caption,
-                                    color = FieldTheme.textMuted,
-                                )
-                            }
-                        }
-                        val ownKm = userId?.let { event.ownTotalKm(it) }
-                        val missingLead = event.origin != "shift" && eventMissingLeadDoneDetails(event.endedAt)
-                        StampWithNote(
-                            if (event.isShiftBorn) {
-                                event.shiftBornStamp
-                            } else {
-                                mineParticipationStamp(ParticipationStatus.DONE, ownKm, missingLead)
-                            },
-                            note = leadKmPendingNote(
-                                ParticipationStatus.DONE,
-                                ownKm,
-                                origin = event.origin,
-                                missingLeadDetails = missingLead,
-                            ),
-                        )
-                    }
-                }
-                if (hasMore) {
-                    GhostButton(title = "הצג 30 יום נוספים", onClick = onMore)
-                }
-                Spacer(Modifier.height(24.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun HighlightedText(
-    text: String,
-    query: String,
-    style: TextStyle,
-    color: Color,
-) {
-    val ranges = remember(text, query) { searchHighlightRanges(text, query) }
-    if (ranges.isEmpty()) {
-        Text(text, style = style, color = color)
-        return
-    }
-    val annotated = remember(text, query, ranges) {
-        buildAnnotatedString {
-            append(text)
-            ranges.forEach { range ->
-                addStyle(SpanStyle(background = searchHitYellow), range.start, range.endExclusive)
-            }
-        }
-    }
-    Text(annotated, style = style, color = color)
-}
-
-@Composable
-private fun EventCard(
-    event: EventListItem,
-    userId: String?,
-    onOpen: (EventListItem) -> Unit,
-    onFill: (String) -> Unit,
-) {
-    val mine = userId?.let { event.ownParticipation(it) } ?: ParticipationStatus.PENDING
-    val ownKm = userId?.let { event.ownTotalKm(it) }
-    val missingLead = event.origin != "shift" && eventMissingLeadDoneDetails(event.endedAt)
-    val documentation = if (event.isShiftBorn) {
-        event.shiftBornStamp
     } else {
-        mineParticipationStamp(mine, ownKm, missingLead)
-    }
-    val stamp = cancelledEventStamp(documentation, event.isCancelled)
-    // The overdue clock does not run for shift-born events (server skips them too).
-    val overdue = !event.isShiftBorn && isMineFillOverdue(
-        isCancelled = event.isCancelled,
-        participationStatus = mine,
-        fillCompletableAt = userId?.let { event.ownFillCompletableAt(it) },
-    )
-    val regular = event.origin != "shift"
-    val cardShape = RoundedCornerShape(8.dp)
-    val cardFill = when {
-        overdue -> FieldTheme.alertTint
-        regular -> FieldTheme.accentSubtle
-        else -> FieldTheme.raised
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .clip(cardShape)
-            .background(cardFill)
-            .border(1.dp, FieldTheme.hairline, cardShape),
-    ) {
-        if (overdue || regular) {
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .fillMaxHeight()
-                    .background(if (overdue) FieldTheme.alert else FieldTheme.accent),
-            )
-        }
-        Column(Modifier.weight(1f).padding(16.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpen(event) },
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (overdue) {
-                            Icon(
-                                imageVector = Icons.Outlined.HourglassEmpty,
-                                contentDescription = OVERDUE_FILL_CARD_TIP,
-                                tint = FieldTheme.alert,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        if (event.freeze.isFrozen) {
-                            FrozenEventMark(event.freeze)
-                        }
-                        Text(event.typeLabel.ifEmpty { "אירוע" }, style = TypeScale.section, color = FieldTheme.textPrimary)
-                    }
-                    Text(
-                        listOf(formatDate(event.eventDate), event.policeEventId).filter { !it.isNullOrEmpty() }.joinToString(" · "),
-                        style = TypeScale.caption,
-                        color = FieldTheme.textMuted,
-                    )
-                }
-                StampWithNote(
-                    stamp,
-                    note = userId?.let {
-                        leadKmPendingNote(
-                            mine,
-                            event.ownTotalKm(it),
-                            origin = event.origin,
-                            missingLeadDetails = missingLead,
-                        )
-                    },
-                )
-            }
-            event.fillCtaLabel(userId)?.let { label ->
-                Spacer(Modifier.height(12.dp))
-                PrimaryButton(title = label, onClick = { onFill(event.id) })
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHead("30 הימים האחרונים".takeIf { shown.all(::isInLastWindow) } ?: MINE_LOGGED_TAB_LABEL, count = shown.size)
+            MineRows(shown, ui, onOpen, query = wanted)
         }
     }
+    if (logged.hasMore) GhostButton(title = "הצגת 30 יום נוספים", onClick = onMore)
 }
 
-@Composable
-private fun ShiftGroup(
-    title: String,
-    caption: String,
-    startsOpen: Boolean,
-    content: @Composable () -> Unit,
-) {
-    var open by remember { mutableStateOf(startsOpen) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.clickable { open = !open }.fillMaxWidth()) {
-            Text(title, style = TypeScale.label, color = FieldTheme.textSecondary)
-            Text(caption, style = TypeScale.body, color = FieldTheme.textSecondary)
-        }
-        if (open) content()
-    }
-}
-
-@Composable
-private fun BoxCentered(text: String) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        CircularProgressIndicator(color = FieldTheme.accent)
-        Spacer(Modifier.height(12.dp))
-        Text(text, style = TypeScale.body, color = FieldTheme.textSecondary)
-    }
-}
+private fun isInLastWindow(event: EventListItem): Boolean =
+    event.eventDate.take(10) >= addCalendarDays(israelToday(), -MINE_LOGGED_WINDOW_DAYS)

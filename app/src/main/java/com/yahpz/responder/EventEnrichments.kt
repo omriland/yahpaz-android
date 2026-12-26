@@ -18,18 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +36,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.yahpz.domain.ENRICHMENTS_EMPTY
@@ -79,7 +74,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val enrichmentShape = RoundedCornerShape(4.dp)
+private val enrichmentShape = RoundedCornerShape(12.dp)
 private val thumbnailSize = 88.dp
 
 /** Where the section reads and writes, so a test can stand in for the server. */
@@ -113,26 +108,45 @@ private object EnrichmentDrafts {
     }
 }
 
+/** One line that says how many העשרות the event has, and opens them in a sheet with their own form. */
+@Composable
+fun EnrichmentsRow(eventId: String, userId: String?, actions: EnrichmentActions, onToast: (String, StampTone) -> Unit) {
+    var open by remember(eventId) { mutableStateOf(false) }
+    val count by produceState<Int?>(null, eventId, open) {
+        if (!open) value = runCatching { actions.load(eventId).size }.getOrNull()
+    }
+    RecordRow(
+        title = ENRICHMENTS_LABEL,
+        meta = when (count) {
+            null -> null
+            0 -> ENRICHMENTS_EMPTY
+            1 -> "העשרה אחת"
+            else -> "$count העשרות"
+        },
+        onClick = { open = true },
+        leading = { LeadIcon(YzIcons.Star) },
+    )
+    if (open) EnrichmentsSheet(eventId, userId, actions, onToast) { open = false }
+}
+
 /** The report shows העשרות behind one button, so their form never mixes with the report's own. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnrichmentsButton(eventId: String, userId: String?, onToast: (String, StampTone) -> Unit) {
     var open by remember(eventId) { mutableStateOf(false) }
-    GhostButton(title = ENRICHMENTS_LABEL, onClick = { open = true })
-    if (open) {
-        AdaptiveBottomSheet(
-            onDismissRequest = { open = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                EventEnrichments(eventId, userId, EnrichmentActions.live, onToast)
-            }
-        }
+    GhostButton(title = ENRICHMENTS_LABEL, onClick = { open = true }, icon = YzIcons.Star)
+    if (open) EnrichmentsSheet(eventId, userId, EnrichmentActions.live, onToast) { open = false }
+}
+
+@Composable
+private fun EnrichmentsSheet(
+    eventId: String,
+    userId: String?,
+    actions: EnrichmentActions,
+    onToast: (String, StampTone) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AdaptiveBottomSheet(onDismissRequest = onDismiss) {
+        SheetBody(title = null) { EventEnrichments(eventId, userId, actions, onToast) }
     }
 }
 
@@ -183,14 +197,16 @@ fun EventEnrichments(
         val loaded = items
         Text(
             loaded?.let { enrichmentsHeading(it.size) } ?: ENRICHMENTS_LABEL,
-            style = TypeScale.section,
+            style = TypeScale.title,
             color = FieldTheme.textPrimary,
         )
         when {
-            failed -> {
-                Text(ENRICHMENTS_LOAD_ERROR, style = TypeScale.body, color = FieldTheme.textPrimary)
-                GhostButton(title = ENRICHMENTS_RETRY_LABEL, onClick = { scope.launch { load() } })
-            }
+            failed -> NoteBox(
+                ENRICHMENTS_LOAD_ERROR,
+                tone = NoteTone.BAD,
+                actionTitle = ENRICHMENTS_RETRY_LABEL,
+                onAction = { scope.launch { load() } },
+            )
             loaded == null -> LoadingBlock(ENRICHMENTS_LOADING)
             loaded.isEmpty() -> Text(ENRICHMENTS_EMPTY, style = TypeScale.body, color = FieldTheme.textSecondary)
             else -> loaded.forEach { item ->
@@ -215,7 +231,7 @@ private fun EnrichmentCard(
     imageUrl: suspend (path: String) -> String?,
     onToggleGold: () -> Unit,
 ) {
-    val edge = if (item.isGold) FieldTheme.partial else FieldTheme.hairline
+    val edge = if (item.isGold) FieldTheme.gold else FieldTheme.hairline
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -229,13 +245,13 @@ private fun EnrichmentCard(
                 Text(enrichmentAuthorLabel(item), style = TypeScale.bodyStrong, color = FieldTheme.textPrimary)
                 Text(formatDateTime(item.createdAt), style = TypeScale.caption, color = FieldTheme.textMuted)
             }
-            IconButton(onClick = onToggleGold, enabled = !goldBusy, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    if (item.isGold) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = goldToggleLabel(item.isGold),
-                    tint = if (item.isGold) FieldTheme.partial else FieldTheme.textMuted,
-                )
-            }
+            YzIconButton(
+                if (item.isGold) YzIcons.StarFilled else YzIcons.Star,
+                goldToggleLabel(item.isGold),
+                onToggleGold,
+                tint = if (item.isGold) FieldTheme.gold else FieldTheme.textMuted,
+                enabled = !goldBusy,
+            )
         }
         if (item.body.isNotBlank()) {
             Text(item.body, style = TypeScale.body, color = FieldTheme.textPrimary, modifier = Modifier.padding(end = 12.dp))
@@ -355,6 +371,7 @@ private fun EnrichmentComposer(
                 enabled = hasRoom && !busy,
                 onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.weight(1f),
+                icon = YzIcons.Image,
             )
             Text("${draft.images.size}/$ENRICHMENT_IMAGES_MAX", style = TypeScale.caption, color = FieldTheme.textMuted)
         }
@@ -371,18 +388,19 @@ private fun EnrichmentComposer(
 private fun DraftPhoto(image: File, enabled: Boolean, onRemove: () -> Unit) {
     Box(Modifier.size(thumbnailSize).clip(enrichmentShape)) {
         AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        IconButton(
-            onClick = onRemove,
-            enabled = enabled,
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .size(48.dp),
+                .size(48.dp)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onRemove)
+                .semantics { contentDescription = ENRICHMENT_REMOVE_IMAGE_LABEL },
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Outlined.Close,
-                contentDescription = ENRICHMENT_REMOVE_IMAGE_LABEL,
+                YzIcons.Close,
+                contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), enrichmentShape),
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(4.dp).size(16.dp),
             )
         }
     }

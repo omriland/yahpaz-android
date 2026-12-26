@@ -86,9 +86,9 @@ class AdaptiveLayoutTest {
 
     @Test
     fun photoGridGrowsWithThePane() {
-        assertEquals(2, mediaGridColumns(320))
-        assertEquals(2, mediaGridColumns(400))
-        assertEquals(4, mediaGridColumns(641))
+        assertEquals(2, mediaGridColumns(288))
+        assertEquals(3, mediaGridColumns(380))
+        assertEquals(5, mediaGridColumns(600))
         assertEquals(6, mediaGridColumns(2000))
     }
 }

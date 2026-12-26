@@ -1,53 +1,21 @@
 package com.yahpz.responder
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.PLATE_TYPE_LABEL
 import com.yahpz.domain.PlateLookupHit
@@ -62,6 +30,10 @@ import com.yahpz.domain.treatedPlateCaption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val ADD_PLATE = "הוספת רכב שטופל"
+private const val LEFT_WHERE = "איפה הרכב הושאר"
+
+/** The vehicles treated in this report: a list to read, and one row that adds another in a sheet. */
 @Composable
 internal fun TreatedPlatesSection(
     plates: List<TreatedPlate>,
@@ -77,107 +49,145 @@ internal fun TreatedPlatesSection(
     onLeftWhereChange: (String, String) -> Unit,
 ) {
     if (readOnly && plates.isEmpty()) return
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    // The sheet closes once its number became a row.
+    LaunchedEffect(plates.size) { adding = false }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("מספרי כלי רכב", style = TypeScale.label, color = FieldTheme.textSecondary)
-        plates.forEach { row ->
-            TreatedPlateCard(
-                row = row,
-                removable = !readOnly,
-                onRemove = onRemove,
-                onLeftWhereChange = onLeftWhereChange,
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHead("רכבים שטופלו", count = plates.size.takeIf { it > 0 })
+        RecordGroup {
+            plates.forEach { row ->
+                TreatedPlateRow(
+                    row = row,
+                    onOpen = { editing = row.plateNumber }.takeUnless { readOnly },
+                    onRemove = { onRemove(row.plateNumber) }.takeUnless { readOnly },
+                )
+            }
+            if (!readOnly && pending.isNotBlank() && !adding) {
+                RecordRow(
+                    title = "עוד לא נוסף",
+                    meta = "הקישו כדי להשלים את ההוספה",
+                    titleColor = FieldTheme.alert,
+                    onClick = { adding = true },
+                    leading = { LicensePlate(plate = pending, type = pendingType) },
+                )
+            }
+            if (!readOnly) AddRow(ADD_PLATE) { adding = true }
         }
-        if (!readOnly) {
-            TreatedPlateAddRow(
-                pending = pending,
-                type = pendingType,
-                error = error,
-                onPendingChange = onPendingChange,
-                onTypeChange = onPendingTypeChange,
-                onCommit = onCommit,
-                onScanClick = onScanClick,
-            )
+        error?.takeUnless { adding }?.let { InlineNote(it, tone = NoteTone.BAD) }
+    }
+
+    if (adding) {
+        AddPlateSheet(
+            pending = pending,
+            type = pendingType,
+            error = error,
+            onPendingChange = onPendingChange,
+            onTypeChange = onPendingTypeChange,
+            onCommit = onCommit,
+            onScan = {
+                adding = false
+                onScanClick()
+            },
+            onDismiss = { adding = false },
+        )
+    }
+    plates.firstOrNull { it.plateNumber == editing }?.let { row ->
+        LeftWhereSheet(row, onChange = { onLeftWhereChange(row.plateNumber, it) }, onDismiss = { editing = null })
+    }
+}
+
+/** The last line of a list that can grow. */
+@Composable
+internal fun AddRow(title: String, enabled: Boolean = true, onClick: () -> Unit) {
+    RecordRow(
+        title = title,
+        titleColor = if (enabled) FieldTheme.accent else FieldTheme.textMuted,
+        onClick = onClick.takeIf { enabled },
+        leading = { LeadIcon(YzIcons.Plus, tone = if (enabled) IconTone.ACCENT else IconTone.QUIET) },
+    )
+}
+
+@Composable
+private fun TreatedPlateRow(row: TreatedPlate, onOpen: (() -> Unit)?, onRemove: (() -> Unit)?) {
+    val leftWhere = row.leftWhere?.trim().orEmpty()
+    val plateBelow = LocalConfiguration.current.screenWidthDp < PLATE_BESIDE_MIN_DP
+    RecordRow(
+        title = treatedPlateCaption(model = row.model, color = row.color) ?: row.plateType.label,
+        meta = when {
+            leftWhere.isNotEmpty() -> "הושאר: $leftWhere"
+            onOpen != null -> "הוספת המקום שבו הרכב הושאר"
+            else -> null
+        },
+        onClick = onOpen,
+        onClickLabel = LEFT_WHERE,
+        below = if (plateBelow) ({ LicensePlate(plate = row.plateNumber, type = row.plateType) }) else null,
+        trailing = {
+            if (!plateBelow) LicensePlate(plate = row.plateNumber, type = row.plateType)
+            if (onRemove == null) {
+                CarLogo(slug = row.logoSlug)
+            } else {
+                YzIconButton(
+                    YzIcons.Close,
+                    label = "הסרת מספר ${plateLabel(row.plateType, row.plateNumber)}",
+                    onClick = onRemove,
+                    tint = FieldTheme.textMuted,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun LeftWhereSheet(row: TreatedPlate, onChange: (String) -> Unit, onDismiss: () -> Unit) {
+    AdaptiveBottomSheet(onDismissRequest = onDismiss) {
+        SheetBody(LEFT_WHERE, sub = treatedPlateCaption(model = row.model, color = row.color)) {
+            LicensePlate(plate = row.plateNumber, type = row.plateType)
+            FormField(LEFT_WHERE, row.leftWhere.orEmpty(), onChange, imeAction = ImeAction.Done, onSubmit = onDismiss)
+            PrimaryButton(title = "סיום", onClick = onDismiss)
         }
     }
 }
 
 @Composable
-private fun TreatedPlateAddRow(
+private fun AddPlateSheet(
     pending: String,
     type: PlateType,
     error: String?,
     onPendingChange: (String) -> Unit,
     onTypeChange: (PlateType) -> Unit,
     onCommit: () -> Unit,
-    onScanClick: () -> Unit,
+    onScan: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PlateTypeChips(selected = type, onSelect = onTypeChange)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlateNumberField(
+    AdaptiveBottomSheet(onDismissRequest = onDismiss) {
+        SheetBody(ADD_PLATE) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(PLATE_TYPE_LABEL, style = TypeScale.label, color = FieldTheme.textSecondary)
+                ChipRow(Modifier.selectableGroup()) {
+                    PlateType.entries.forEach { option ->
+                        YzChip(option.label, selected = option == type, onClick = { onTypeChange(option) }, role = Role.RadioButton)
+                    }
+                }
+            }
+            FormField(
+                label = "מספר הרכב",
                 value = pending,
-                type = type,
-                hasError = error != null,
-                onChange = onPendingChange,
-                onDone = onCommit,
-                modifier = Modifier.weight(1f),
+                onValueChange = onPendingChange,
+                keyboardType = if (type.allowsLetters) KeyboardType.Text else KeyboardType.Number,
+                mono = true,
+                ltr = true,
+                error = error,
+                imeAction = ImeAction.Done,
+                onSubmit = onCommit,
+                placeholder = type.numberHint,
+                suffix = type.letters.takeIf { it.isNotEmpty() }?.let { "-$it" },
             )
-            TextButton(
-                onClick = onCommit,
-                modifier = Modifier
-                    .height(FormControlHeight)
-                    .border(1.dp, FieldTheme.strong, RoundedCornerShape(4.dp)),
-            ) {
-                Text("הוספה", style = TypeScale.bodyStrong, color = FieldTheme.accent)
-            }
+            PrimaryButton(title = "הוספה", onClick = onCommit, icon = YzIcons.Plus, enabled = pending.isNotBlank())
+            // The scanner reads yellow plates only.
+            if (type == PlateType.YELLOW) GhostButton(title = "סריקה ניסיונית", onClick = onScan, icon = YzIcons.Scan)
         }
-        error?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
-        // The scanner reads yellow plates only.
-        if (type == PlateType.YELLOW) ScanPlateButton(onScanClick)
-    }
-}
-
-/** One row that scrolls sideways, so the types never push the number field off a small screen. */
-@Composable
-private fun PlateTypeChips(selected: PlateType, onSelect: (PlateType) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(PLATE_TYPE_LABEL, style = TypeScale.label, color = FieldTheme.textSecondary)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            PlateType.entries.forEach { type ->
-                PlateTypeChip(type, selected = type == selected, onSelect = { onSelect(type) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlateTypeChip(type: PlateType, selected: Boolean, onSelect: () -> Unit) {
-    val shape = RoundedCornerShape(4.dp)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .background(if (selected) FieldTheme.accentSubtle else FieldTheme.raised, shape)
-            .border(1.dp, if (selected) FieldTheme.accent else FieldTheme.strong, shape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = 12.dp),
-    ) {
-        Text(
-            type.label,
-            style = if (selected) TypeScale.bodyStrong else TypeScale.body,
-            color = if (selected) FieldTheme.accent else FieldTheme.textSecondary,
-        )
     }
 }
 
@@ -188,158 +198,7 @@ private val PlateType.numberHint: String
         else -> "123456"
     }
 
-@Composable
-private fun PlateNumberField(
-    value: String,
-    type: PlateType,
-    hasError: Boolean,
-    onChange: (String) -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        TextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = TypeScale.numeric,
-            placeholder = { Text(type.numberHint, style = TypeScale.numeric, color = FieldTheme.textMuted) },
-            suffix = type.letters.takeIf { it.isNotEmpty() }?.let { letters ->
-                { Text("-$letters", style = TypeScale.bodyStrong, color = FieldTheme.textPrimary) }
-            },
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                autoCorrectEnabled = false,
-                keyboardType = if (type.allowsLetters) KeyboardType.Text else KeyboardType.Number,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    focusManager.clearFocus()
-                    keyboard?.hide()
-                    onDone()
-                },
-            ),
-            colors = treatedPlateFieldColors(),
-            modifier = modifier
-                .height(FormControlHeight)
-                .semantics { contentDescription = "מספר ${type.label}" }
-                .border(1.dp, if (hasError) FieldTheme.alert else FieldTheme.strong, RoundedCornerShape(4.dp)),
-        )
-    }
-}
-
-@Composable
-private fun ScanPlateButton(onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(FormControlHeight)
-            .border(1.dp, FieldTheme.strong, RoundedCornerShape(4.dp)),
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.PhotoCamera,
-            contentDescription = null,
-            tint = FieldTheme.accent,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.size(8.dp))
-        Text("סריקה ניסיונית", style = TypeScale.bodyStrong, color = FieldTheme.accent)
-    }
-}
-
-@Composable
-private fun TreatedPlateCard(
-    row: TreatedPlate,
-    removable: Boolean,
-    onRemove: (String) -> Unit,
-    onLeftWhereChange: (String, String) -> Unit,
-) {
-    val caption = treatedPlateCaption(model = row.model, color = row.color)
-    val leftWhere = row.leftWhere.orEmpty()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(FieldTheme.raised, RoundedCornerShape(8.dp))
-            .border(1.dp, FieldTheme.hairline, RoundedCornerShape(8.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LicensePlate(plate = row.plateNumber, type = row.plateType)
-            CarLogo(slug = row.logoSlug)
-            Spacer(Modifier.weight(1f))
-            if (removable) {
-                IconButton(
-                    onClick = { onRemove(row.plateNumber) },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "הסרת מספר ${plateLabel(row.plateType, row.plateNumber)}",
-                        tint = FieldTheme.textMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-        if (caption != null) {
-            Text(
-                text = caption,
-                style = TypeScale.body,
-                color = FieldTheme.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (removable) {
-            TextField(
-                value = leftWhere,
-                onValueChange = { onLeftWhereChange(row.plateNumber, it) },
-                singleLine = true,
-                textStyle = TypeScale.body,
-                placeholder = {
-                    Text("איפה הרכב הושאר", style = TypeScale.body, color = FieldTheme.textMuted)
-                },
-                colors = treatedPlateFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(FormControlHeight)
-                    .border(1.dp, FieldTheme.strong, RoundedCornerShape(4.dp)),
-            )
-        } else if (leftWhere.isNotEmpty()) {
-            Text(
-                text = leftWhere,
-                style = TypeScale.body,
-                color = FieldTheme.textSecondary,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun treatedPlateFieldColors() = TextFieldDefaults.colors(
-    focusedContainerColor = FieldTheme.raised,
-    unfocusedContainerColor = FieldTheme.raised,
-    disabledContainerColor = FieldTheme.raised,
-    focusedIndicatorColor = Color.Transparent,
-    unfocusedIndicatorColor = Color.Transparent,
-    disabledIndicatorColor = Color.Transparent,
-    focusedTextColor = FieldTheme.textPrimary,
-    unfocusedTextColor = FieldTheme.textPrimary,
-)
-
 /** "לא צורפו תמונות לרכבים הבאים:" before a save; used by the fill and the shift-born report. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VehiclePhotosPromptSheet(
     plates: List<TreatedPlate>,
@@ -348,22 +207,8 @@ internal fun VehiclePhotosPromptSheet(
     onProceed: () -> Unit,
 ) {
     AdaptiveBottomSheet(onDismissRequest = onBack) {
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(VEHICLE_PHOTOS_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary)
-            plates.forEach { plate ->
-                TreatedPlateCard(
-                    row = plate,
-                    removable = false,
-                    onRemove = {},
-                    onLeftWhereChange = { _, _ -> },
-                )
-            }
-            note?.let { Text(it, style = TypeScale.body, color = FieldTheme.textSecondary) }
+        SheetBody(VEHICLE_PHOTOS_TITLE, sub = note) {
+            RecordGroup { plates.forEach { TreatedPlateRow(it, onOpen = null, onRemove = null) } }
             ReportButtons(
                 primaryTitle = VEHICLE_PHOTOS_BACK,
                 onPrimary = onBack,

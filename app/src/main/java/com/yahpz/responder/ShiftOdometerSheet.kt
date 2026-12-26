@@ -1,15 +1,8 @@
 package com.yahpz.responder
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +35,6 @@ private fun odometerInput(value: Double?): String = when {
  * The shift's one odometer pair, as on the web shift form: either reading may be saved
  * alone, only a reversed pair is refused. Status follows on the server.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShiftOdometerSheet(shift: ShiftListItem, app: AppModel, roles: List<String>, onDismiss: () -> Unit) {
     val mayEdit = canEditShiftOdometer(roles, shift.vehicleType)
@@ -52,66 +44,53 @@ internal fun ShiftOdometerSheet(shift: ShiftListItem, app: AppModel, roles: List
     var error by remember(shift.id) { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     AdaptiveBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .padding(16.dp)
-                .imePadding()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(SHIFT_FILL_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary)
-            Text(
-                "${shift.title} · ${formatDate(shift.shiftDate)}",
-                style = TypeScale.caption,
-                color = FieldTheme.textMuted,
-            )
+        SheetBody(SHIFT_FILL_TITLE, sub = "${shift.title} · ${formatDate(shift.shiftDate)}") {
             when {
-                !mayEdit -> Text(PERSONAL_CAR_ODOMETER_ADMIN_ONLY, style = TypeScale.body, color = FieldTheme.textSecondary)
-                isShiftOdometerOptional(shift.vehicleType) ->
-                    Text(SHIFT_ODOMETER_OPTIONAL_HINT, style = TypeScale.caption, color = FieldTheme.textSecondary)
+                !mayEdit -> NoteBox(PERSONAL_CAR_ODOMETER_ADMIN_ONLY, icon = YzIcons.Lock)
+                isShiftOdometerOptional(shift.vehicleType) -> FieldNote(note = SHIFT_ODOMETER_OPTIONAL_HINT)
             }
-            FormField(
-                label = "מד אוץ התחלה",
-                value = start,
-                onValueChange = {
-                    start = digitsOnly(it)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OdometerField("מד אוץ התחלה", start, mayEdit) {
+                    start = it
                     error = null
-                },
-                keyboardType = KeyboardType.Number,
-                mono = true,
-                enabled = mayEdit,
-            )
-            FormField(
-                label = "מד אוץ סיום",
-                value = end,
-                onValueChange = {
-                    end = digitsOnly(it)
+                }
+                OdometerField("מד אוץ סיום", end, mayEdit) {
+                    end = it
                     error = null
-                },
-                keyboardType = KeyboardType.Number,
-                mono = true,
-                enabled = mayEdit,
-                error = error,
-            )
-            LedgerRow("קילומטרים", odometerDelta(start, end)?.let { formatNumber(it) }.orEmpty())
-            if (mayEdit) PrimaryButton(
-                title = SHIFT_ODOMETER_SAVE_TITLE,
-                busy = saving,
-                onClick = {
-                    shiftOdometerError(start, end)?.let {
-                        error = it
-                        return@PrimaryButton
-                    }
-                    scope.launch {
-                        saving = true
-                        val failed = app.saveShiftOdometer(shift.id, start, end)
-                        saving = false
-                        if (failed == null) onDismiss() else error = failed
-                    }
-                },
-            )
-            Spacer(Modifier.height(16.dp))
+                }
+            }
+            error?.let { NoteBox(it, tone = NoteTone.BAD) }
+            LedgerRow("קילומטרים", odometerDelta(start, end)?.let { "${formatNumber(it)} ק״מ" }.orEmpty())
+            if (mayEdit) {
+                PrimaryButton(
+                    title = SHIFT_ODOMETER_SAVE_TITLE,
+                    busy = saving,
+                    enabled = !saving,
+                    large = true,
+                    onClick = {
+                        error = shiftOdometerError(start, end)
+                        if (error == null) {
+                            scope.launch {
+                                saving = true
+                                error = app.saveShiftOdometer(shift.id, start, end)
+                                saving = false
+                                if (error == null) onDismiss()
+                            }
+                        }
+                    },
+                )
+            }
         }
     }
 }
 
+@Composable
+private fun RowScope.OdometerField(label: String, value: String, enabled: Boolean, onChange: (String) -> Unit) = FormField(
+    label = label,
+    value = value,
+    onValueChange = { onChange(digitsOnly(it)) },
+    modifier = Modifier.weight(1f),
+    keyboardType = KeyboardType.Number,
+    mono = true,
+    enabled = enabled,
+)
