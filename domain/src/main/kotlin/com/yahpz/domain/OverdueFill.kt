@@ -1,6 +1,5 @@
 package com.yahpz.domain
 
-import java.time.Instant
 
 const val OVERDUE_48H_MS = 48L * 60 * 60 * 1000
 const val OVERDUE_FILL_CARD_TIP = "אירוע ממתין לתיעוד מעל ל־48 שעות"
@@ -20,5 +19,5 @@ fun isMineFillOverdue(
 private fun parseInstantMs(value: String?): Long? {
     val raw = value?.trim().orEmpty()
     if (raw.isEmpty()) return null
-    return runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
+    return parseServerInstant(raw)?.toEpochMilli()
 }

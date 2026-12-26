@@ -7,13 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.lifecycle.viewModelScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Star
@@ -32,8 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,36 +45,36 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.yahpz.domain.PASSWORD_RULES_TITLE
-import com.yahpz.domain.passwordRuleChecklist
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Circle
+import androidx.lifecycle.viewModelScope
 import com.yahpz.domain.ADD_VEHICLE
 import com.yahpz.domain.AvailabilityStatus
 import com.yahpz.domain.DEFAULT_VEHICLE_LABEL
 import com.yahpz.domain.IMPERSONATION_AVAILABILITY_LOCKED
+import com.yahpz.domain.PASSWORD_RULES_TITLE
 import com.yahpz.domain.ProfileVehicle
 import com.yahpz.domain.SET_DEFAULT_VEHICLE_LABEL
 import com.yahpz.domain.StampTone
-import com.yahpz.domain.VEHICLE_ARCHIVE_CONFIRM
 import com.yahpz.domain.VEHICLE_ARCHIVED_CAPTION
+import com.yahpz.domain.VEHICLE_ARCHIVE_CONFIRM
 import com.yahpz.domain.VEHICLE_DELETE_CONFIRM
 import com.yahpz.domain.VEHICLE_MODEL_LABEL
 import com.yahpz.domain.VEHICLE_PLATE_LABEL
+import com.yahpz.domain.VehicleFieldsError
 import com.yahpz.domain.availabilityLabel
 import com.yahpz.domain.availabilityReturnCaption
 import com.yahpz.domain.canChooseDefaultVehicle
 import com.yahpz.domain.effectiveAvailability
-import com.yahpz.domain.VehicleFieldsError
 import com.yahpz.domain.formatPlate
 import com.yahpz.domain.isProfileVehicleEditing
 import com.yahpz.domain.israelToday
+import com.yahpz.domain.managesUnit
+import com.yahpz.domain.passwordRuleChecklist
 import com.yahpz.domain.plateDigits
+import com.yahpz.domain.plateWhileTyping
 import com.yahpz.domain.resolveCarLogoSlug
+import com.yahpz.domain.responderCardShowsLeadKm
 import com.yahpz.domain.vehicleFieldsForSave
 import com.yahpz.domain.vehicleRemoveMode
-import com.yahpz.domain.managesUnit
-import com.yahpz.domain.responderCardShowsLeadKm
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,6 +126,7 @@ fun ProfileScreen(app: AppModel, ui: AppUiState) {
                     LedgerRow("קילומטרים", profile.km.toInt().toString())
                 }
             }
+            if (!ui.mustChangePassword) ui.userId?.let { ProfileKmSection(it) }
         }
         if (ui.mustChangePassword) {
             FieldCard {
@@ -486,7 +487,7 @@ private fun VehiclesSection(
                         FormField(
                             label = VEHICLE_PLATE_LABEL,
                             value = vehicle.plate,
-                            onValueChange = { patch(vehicle.key) { row -> row.copy(plate = formatPlate(it)) } },
+                            onValueChange = { patch(vehicle.key) { row -> row.copy(plate = plateWhileTyping(it)) } },
                             enabled = !vehicle.archived,
                             mono = true,
                             ltr = true,

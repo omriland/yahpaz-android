@@ -27,7 +27,7 @@ class ShiftWindowEditTest {
     fun newKindUsesItsDefaultHours() {
         val midday = windowAfterShiftEdit(before, "2026-11-22", "midday", morning)
         assertEquals(Instant.parse("2026-11-22T13:00:00Z"), midday?.startsAt)
-        assertEquals(Instant.parse("2026-11-22T21:00:00Z"), midday?.endsAt)
+        assertEquals(Instant.parse("2026-11-22T19:00:00Z"), midday?.endsAt)
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.yahpz.domain
 enum class AppRole(val raw: String) {
     RESPONDER("responder"),
     SHIFT_LEAD("shift_lead"),
+    SHIFT_MANAGER("shift_manager"),
     ADMIN("admin"),
     SUPER_ADMIN("super_admin");
 
@@ -15,7 +16,7 @@ fun roleSet(roles: List<String>): Set<AppRole> = roles.mapNotNull { AppRole.from
 
 fun managesUnit(roles: List<String>): Boolean {
     val s = roleSet(roles)
-    return AppRole.ADMIN in s || AppRole.SHIFT_LEAD in s || AppRole.SUPER_ADMIN in s
+    return AppRole.SHIFT_LEAD in s || AppRole.SHIFT_MANAGER in s || AppRole.ADMIN in s || AppRole.SUPER_ADMIN in s
 }
 
 fun isAdmin(roles: List<String>): Boolean {
@@ -31,12 +32,14 @@ fun isResponder(roles: List<String>): Boolean {
 private val ROLE_LABELS = mapOf(
     AppRole.SUPER_ADMIN to "מנהל־על",
     AppRole.ADMIN to "מנהל",
+    AppRole.SHIFT_MANAGER to "מנהל משמרות",
     AppRole.SHIFT_LEAD to "אחמ״ש",
     AppRole.RESPONDER to "מתנדב",
 )
 
 /** Rank order matches the web: later entries win. */
-private val ROLE_RANK = listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.ADMIN, AppRole.SUPER_ADMIN)
+private val ROLE_RANK =
+    listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.SHIFT_MANAGER, AppRole.ADMIN, AppRole.SUPER_ADMIN)
 
 fun roleLabel(role: AppRole): String = ROLE_LABELS.getValue(role)
 
@@ -56,7 +59,8 @@ const val TOOLS_TAB_ADMIN_LABEL = "ניהול"
 fun toolsTabLabel(roles: List<String>): String =
     if (isAdmin(roles)) TOOLS_TAB_ADMIN_LABEL else TOOLS_TAB_LEAD_LABEL
 
-private val ASSIGNABLE_RANK = listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.ADMIN)
+private val ASSIGNABLE_RANK =
+    listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.SHIFT_MANAGER, AppRole.ADMIN)
 
 fun impliedAssignableRoles(role: AppRole): List<String> {
     val index = ASSIGNABLE_RANK.indexOf(role)

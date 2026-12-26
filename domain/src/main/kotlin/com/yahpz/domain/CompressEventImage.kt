@@ -1,6 +1,6 @@
 package com.yahpz.domain
 
-const val EVENT_MEDIA_MAX_ORIGINAL_BYTES = 20L * 1024 * 1024
+const val EVENT_MEDIA_MAX_ORIGINAL_BYTES = 50L * 1024 * 1024
 const val EVENT_MEDIA_MAX_OUTPUT_BYTES = (1.5 * 1024 * 1024).toInt()
 const val EVENT_MEDIA_MAX_LONG_EDGE = 1600
 const val EVENT_MEDIA_TARGET_BYTES = 700 * 1024
@@ -29,10 +29,21 @@ fun resolvePickedMimeType(reported: String?, fileName: String?): String? {
     return IMAGE_MIME_BY_EXTENSION[extension] ?: type
 }
 
+private val RAW_TYPE = Regex("^image/(x-adobe-dng|dng|x-dng|x-raw|x-[a-z]+-(cr2|cr3|nef|nrw|arw|raf|orf|rw2|pef|srw))$")
+private val RAW_EXTENSION = Regex("\\.(dng|arw|cr2|cr3|nef|nrw|raf|orf|rw2|pef|srw|raw)$", RegexOption.IGNORE_CASE)
+
+/** A camera RAW photo. A file whose type is a readable photo is never RAW, whatever its name. */
+fun isRawPhotoFile(mimeType: String?, fileName: String?): Boolean {
+    val type = mimeType?.trim()?.lowercase().orEmpty()
+    if (RAW_TYPE.matches(type)) return true
+    if (type in IMAGE_MIME_BY_EXTENSION.values) return false
+    return RAW_EXTENSION.containsMatchIn(fileName.orEmpty())
+}
+
 fun rejectOriginalFile(mimeType: String, byteSize: Long): String? {
     if (byteSize <= 0L) return EVENT_MEDIA_BAD_TYPE
     if (!mimeType.startsWith("image/")) return EVENT_MEDIA_BAD_TYPE
-    if (byteSize > EVENT_MEDIA_MAX_ORIGINAL_BYTES) return EVENT_MEDIA_TOO_LARGE
+    if (byteSize > EVENT_MEDIA_MAX_ORIGINAL_BYTES) return EVENT_MEDIA_ORIGINAL_TOO_LARGE
     return null
 }
 
@@ -46,6 +57,13 @@ fun targetDimensions(
     val scale = maxLongEdge.toDouble() / longEdge.toDouble()
     return maxOf(1, kotlin.math.round(width * scale).toInt()) to
         maxOf(1, kotlin.math.round(height * scale).toInt())
+}
+
+/** How much to shrink while reading, as a power of two, so a very large photo fits in memory and stays above the target size. */
+fun decodeSampleSize(width: Int, height: Int, maxLongEdge: Int = EVENT_MEDIA_MAX_LONG_EDGE): Int {
+    var sample = 1
+    while (maxOf(width, height) / (sample * 2) >= maxLongEdge) sample *= 2
+    return sample
 }
 
 fun nextJpegQuality(byteSize: Int, qualityIndex: Int): Double? {

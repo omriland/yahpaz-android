@@ -9,6 +9,7 @@ data class ResponderFillDraft(
     val treatmentNotes: String = "",
     val treatedPlates: List<TreatedPlate> = emptyList(),
     val treatedPlatePending: String = "",
+    val treatedPlatePendingType: PlateType = PlateType.DEFAULT,
 )
 
 data class ResponderFillErrors(
@@ -75,6 +76,12 @@ fun odometerDelta(odometerStart: String, odometerEnd: String): Double? {
     val start = parseOptionalNumber(odometerStart) as? ParsedNumber.Value ?: return null
     val end = parseOptionalNumber(odometerEnd) as? ParsedNumber.Value ?: return null
     return if (end.value < start.value) null else end.value - start.value
+}
+
+/** The end reading of a report that is only read, with the distance: `48210 (6 ק״מ סה״כ)`. */
+fun odometerEndWithDistance(odometerStart: String, odometerEnd: String): String {
+    val distance = odometerDelta(odometerStart, odometerEnd) ?: return odometerEnd
+    return "$odometerEnd (${formatNumber(distance)} ק״מ סה״כ)"
 }
 
 /** The order error for a reversed pair of numbers, otherwise null. */
@@ -165,19 +172,20 @@ const val FILL_CANCELLED_NOTE = "האירוע בוטל."
 
 enum class FillWriteGate { PROCEED, LOCKED, ALREADY_COMPLETE }
 
-/** Completing an already-done assignment is success; drafts stay locked. */
+/**
+ * A finished report is written only as a finished one, and only while [finishedLogEditable].
+ * Completing it again after that is success, since a repeated send must not look like a failure.
+ */
 fun gateResponderFillWrite(
     complete: Boolean,
     participationStatus: ParticipationStatus,
     eventStatus: EventStatus?,
+    finishedLogEditable: Boolean = false,
 ): FillWriteGate {
     if (participationStatus == ParticipationStatus.DONE) {
+        if (complete && finishedLogEditable) return FillWriteGate.PROCEED
         return if (complete) FillWriteGate.ALREADY_COMPLETE else FillWriteGate.LOCKED
     }
     if (eventStatus == EventStatus.DONE) return FillWriteGate.LOCKED
     return FillWriteGate.PROCEED
 }
-
-/** Autosave only when the draft differs from what was last loaded from or saved to the server. */
-fun shouldAutosaveFill(draft: ResponderFillDraft, lastSavedOrLoaded: ResponderFillDraft): Boolean =
-    draft != lastSavedOrLoaded

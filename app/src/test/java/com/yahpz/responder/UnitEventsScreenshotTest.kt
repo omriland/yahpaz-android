@@ -8,9 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -20,6 +20,9 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.ParticipationStatus
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,9 +32,6 @@ import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 /**
  * Renders the leaders' events tab from fixtures, no backend. Writes PNGs to
@@ -296,5 +296,11 @@ object UnitEventsFixtures {
         deleteEvent = { null },
         showToast = { _, _ -> },
         loadDetailResponders = { error("no backend in screenshot tests") },
+        enrichments = EnrichmentActions(
+            load = { emptyList() },
+            add = { _, _, _ -> null },
+            setGold = { _, _ -> },
+            imageUrl = { null },
+        ),
     )
 }

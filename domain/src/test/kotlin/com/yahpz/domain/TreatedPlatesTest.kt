@@ -25,8 +25,8 @@ class TreatedPlatesTest {
     }
 
     @Test
-    fun commitRejects6Digits() {
-        val result = commitTreatedPlate(pending = "123456", plates = emptyList())
+    fun commitRejects4Digits() {
+        val result = commitTreatedPlate(pending = "1234", plates = emptyList())
         val error = result as? CommitTreatedPlateResult.Error ?: return fail("expected error")
         assertEquals(TREATED_PLATE_LENGTH_ERROR, error.message)
     }
@@ -138,7 +138,7 @@ class TreatedPlatesTest {
 
     @Test
     fun hebrewErrorStringsMatchWeb() {
-        assertEquals("יש להזין 7 או 8 ספרות.", TREATED_PLATE_LENGTH_ERROR)
+        assertEquals("יש להזין 5 עד 8 ספרות.", TREATED_PLATE_LENGTH_ERROR)
         assertEquals("מספר זה כבר נוסף.", TREATED_PLATE_DUPLICATE_ERROR)
         assertEquals("יש ללחוץ הוספה לשמירת המספר", TREATED_PLATE_LEFTOVER_ERROR)
         assertTrue(true)

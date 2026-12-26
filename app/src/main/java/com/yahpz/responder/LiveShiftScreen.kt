@@ -4,16 +4,24 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -34,18 +42,28 @@ import com.yahpz.domain.EVENT_DELETE_ACTION
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.LIVE_SHIFT_BACK
 import com.yahpz.domain.LIVE_SHIFT_LOADING
-import com.yahpz.domain.LIVE_SHIFT_RETRY
-import com.yahpz.domain.LIVE_SHIFT_UNNAMED_CREW_MEMBER
-import com.yahpz.domain.LookupOption
 import com.yahpz.domain.LIVE_SHIFT_LOAD_FAILED
 import com.yahpz.domain.LIVE_SHIFT_NEW_EVENT_ACTION
 import com.yahpz.domain.LIVE_SHIFT_NOT_AVAILABLE
 import com.yahpz.domain.LIVE_SHIFT_NO_EVENTS
 import com.yahpz.domain.LIVE_SHIFT_ODOMETER_ACTION
+import com.yahpz.domain.LIVE_SHIFT_RETRY
+import com.yahpz.domain.LIVE_SHIFT_UNNAMED_CREW_MEMBER
+import com.yahpz.domain.LookupOption
+import com.yahpz.domain.SHIFT_EVENT_CANCELLED_TOAST
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_ACTION
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_BLOCKED
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_BODY
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_KEEP
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_TITLE
+import com.yahpz.domain.SHIFT_EVENT_DELETE_ACTION
 import com.yahpz.domain.SHIFT_EVENT_DELETE_BODY
 import com.yahpz.domain.SHIFT_EVENT_DELETE_CANCEL
 import com.yahpz.domain.SHIFT_EVENT_DELETE_TITLE
+import com.yahpz.domain.SHIFT_EVENT_MENU_LABEL
+import com.yahpz.domain.ShiftEventCancelControl
 import com.yahpz.domain.ShiftPhase
+import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.canCreateShiftEvent
 import com.yahpz.domain.canDeleteShiftEvent
 import com.yahpz.domain.formatDate
@@ -53,11 +71,12 @@ import com.yahpz.domain.formatJerusalemTimeOfDay
 import com.yahpz.domain.hebrewWeekdayLetter
 import com.yahpz.domain.isShiftBornEventEmpty
 import com.yahpz.domain.liveShiftCrewTitle
-import com.yahpz.domain.liveShiftEventStamp
-import com.yahpz.domain.liveShiftOpenedAtLabel
 import com.yahpz.domain.liveShiftEventTypeLabel
 import com.yahpz.domain.liveShiftEventsTitle
+import com.yahpz.domain.liveShiftOpenedAtLabel
 import com.yahpz.domain.liveShiftStamp
+import com.yahpz.domain.shiftEventCancelControl
+import com.yahpz.domain.shiftReopenLine
 import com.yahpz.domain.shiftTimeLeftLabel
 import com.yahpz.domain.shiftWindowPhase
 import java.time.Instant
@@ -76,6 +95,9 @@ data class LiveShiftEvent(
     val openedAt: Instant?,
     val empty: Boolean,
     val done: Boolean,
+    val stamp: StampDescriptor,
+    val cancelled: Boolean = false,
+    val treatedCount: Int = 0,
 )
 
 data class LiveShiftState(
@@ -93,6 +115,8 @@ class LiveShiftActions(
     val openEvent: (String) -> Unit,
     /** Deletes the event; the answer is the refusal to show, or null when it is gone. */
     val deleteEvent: suspend (String) -> String?,
+    /** Marks the event as cancelled; the answer is the refusal to show, or null when it is done. */
+    val cancelEvent: suspend (String) -> String?,
     val openOdometer: () -> Unit,
 )
 
@@ -113,6 +137,9 @@ private fun ShiftBornEvent.toLiveShiftEvent() = LiveShiftEvent(
     openedAt = parseCreatedAt(createdAt),
     empty = isShiftBornEventEmpty(snapshot),
     done = status == EventStatus.DONE,
+    stamp = stamp,
+    cancelled = isCancelled,
+    treatedCount = treated.size,
 )
 
 private fun ShiftListItem.liveShiftState(now: Instant, canManage: Boolean) = LiveShiftState(
@@ -180,6 +207,7 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
                     openNewEvent = { newEventOpen = true },
                     openEvent = app::openShiftBornFill,
                     deleteEvent = { eventId -> deleteLiveShiftEvent(eventId) { reload() } },
+                    cancelEvent = { eventId -> cancelLiveShiftEvent(eventId, app) { reload() } },
                     openOdometer = { odometerOpen = true },
                 )
                 LiveShiftContent(current.shift.liveShiftState(now, ui.canManageUnit), actions)
@@ -198,6 +226,7 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
                     ShiftOdometerSheet(
                         shift = current.shift,
                         app = app,
+                        roles = ui.roles,
                         onDismiss = {
                             odometerOpen = false
                             scope.launch { reload() }
@@ -212,6 +241,14 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
 private suspend fun deleteLiveShiftEvent(eventId: String, reload: suspend () -> Unit): String? {
     val result = YahpazAPI.deleteEmptyShiftEvent(eventId)
     if (result.isFailure) return result.exceptionOrNull()?.message
+    reload()
+    return null
+}
+
+private suspend fun cancelLiveShiftEvent(eventId: String, app: AppModel, reload: suspend () -> Unit): String? {
+    val result = YahpazAPI.cancelShiftEvent(eventId)
+    if (result.isFailure) return result.exceptionOrNull()?.message
+    app.showToast(SHIFT_EVENT_CANCELLED_TOAST)
     reload()
     return null
 }
@@ -252,7 +289,7 @@ private fun NewShiftEventFlow(
 fun LiveShiftContent(state: LiveShiftState, actions: LiveShiftActions) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
-    var eventToDelete by remember { mutableStateOf<String?>(null) }
+    var pendingChange by remember { mutableStateOf<ShiftEventChange?>(null) }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -273,14 +310,14 @@ fun LiveShiftContent(state: LiveShiftState, actions: LiveShiftActions) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             ShiftHeader(state)
-            if (canCreateShiftEvent(state.canManage, state.phase)) {
+            if (canCreateShiftEvent(state.shift.crewWindow, state.now)) {
                 PrimaryButton(
                     title = LIVE_SHIFT_NEW_EVENT_ACTION,
                     onClick = actions.openNewEvent,
                     modifier = Modifier.heightIn(min = MinTouchTarget),
                 )
             }
-            EventsCard(state, actions.openEvent) { eventToDelete = it }
+            EventsCard(state, actions.openEvent, onAsk = { pendingChange = it })
             CrewCard(state.crewNames)
             GhostButton(
                 title = LIVE_SHIFT_ODOMETER_ACTION,
@@ -290,13 +327,27 @@ fun LiveShiftContent(state: LiveShiftState, actions: LiveShiftActions) {
         }
     }
 
-    eventToDelete?.let { eventId ->
-        DeleteEventDialog(
-            onConfirm = { actions.deleteEvent(eventId) },
-            onClose = { eventToDelete = null },
+    pendingChange?.let { change ->
+        ConfirmEventChangeDialog(
+            kind = change.kind,
+            onConfirm = {
+                when (change.kind) {
+                    ShiftEventChangeKind.DELETE -> actions.deleteEvent(change.eventId)
+                    ShiftEventChangeKind.CANCEL -> actions.cancelEvent(change.eventId)
+                }
+            },
+            onClose = { pendingChange = null },
         )
     }
 }
+
+private enum class ShiftEventChangeKind(val title: String, val body: String, val action: String, val keep: String) {
+    DELETE(SHIFT_EVENT_DELETE_TITLE, SHIFT_EVENT_DELETE_BODY, EVENT_DELETE_ACTION, SHIFT_EVENT_DELETE_CANCEL),
+    CANCEL(SHIFT_EVENT_CANCEL_TITLE, SHIFT_EVENT_CANCEL_BODY, SHIFT_EVENT_CANCEL_ACTION, SHIFT_EVENT_CANCEL_KEEP),
+}
+
+/** A change the person asked for and has not confirmed yet. */
+private data class ShiftEventChange(val eventId: String, val kind: ShiftEventChangeKind)
 
 @Composable
 private fun ShiftHeader(state: LiveShiftState) {
@@ -315,32 +366,53 @@ private fun ShiftHeader(state: LiveShiftState) {
             )
             shift.hoursLabel()?.let { Text(it, style = TypeScale.caption, color = FieldTheme.textMuted) }
             timeLeft?.let { Text(it, style = TypeScale.caption, color = FieldTheme.textSecondary) }
+            shift.crewWindow.reopenedUntil?.takeIf { shift.crewWindow.isReopened(state.now) }?.let {
+                Text(shiftReopenLine(it), style = TypeScale.caption, color = FieldTheme.textSecondary)
+            }
         }
-        StampChip(liveShiftStamp(state.phase, shift.status))
+        StampChip(liveShiftStamp(state.phase, shift.logStatus(state.now)))
     }
 }
 
 @Composable
-private fun EventsCard(state: LiveShiftState, onOpenEvent: (String) -> Unit, onAskDelete: (String) -> Unit) {
+private fun EventsCard(state: LiveShiftState, onOpenEvent: (String) -> Unit, onAsk: (ShiftEventChange) -> Unit) {
+    val window = state.shift.crewWindow
     FieldCard {
         Text(liveShiftEventsTitle(state.events.size), style = TypeScale.section, color = FieldTheme.textPrimary)
         if (state.events.isEmpty()) {
             Text(LIVE_SHIFT_NO_EVENTS, style = TypeScale.body, color = FieldTheme.textSecondary, modifier = Modifier.padding(top = 8.dp))
         }
         state.events.forEach { event ->
-            val mayDelete = canDeleteShiftEvent(state.canManage, state.phase, event.empty, event.done)
-            EventRow(event, mayDelete, onOpen = { onOpenEvent(event.id) }, onAskDelete = { onAskDelete(event.id) })
+            EventRow(
+                event = event,
+                mayDelete = canDeleteShiftEvent(state.canManage, window, event.empty, event.done, state.now),
+                cancelControl = shiftEventCancelControl(event.cancelled, event.treatedCount, window.isEventWindowOpen(state.now)),
+                onOpen = { onOpenEvent(event.id) },
+                onAsk = { kind -> onAsk(ShiftEventChange(event.id, kind)) },
+            )
         }
     }
 }
 
 @Composable
-private fun EventRow(event: LiveShiftEvent, mayDelete: Boolean, onOpen: () -> Unit, onAskDelete: () -> Unit) {
-    Column(Modifier.padding(top = 8.dp)) {
+private fun EventRow(
+    event: LiveShiftEvent,
+    mayDelete: Boolean,
+    cancelControl: ShiftEventCancelControl,
+    onOpen: () -> Unit,
+    onAsk: (ShiftEventChangeKind) -> Unit,
+) {
+    val hasMenu = mayDelete || cancelControl != ShiftEventCancelControl.HIDDEN
+    Row(
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .background(FieldTheme.sunken),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(FieldTheme.sunken)
+                .weight(1f)
                 .heightIn(min = MinTouchTarget)
                 .clickable(role = Role.Button, onClick = onOpen)
                 .padding(12.dp),
@@ -357,20 +429,53 @@ private fun EventRow(event: LiveShiftEvent, mayDelete: Boolean, onOpen: () -> Un
                     color = FieldTheme.textPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                StampChip(liveShiftEventStamp(event.empty, event.done))
+                StampChip(event.stamp)
             }
             event.location?.let { Text(it, style = TypeScale.caption, color = FieldTheme.textMuted) }
             event.openedAt?.let {
                 Text(liveShiftOpenedAtLabel(it), style = TypeScale.caption, color = FieldTheme.textMuted)
             }
         }
-        if (mayDelete) {
-            GhostButton(
-                title = EVENT_DELETE_ACTION,
-                danger = true,
-                onClick = onAskDelete,
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            )
+        if (hasMenu) EventMenu(mayDelete, cancelControl, onAsk)
+    }
+}
+
+/** Delete and cancel sit behind a small menu, away from the tap that opens the report. */
+@Composable
+private fun EventMenu(
+    mayDelete: Boolean,
+    cancelControl: ShiftEventCancelControl,
+    onAsk: (ShiftEventChangeKind) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    fun choose(kind: ShiftEventChangeKind) {
+        open = false
+        onAsk(kind)
+    }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(MinTouchTarget)) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = SHIFT_EVENT_MENU_LABEL, tint = FieldTheme.textSecondary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = FieldTheme.raised) {
+            if (cancelControl == ShiftEventCancelControl.ENABLED) {
+                DropdownMenuItem(
+                    text = { Text(SHIFT_EVENT_CANCEL_ACTION, style = TypeScale.body, color = FieldTheme.textPrimary) },
+                    onClick = { choose(ShiftEventChangeKind.CANCEL) },
+                )
+            }
+            if (cancelControl == ShiftEventCancelControl.BLOCKED_TREATED) {
+                DropdownMenuItem(
+                    enabled = false,
+                    text = { Text(SHIFT_EVENT_CANCEL_BLOCKED, style = TypeScale.body, color = FieldTheme.textMuted) },
+                    onClick = {},
+                )
+            }
+            if (mayDelete) {
+                DropdownMenuItem(
+                    text = { Text(SHIFT_EVENT_DELETE_ACTION, style = TypeScale.body, color = FieldTheme.alert) },
+                    onClick = { choose(ShiftEventChangeKind.DELETE) },
+                )
+            }
         }
     }
 }
@@ -386,42 +491,46 @@ private fun CrewCard(names: List<String>) {
 }
 
 @Composable
-private fun DeleteEventDialog(onConfirm: suspend () -> String?, onClose: () -> Unit) {
+private fun ConfirmEventChangeDialog(
+    kind: ShiftEventChangeKind,
+    onConfirm: suspend () -> String?,
+    onClose: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    var deleting by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     AlertDialog(
-        onDismissRequest = { if (!deleting) onClose() },
-        title = { Text(SHIFT_EVENT_DELETE_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary) },
+        onDismissRequest = { if (!working) onClose() },
+        title = { Text(kind.title, style = TypeScale.section, color = FieldTheme.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(SHIFT_EVENT_DELETE_BODY, style = TypeScale.body, color = FieldTheme.textSecondary)
+                Text(kind.body, style = TypeScale.body, color = FieldTheme.textSecondary)
                 errorMessage?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = !deleting,
+                enabled = !working,
                 modifier = Modifier.heightIn(min = MinTouchTarget),
                 onClick = {
                     scope.launch {
-                        deleting = true
+                        working = true
                         errorMessage = onConfirm()
-                        deleting = false
+                        working = false
                         if (errorMessage == null) onClose()
                     }
                 },
             ) {
-                Text(EVENT_DELETE_ACTION, color = FieldTheme.alert)
+                Text(kind.action, color = FieldTheme.alert)
             }
         },
         dismissButton = {
             TextButton(
-                enabled = !deleting,
+                enabled = !working,
                 modifier = Modifier.heightIn(min = MinTouchTarget),
                 onClick = onClose,
             ) {
-                Text(SHIFT_EVENT_DELETE_CANCEL, color = FieldTheme.accent)
+                Text(kind.keep, color = FieldTheme.accent)
             }
         },
     )

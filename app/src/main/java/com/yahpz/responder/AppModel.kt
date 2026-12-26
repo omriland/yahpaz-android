@@ -2,78 +2,88 @@ package com.yahpz.responder
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.yahpz.domain.SIGN_IN_FAILED_TEXT
-import com.yahpz.domain.needsPersonalVehiclePrompt
-import com.yahpz.domain.IMPERSONATION_STARTED
-import com.yahpz.domain.IMPERSONATION_STOPPED
-import com.yahpz.domain.ROLE_PREVIEW_STARTED
-import com.yahpz.domain.ROLE_PREVIEW_STOPPED
+import com.yahpz.domain.ActivePref
 import com.yahpz.domain.AppRole
 import com.yahpz.domain.AssignableProfile
-import com.yahpz.domain.effectiveRoles
-import com.yahpz.domain.parseRolePreviewRole
 import com.yahpz.domain.AvailabilityStatus
 import com.yahpz.domain.BROADCAST_LOAD_FAILED
 import com.yahpz.domain.BroadcastCandidate
 import com.yahpz.domain.BroadcastDraft
 import com.yahpz.domain.BroadcastLogEntry
-import com.yahpz.domain.EVENT_DELETED
-import com.yahpz.domain.ActivePref
-import com.yahpz.domain.MY_ACTIVE_EVENT_DISMISSED
-import com.yahpz.domain.MY_ACTIVE_REMOVE_LOCKED
-import com.yahpz.domain.canRemoveFromMyActive
-import com.yahpz.domain.prefsAfterAddToMyActive
-import com.yahpz.domain.prefsRestoringEvent
-import com.yahpz.domain.EVENT_DRAFT_PARTIAL_SAVED
-import com.yahpz.domain.EVENT_DRAFT_SAVED
-import com.yahpz.domain.FEEDBACK_SENT
-import com.yahpz.domain.EventDraft
-import com.yahpz.domain.forPersistCompare
-import com.yahpz.domain.hasDetailBeyondOpen
-import com.yahpz.domain.validateEventDraftPartial
-import com.yahpz.domain.EventWriteOutcome
-import com.yahpz.domain.InviteDraft
-import com.yahpz.domain.mobileNavEntries
-import com.yahpz.domain.USER_DELETED
-import com.yahpz.domain.USER_SAVED
-import com.yahpz.domain.otpFlagToast
-import com.yahpz.domain.KM_DISCREPANCY_APPLIED
-import com.yahpz.domain.REPORT_FAILED_TITLE
-import com.yahpz.domain.ReportKindId
-import com.yahpz.domain.ReportRow
-import com.yahpz.domain.SHIFT_DRAFT_SAVED
 import com.yahpz.domain.CrewMember
 import com.yahpz.domain.CurrentShift
+import com.yahpz.domain.EVENT_DELETED
+import com.yahpz.domain.EVENT_DRAFT_PARTIAL_SAVED
+import com.yahpz.domain.EVENT_DRAFT_SAVED
+import com.yahpz.domain.EventDraft
+import com.yahpz.domain.EventWriteOutcome
+import com.yahpz.domain.FEEDBACK_SENT
+import com.yahpz.domain.FillMode
+import com.yahpz.domain.FillWriteLedger
+import com.yahpz.domain.IMPERSONATION_STARTED
+import com.yahpz.domain.IMPERSONATION_STOPPED
+import com.yahpz.domain.InviteDraft
+import com.yahpz.domain.KM_DISCREPANCY_APPLIED
+import com.yahpz.domain.MY_ACTIVE_EVENT_DISMISSED
+import com.yahpz.domain.MY_ACTIVE_REMOVE_LOCKED
+import com.yahpz.domain.MediaPlateOwner
+import com.yahpz.domain.NavSnapshot
+import com.yahpz.domain.PendingMediaLink
+import com.yahpz.domain.ProfileVehicle
+import com.yahpz.domain.REPORT_FAILED_TITLE
+import com.yahpz.domain.ROLE_PREVIEW_STARTED
+import com.yahpz.domain.ROLE_PREVIEW_STOPPED
+import com.yahpz.domain.ReportKindId
+import com.yahpz.domain.ReportRow
+import com.yahpz.domain.ResponderFillDraft
+import com.yahpz.domain.SHIFT_DRAFT_SAVED
+import com.yahpz.domain.SIGN_IN_FAILED_TEXT
+import com.yahpz.domain.SessionRestoreOutcome
+import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftDraft
-import com.yahpz.domain.shiftWindowPhase
-import com.yahpz.domain.shouldOpenShiftScreen
-import java.time.Instant
-import com.yahpz.domain.buildShiftWindow
-import com.yahpz.domain.findCrewOverlapMessage
+import com.yahpz.domain.StampTone
+import com.yahpz.domain.USER_DELETED
+import com.yahpz.domain.USER_SAVED
+import com.yahpz.domain.androidSessionRpcParams
 import com.yahpz.domain.broadcastResultCopy
+import com.yahpz.domain.buildShiftWindow
+import com.yahpz.domain.canRemoveFromMyActive
 import com.yahpz.domain.canToggleEventCancelled
 import com.yahpz.domain.defaultMobileView
 import com.yahpz.domain.defaultReportRange
+import com.yahpz.domain.effectiveRoles
 import com.yahpz.domain.eventCancelToast
+import com.yahpz.domain.findCrewOverlapMessage
+import com.yahpz.domain.forPersistCompare
+import com.yahpz.domain.hasDetailBeyondOpen
 import com.yahpz.domain.isAdmin
-import com.yahpz.domain.reportSpec
-import com.yahpz.domain.setActiveToast
 import com.yahpz.domain.isResponder
 import com.yahpz.domain.israelToday
 import com.yahpz.domain.managesUnit
-import com.yahpz.domain.unitEventsCreatedByFilter
+import com.yahpz.domain.mobileNavEntries
+import com.yahpz.domain.needsPersonalVehiclePrompt
 import com.yahpz.domain.normalizeReturnDate
-import com.yahpz.domain.ProfileVehicle
-import com.yahpz.domain.StampTone
-import com.yahpz.domain.androidSessionRpcParams
+import com.yahpz.domain.otpFlagToast
+import com.yahpz.domain.parseRolePreviewRole
 import com.yahpz.domain.parseTrackToken
-import com.yahpz.domain.shouldReportAndroidSession
-import com.yahpz.domain.NavSnapshot
+import com.yahpz.domain.prefsAfterAddToMyActive
+import com.yahpz.domain.prefsRestoringEvent
+import com.yahpz.domain.reportSpec
 import com.yahpz.domain.restoreNavSnapshot
+import com.yahpz.domain.sessionRestoreOutcome
+import com.yahpz.domain.setActiveToast
+import com.yahpz.domain.shiftWindowPhase
+import com.yahpz.domain.shouldOpenShiftScreen
+import com.yahpz.domain.shouldReportAndroidSession
 import com.yahpz.domain.toBundleMap
+import com.yahpz.domain.unitEventsCreatedByFilter
+import com.yahpz.domain.validateEventDraftPartial
+import com.yahpz.domain.validateResponderFillDraft
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -206,6 +216,23 @@ data class AppUiState(
     val canRespond: Boolean get() = isResponder(roles)
 }
 
+/** One save of a report: what to write, and the photos waiting for its vehicles. */
+data class FillSaveRequest(
+    val fill: FillContext,
+    val draft: ResponderFillDraft,
+    val complete: Boolean,
+    val unfinishedMediaCount: Int,
+    val photoLinks: List<PendingMediaLink>,
+)
+
+data class ShiftBornSaveRequest(
+    val context: ShiftBornFillContext,
+    val draft: ShiftBornFillDraft,
+    val complete: Boolean,
+    val reopen: Boolean,
+    val photoLinks: List<PendingMediaLink>,
+)
+
 class AppModel : ViewModel() {
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state
@@ -238,37 +265,43 @@ class AppModel : ViewModel() {
     ): Job {
         return viewModelScope.launch {
             _state.update { it.copy(booting = true, installedFromPlay = installedFromPlay) }
-            var optionalUpdate: OptionalUpdateAvailable? = null
-            val check = checkSideloadUpdates(BuildConfig.VERSION_CODE)
-            if (check.force != null) {
-                _state.update { it.copy(forceUpdate = check.force, booting = false) }
-                reportAndroidSessionIfDue()
-                return@launch
-            }
-            if (!installedFromPlay) {
-                optionalUpdate = check.optional?.takeIf {
-                    it.latestVersionCode != skippedOptionalVersionCode
-                }
-            }
-            val id = YahpazAPI.sessionUserId()
-            if (id != null) {
-                val applied = runCatching { applySession(id) }.isSuccess
-                if (applied && savedNavigation != null) {
-                    restoreNavigation(savedNavigation)
-                } else {
-                    navigationToRestoreOnRetry = savedNavigation
-                }
-            } else {
-                _state.update { it.copy(userId = null, profile = null) }
-            }
-            _state.update {
-                it.copy(
-                    forceUpdate = null,
-                    optionalUpdate = optionalUpdate,
-                    booting = false,
-                )
-            }
+            // Side by side: a slow update check must not hold back the screen people came for.
+            launch { showAvailableUpdate(installedFromPlay, skippedOptionalVersionCode) }
+            restoreSession(savedNavigation)
+            _state.update { it.copy(booting = false) }
         }
+    }
+
+    private suspend fun showAvailableUpdate(installedFromPlay: Boolean, skippedOptionalVersionCode: Int) {
+        val check = checkSideloadUpdates(BuildConfig.VERSION_CODE)
+        val optional = check.optional?.takeIf {
+            !installedFromPlay && check.force == null && it.latestVersionCode != skippedOptionalVersionCode
+        }
+        _state.update {
+            it.copy(
+                forceUpdate = check.force,
+                optionalUpdate = optional,
+                booting = it.booting && check.force == null,
+            )
+        }
+    }
+
+    private suspend fun restoreSession(savedNavigation: Map<String, String>?) {
+        val userId = YahpazAPI.sessionUserId()
+        if (userId == null) {
+            _state.update { it.copy(userId = null, profile = null) }
+            return
+        }
+        try {
+            applySession(userId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // applySession already set the offline or signed-out state.
+            navigationToRestoreOnRetry = savedNavigation
+            return
+        }
+        savedNavigation?.let { restoreNavigation(it) }
     }
 
     /** The place the user is at, for the saved state that outlives the process. */
@@ -550,6 +583,7 @@ class AppModel : ViewModel() {
     fun signOut() {
         viewModelScope.launch {
             YahpazAPI.signOut()
+            CrashReports.signedOut()
             lastAndroidReportAtMs = null
             personalVehiclePromptShown = false
             liveShiftScreenOpenedThisStart = false
@@ -1091,11 +1125,11 @@ class AppModel : ViewModel() {
      * The form's coroutine dies when the lead leaves the screen. This one does
      * not, so the last keystrokes still reach the server.
      */
-    private suspend fun <T> surviveNavigation(block: suspend () -> T): T {
+    private suspend fun <T> surviveNavigation(mutex: Mutex = eventWriteMutex, block: suspend () -> T): T {
         val gate = CompletableDeferred<T>()
         viewModelScope.launch {
             try {
-                eventWriteMutex.withLock { gate.complete(block()) }
+                mutex.withLock { gate.complete(block()) }
             } catch (error: CancellationException) {
                 gate.cancel(error)
                 throw error
@@ -1232,8 +1266,33 @@ class AppModel : ViewModel() {
         return null
     }
 
+    /** Goes on when the person leaves the screen, so the device copy is dropped exactly when the server has the text. */
+    suspend fun saveShiftBornReport(request: ShiftBornSaveRequest): ShiftBornSave = surviveNavigation(fillWriteMutex) {
+        val eventId = request.context.eventId
+        val result = YahpazAPI.saveShiftBornFill(
+            eventId = eventId,
+            expectedUpdatedAt = request.context.expectedUpdatedAt,
+            draft = request.draft,
+            complete = request.complete,
+            reopen = request.reopen,
+            savedShiftLeadId = request.context.draft.shiftLeadId,
+        )
+        if (result is ShiftBornSave.Ok) {
+            ShiftBornDraftStore.clear(eventId)
+            linkWaitingPhotos(eventId, request.photoLinks, MediaPlateOwner.Event(eventId))
+            refreshAfterShiftBornSave()
+        }
+        result
+    }
+
+    /** The report's vehicles have rows now. Photos still in the phone's queue link themselves when they are sent. */
+    private suspend fun linkWaitingPhotos(eventId: String, links: List<PendingMediaLink>, owner: MediaPlateOwner) {
+        YahpazAPI.linkPendingMedia(eventId, links.filterNot { PhotoQueue.holds(it.mediaId) }, owner)
+        PhotoQueue.sendSoon()
+    }
+
     /** After the shared report saves: the inbox stamps and the shift cards both read it. */
-    fun refreshAfterShiftBornSave() {
+    private fun refreshAfterShiftBornSave() {
         viewModelScope.launch { reloadEvents() }
         viewModelScope.launch { reloadShifts() }
         if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitShifts() }
@@ -1269,13 +1328,65 @@ class AppModel : ViewModel() {
         }
     }
 
-    fun flushFillDraft(fill: FillContext, draft: com.yahpz.domain.ResponderFillDraft) {
-        viewModelScope.launch {
-            val errors = com.yahpz.domain.validateResponderFillDraft(draft, com.yahpz.domain.FillMode.DRAFT)
-            if (errors.isEmpty) {
-                YahpazAPI.saveFill(fill, draft, complete = false)
-            }
+    private val fillWriteMutex = Mutex()
+    private val fillWriteLedger = FillWriteLedger()
+
+    /** Waits for a save still on its way out, so a report reopened right after leaving shows its last text. */
+    suspend fun loadFill(eventId: String): FillLoad = fillWriteMutex.withLock {
+        val load = YahpazAPI.fetchFillContext(eventId)
+        if (load is FillLoad.Ready) fillWriteLedger.loaded(load.context.assignmentId, load.context.draft)
+        load
+    }
+
+    fun isFillOnServer(assignmentId: String, draft: ResponderFillDraft): Boolean =
+        fillWriteLedger.serverHas(assignmentId, draft)
+
+    /** The person's own save. Returns the error to show, or null once the report is on the server. */
+    suspend fun saveFill(request: FillSaveRequest): String? {
+        val ticket = fillWriteLedger.takeTicket()
+        val error = surviveNavigation(fillWriteMutex) { writeFill(request, ticket) }
+        if (error == null) viewModelScope.launch { reloadEvents() }
+        return error
+    }
+
+    /** Saves in the background when the text differs from the server's. True when something was written. */
+    suspend fun autosaveFill(request: FillSaveRequest): Boolean {
+        val ticket = fillWriteLedger.takeTicket()
+        return surviveNavigation(fillWriteMutex) { writeFillIfChanged(request, ticket) }
+    }
+
+    fun flushFillDraft(request: FillSaveRequest) {
+        val ticket = fillWriteLedger.takeTicket()
+        viewModelScope.launch { fillWriteMutex.withLock { writeFillIfChanged(request, ticket) } }
+    }
+
+    private suspend fun writeFillIfChanged(request: FillSaveRequest, ticket: Long): Boolean {
+        if (!fillWriteLedger.shouldWrite(request.fill.assignmentId, request.draft, ticket)) return false
+        if (!validateResponderFillDraft(request.draft, FillMode.DRAFT).isEmpty) return false
+        return writeFill(request, ticket) == null
+    }
+
+    private suspend fun writeFill(request: FillSaveRequest, ticket: Long): String? {
+        val fill = request.fill
+        val error = YahpazAPI.saveFill(
+            context = fill,
+            draft = request.draft,
+            complete = request.complete,
+            writePlates = fillWriteLedger.mustWritePlates(fill.assignmentId, request.draft.treatedPlates),
+            unfinishedMediaDraftCount = request.unfinishedMediaCount,
+        )
+        if (error != null) {
+            fillWriteLedger.failed(fill.assignmentId)
+            return error
         }
+        fillWriteLedger.saved(fill.assignmentId, request.draft, ticket, finished = request.complete)
+        if (request.complete) {
+            FillDraftStore.clear(fill.assignmentId)
+        } else {
+            FillDraftStore.clearSent(fill.assignmentId, request.draft)
+        }
+        linkWaitingPhotos(fill.eventId, request.photoLinks, MediaPlateOwner.Responder(fill.assignmentId))
+        return null
     }
 
     suspend fun reloadFuelQuarter(year: Int, quarter: Int) {
@@ -1382,10 +1493,14 @@ class AppModel : ViewModel() {
                     showShiftEvents = false,
                 )
             }
-            reloadEvents()
-            reloadShifts()
-            reloadVehicles()
+            coroutineScope {
+                launch { reloadEvents() }
+                launch { reloadShifts() }
+                launch { reloadVehicles() }
+            }
             maybeOpenPersonalVehiclePrompt()
+            CrashReports.signedIn(userId)
+            PhotoQueue.sendSoon()
             // Secondary surfaces load in the background so boot is not blocked on them.
             viewModelScope.launch { reloadContacts() }
             viewModelScope.launch { reloadCurrentShift() }
@@ -1399,13 +1514,8 @@ class AppModel : ViewModel() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            val failure = if (error.isNetworkFailure()) {
-                com.yahpz.domain.SessionLoadFailure.NETWORK
-            } else {
-                com.yahpz.domain.SessionLoadFailure.AUTH
-            }
-            when (com.yahpz.domain.sessionRestoreOutcome(hasSession = true, failure = failure)) {
-                com.yahpz.domain.SessionRestoreOutcome.KEEP_SIGNED_IN_OFFLINE -> keepSignedInOffline(userId)
+            when (sessionRestoreOutcome(hasSession = true, failure = YahpazAPI.sessionLoadFailure(error))) {
+                SessionRestoreOutcome.KEEP_SIGNED_IN_OFFLINE -> keepSignedInOffline(userId)
                 else -> signOutLocally()
             }
             throw error

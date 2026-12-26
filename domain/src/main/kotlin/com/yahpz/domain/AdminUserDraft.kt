@@ -90,7 +90,7 @@ const val INVITE_PENDING_LABEL = "ממתין להרשמה"
 const val INACTIVE_ACCOUNT_LABEL = "מושבת"
 
 /** Roles an admin may hand out from the phone; מנהל־על stays a web-only grant. */
-val INVITABLE_ROLES = listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.ADMIN)
+val INVITABLE_ROLES = listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.SHIFT_MANAGER, AppRole.ADMIN)
 
 data class AdminVehicleDraft(
     val key: String,
@@ -322,14 +322,15 @@ fun addressKindLabel(kind: String?, customLabel: String? = null): String = when 
     else -> customLabel?.trim()?.ifEmpty { null } ?: "כתובת"
 }
 
-private val PROTECTED_ROLES = setOf(AppRole.SUPER_ADMIN.raw)
+private val ASSIGNABLE_ROLE_NAMES = INVITABLE_ROLES.map { it.raw }.toSet()
 
+/** Only roles this app can hand out are ever removed: one it does not know (a newer role, מנהל־על) stays. */
 fun syncUserRolesDiff(current: List<String>, next: List<String>): RoleSyncDiff {
     val currentSet = current.toSet()
-    val nextAssignable = next.filterNot { it in PROTECTED_ROLES }
+    val nextAssignable = next.filter { it in ASSIGNABLE_ROLE_NAMES }
     val nextSet = nextAssignable.toSet()
     return RoleSyncDiff(
         toAdd = nextAssignable.filterNot { it in currentSet },
-        toRemove = currentSet.filter { it !in PROTECTED_ROLES && it !in nextSet },
+        toRemove = currentSet.filter { it in ASSIGNABLE_ROLE_NAMES && it !in nextSet },
     )
 }

@@ -9,19 +9,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -45,7 +45,6 @@ import com.yahpz.domain.DEACTIVATE_USER_ACTION
 import com.yahpz.domain.DEACTIVATE_USER_BODY
 import com.yahpz.domain.DELETE_USER_ACTION
 import com.yahpz.domain.DELETE_USER_BODY
-import com.yahpz.domain.DELETE_USER_TITLE
 import com.yahpz.domain.EMAIL_INVITE_HINT
 import com.yahpz.domain.EMAIL_LOCKED_HINT
 import com.yahpz.domain.FIELD_CALLSIGN
@@ -55,13 +54,13 @@ import com.yahpz.domain.FIELD_PHONE
 import com.yahpz.domain.FIELD_ROLES
 import com.yahpz.domain.FIELD_VEHICLES
 import com.yahpz.domain.FIELD_VOLUNTEER_STATUS
+import com.yahpz.domain.INACTIVE_ACCOUNT_LABEL
 import com.yahpz.domain.INVITABLE_ROLES
 import com.yahpz.domain.INVITE_LINK_COPIED
 import com.yahpz.domain.INVITE_LINK_COPY_FAILED
 import com.yahpz.domain.INVITE_PENDING_LABEL
 import com.yahpz.domain.INVITE_RESENT_COPIED
 import com.yahpz.domain.INVITE_TITLE
-import com.yahpz.domain.INACTIVE_ACCOUNT_LABEL
 import com.yahpz.domain.InviteDraft
 import com.yahpz.domain.OTP_ENABLE_ACTION
 import com.yahpz.domain.OTP_ENABLE_LOGIN_TITLE
@@ -77,14 +76,14 @@ import com.yahpz.domain.SELF_DELETE_ERROR
 import com.yahpz.domain.SUPER_ADMIN_LOCK_ERROR
 import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.StampTone
-import com.yahpz.domain.USER_CREATED
-import com.yahpz.domain.USER_CREATED_COPIED
 import com.yahpz.domain.USERS_SEARCH_PLACEHOLDER
 import com.yahpz.domain.USERS_TITLE
+import com.yahpz.domain.USER_CREATED
+import com.yahpz.domain.USER_CREATED_COPIED
 import com.yahpz.domain.USER_EDIT_TITLE
 import com.yahpz.domain.USER_SAVE_LABEL
-import com.yahpz.domain.VEHICLE_ARCHIVE_CONFIRM
 import com.yahpz.domain.VEHICLE_ARCHIVED_CAPTION
+import com.yahpz.domain.VEHICLE_ARCHIVE_CONFIRM
 import com.yahpz.domain.VEHICLE_DELETE_CONFIRM
 import com.yahpz.domain.VEHICLE_MODEL_LABEL
 import com.yahpz.domain.VEHICLE_PLATE_LABEL
@@ -110,11 +109,13 @@ import com.yahpz.domain.israelToday
 import com.yahpz.domain.otpLoginActionLabel
 import com.yahpz.domain.otpUserLabel
 import com.yahpz.domain.otpUsersPageActionLabel
+import com.yahpz.domain.plateWhileTyping
 import com.yahpz.domain.roleLabels
 import com.yahpz.domain.setActiveActionLabel
 import com.yahpz.domain.toggleAssignableRole
 import com.yahpz.domain.validateAdminUserDraft
 import com.yahpz.domain.volunteerStatusLabel
+import com.yahpz.domain.volunteerStatusOptionsFor
 import com.yahpz.domain.withImpliedAssignableRoles
 import kotlinx.coroutines.launch
 
@@ -620,9 +621,10 @@ private fun AdminUserForm(
             ltr = true,
         )
         Text(PHONE_HINT, style = TypeScale.caption, color = FieldTheme.textMuted)
+        val savedStatus = remember(draft.id) { draft.volunteerStatus }
         OptionRowSelector(
             label = FIELD_VOLUNTEER_STATUS,
-            options = VolunteerStatus.entries.map { it.raw to volunteerStatusLabel(it.raw) },
+            options = volunteerStatusOptionsFor(savedStatus).map { it.raw to volunteerStatusLabel(it.raw) },
             selected = draft.volunteerStatus.raw,
             onSelect = { onChange(draft.copy(volunteerStatus = VolunteerStatus.fromRaw(it))) },
         )
@@ -669,7 +671,7 @@ private fun AdminUserForm(
                     value = vehicle.plateNumber,
                     onValueChange = {
                         val vehicles = draft.vehicles.toMutableList()
-                        vehicles[index] = vehicle.copy(plateNumber = formatPlate(it))
+                        vehicles[index] = vehicle.copy(plateNumber = plateWhileTyping(it))
                         onChange(draft.copy(vehicles = vehicles))
                     },
                     enabled = !vehicle.archived,

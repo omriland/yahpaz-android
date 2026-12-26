@@ -82,7 +82,8 @@ fun shouldShowMapPinLabels(zoom: Float): Boolean = zoom >= MAP_PIN_LABEL_MIN_ZOO
 fun isMapVisibleVolunteerStatus(status: VolunteerStatus): Boolean =
     status != VolunteerStatus.ADMINISTRATION &&
         status != VolunteerStatus.BASIC_TRAINING &&
-        status != VolunteerStatus.SHIFTS_ONLY
+        status != VolunteerStatus.SHIFTS_ONLY &&
+        status != VolunteerStatus.TEMPORARILY_INACTIVE
 
 fun mapAvailabilityHoverLabel(
     status: AvailabilityStatus,

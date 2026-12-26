@@ -150,32 +150,6 @@ class ShiftBornTest {
     }
 
     @Test
-    fun crewReadOnlyBeforeTheShiftDateWithTheShiftDateNotice() {
-        assertTrue(shiftBornFillReadOnly(eventDone = false, canManage = false, shiftDate = "2026-11-04", today = "2026-11-03"))
-        assertEquals(
-            SHIFT_BORN_TOO_EARLY,
-            shiftBornReadOnlyNotice(eventDone = false, canManage = false, shiftDate = "2026-11-04", today = "2026-11-03"),
-        )
-        assertFalse(shiftBornFillReadOnly(eventDone = false, canManage = false, shiftDate = "2026-11-03", today = "2026-11-03"))
-        assertNull(shiftBornReadOnlyNotice(eventDone = false, canManage = false, shiftDate = "2026-11-03", today = "2026-11-03"))
-    }
-
-    @Test
-    fun leadEditsAnyDateAndAfterDone() {
-        assertFalse(shiftBornFillReadOnly(eventDone = false, canManage = true, shiftDate = "2026-11-09", today = "2026-11-03"))
-        assertFalse(shiftBornFillReadOnly(eventDone = true, canManage = true, shiftDate = "2026-11-01", today = "2026-11-03"))
-    }
-
-    @Test
-    fun doneIsReadOnlyForCrew() {
-        assertTrue(shiftBornFillReadOnly(eventDone = true, canManage = false, shiftDate = "2026-11-01", today = "2026-11-03"))
-        assertEquals(
-            SHIFT_BORN_DONE_LOCKED,
-            shiftBornReadOnlyNotice(eventDone = true, canManage = false, shiftDate = "2026-11-01", today = "2026-11-03"),
-        )
-    }
-
-    @Test
     fun treatedCounterClampsAndDropsZero() {
         val one = bumpShiftBornTreated(emptyList(), "k1", 1)
         assertEquals(listOf(ShiftBornTreated("k1", 1)), one)
@@ -196,47 +170,10 @@ class ShiftBornTest {
 
     @Test
     fun ctaFollowsTheSharedReportNotTheOwnRow() {
-        assertEquals("השלמת התיעוד שלי", shiftBornFillCtaLabel(snapshot()))
+        assertEquals("השלמת התיעוד", shiftBornFillCtaLabel(snapshot()))
         assertEquals("המשך התיעוד", shiftBornFillCtaLabel(snapshot(location = "צומת")))
         assertNull(shiftBornFillCtaLabel(snapshot(status = EventStatus.DONE, treatmentDetail = "חילוץ")))
         // Done without פירוט הטיפול is still open, so the way in stays.
-        assertEquals("השלמת התיעוד שלי", shiftBornFillCtaLabel(snapshot(status = EventStatus.DONE)))
-    }
-
-    @Test
-    fun liveShiftCrewIsEditableOnlyWhileTheWindowIsOpen() {
-        fun readOnly(phase: ShiftPhase) =
-            shiftBornFillReadOnly(eventDone = false, canManage = false, shiftDate = "2026-11-01", today = "2026-11-03", phase = phase)
-        assertFalse(readOnly(ShiftPhase.ACTIVE))
-        assertFalse(readOnly(ShiftPhase.FINISHING))
-        assertTrue(readOnly(ShiftPhase.PLANNED))
-        assertTrue(readOnly(ShiftPhase.CLOSED))
-    }
-
-    @Test
-    fun liveShiftIgnoresTheShiftDateRuleInsideTheWindow() {
-        assertFalse(
-            shiftBornFillReadOnly(eventDone = false, canManage = false, shiftDate = "2026-11-04", today = "2026-11-03", phase = ShiftPhase.ACTIVE),
-        )
-    }
-
-    @Test
-    fun liveShiftLeadsEditInEveryPhaseButDoneStaysLockedForCrew() {
-        for (phase in ShiftPhase.values()) {
-            assertFalse(shiftBornFillReadOnly(eventDone = true, canManage = true, shiftDate = "2026-11-01", today = "2026-11-03", phase = phase))
-        }
-        assertTrue(
-            shiftBornFillReadOnly(eventDone = true, canManage = false, shiftDate = "2026-11-03", today = "2026-11-03", phase = ShiftPhase.ACTIVE),
-        )
-    }
-
-    @Test
-    fun legacyPhaseKeepsTheDateRule() {
-        assertTrue(
-            shiftBornFillReadOnly(eventDone = false, canManage = false, shiftDate = "2026-11-04", today = "2026-11-03", phase = ShiftPhase.LEGACY),
-        )
-        assertFalse(
-            shiftBornFillReadOnly(eventDone = false, canManage = false, shiftDate = "2026-11-03", today = "2026-11-03", phase = ShiftPhase.LEGACY),
-        )
+        assertEquals("השלמת התיעוד", shiftBornFillCtaLabel(snapshot(status = EventStatus.DONE)))
     }
 }

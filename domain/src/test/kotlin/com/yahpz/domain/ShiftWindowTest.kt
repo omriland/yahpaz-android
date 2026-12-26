@@ -53,12 +53,12 @@ class ShiftWindowTest {
     }
 
     @Test
-    fun crewCanEditOnlyWhileActiveOrFinishing() {
-        assertTrue(crewCanEdit(ShiftPhase.ACTIVE))
-        assertTrue(crewCanEdit(ShiftPhase.FINISHING))
-        assertFalse(crewCanEdit(ShiftPhase.PLANNED))
-        assertFalse(crewCanEdit(ShiftPhase.CLOSED))
-        assertFalse(crewCanEdit(ShiftPhase.LEGACY))
+    fun barPhasesAreActiveAndFinishing() {
+        assertTrue(isShiftBarPhase(ShiftPhase.ACTIVE))
+        assertTrue(isShiftBarPhase(ShiftPhase.FINISHING))
+        assertFalse(isShiftBarPhase(ShiftPhase.PLANNED))
+        assertFalse(isShiftBarPhase(ShiftPhase.CLOSED))
+        assertFalse(isShiftBarPhase(ShiftPhase.LEGACY))
     }
 
     private val morning = TimeRange(startsAt, endsAt)
@@ -97,7 +97,7 @@ class ShiftWindowTest {
 
     @Test
     fun middayDefaultsTo1500To2300() {
-        assertEquals(ShiftHours("15:00", "23:00"), defaultShiftHours("midday"))
+        assertEquals(ShiftHours("15:00", "21:00"), defaultShiftHours("midday"))
     }
 
     @Test

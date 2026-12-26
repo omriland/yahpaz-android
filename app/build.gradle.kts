@@ -19,6 +19,9 @@ if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
 }
 val mapsApiKey = localProperties.getProperty("MAPS_API_KEY").orEmpty()
+// Crash reports stay off in a build without a project token.
+val postHogToken = localProperties.getProperty("POSTHOG_PROJECT_TOKEN").orEmpty()
+val postHogHost = localProperties.getProperty("POSTHOG_HOST").orEmpty().ifBlank { "https://us.i.posthog.com" }
 
 android {
     namespace = "com.yahpz.responder"
@@ -31,6 +34,8 @@ android {
         versionCode = 81
         versionName = "0.3.67"
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+        buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"$postHogToken\"")
+        buildConfigField("String", "POSTHOG_HOST", "\"$postHogHost\"")
         buildConfigField("String", "MAPS_API_KEY", "\"${mapsApiKey.replace("\"", "\\\"")}\"")
     }
 
@@ -50,6 +55,11 @@ android {
     }
 
     buildTypes {
+        // Installs beside the released app, so a build can be tried without removing it.
+        debug {
+            applicationIdSuffix = ".trial"
+            versionNameSuffix = "-trial"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -110,6 +120,8 @@ dependencies {
     implementation(libs.supabase.storage)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.coil.compose)
+    implementation(libs.posthog.android)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
@@ -123,6 +135,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.androidx.compose.bom))
