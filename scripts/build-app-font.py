@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the app's text font: Google Sans letters with JetBrains Mono digits.
+"""Builds the app's text font: Rubik letters with JetBrains Mono digits.
 
 Android cannot limit a font to some characters the way the website does with
 unicode-range, so the two are merged into one file per weight. Only 0-9 come from
@@ -9,8 +9,8 @@ Both sources are under the SIL Open Font License, which allows a merged font und
 another name. Their licences ship in app/src/main/assets/font-licenses.
 
 Usage: pip install fonttools
-       build-app-font.py GoogleSans.ttf JetBrainsMono.ttf
-Sources: github.com/google/fonts, ofl/googlesans and ofl/jetbrainsmono.
+       build-app-font.py Rubik.ttf JetBrainsMono.ttf
+Sources: github.com/google/fonts, ofl/rubik and ofl/jetbrainsmono.
 """
 import sys
 from io import BytesIO
@@ -20,6 +20,7 @@ from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.scaleUpem import scale_upem
 from fontTools.varLib.instancer import instantiateVariableFont
 
 FAMILY = "Yahpaz Sans"
@@ -42,11 +43,17 @@ def main(letters_path: str, digits_path: str) -> None:
     letters_source = BytesIO()
     letters_without_digits(letters_path).save(letters_source)
     for style, weight in WEIGHTS.items():
-        letters = instantiateVariableFont(TTFont(letters_source), {"wght": weight, "opsz": 17, "GRAD": 0})
-        digits = instantiateVariableFont(TTFont(digits_path), {"wght": weight})
+        letters = at_weight(TTFont(letters_source), weight)
+        digits = at_weight(TTFont(digits_path), weight)
         add_digits(letters, digits)
         rename(letters, style)
         letters.save(FONT_FOLDER / f"yahpaz_sans_{style}.ttf")
+
+
+def at_weight(font: TTFont, weight: int) -> TTFont:
+    """Fixes the weight and leaves any other design axis at its default."""
+    location = {axis.axisTag: axis.defaultValue for axis in font["fvar"].axes}
+    return instantiateVariableFont(font, location | {"wght": weight})
 
 
 def letters_without_digits(path: str) -> TTFont:
@@ -62,8 +69,7 @@ def letters_without_digits(path: str) -> TTFont:
 
 
 def add_digits(letters: TTFont, digits: TTFont) -> None:
-    if letters["head"].unitsPerEm != digits["head"].unitsPerEm:
-        raise ValueError("The two fonts use different units")
+    scale_upem(digits, letters["head"].unitsPerEm)
     source_glyphs = digits.getGlyphSet()
     source_names = {digit: digits.getBestCmap()[ord(digit)] for digit in DIGITS}
     new_names = {digit: f"digit{digit}.jetbrains" for digit in DIGITS}
