@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the app's text font: Rubik letters with JetBrains Mono digits.
+"""Builds the app's text font: Heebo letters with JetBrains Mono digits.
 
 Android cannot limit a font to some characters the way the website does with
 unicode-range, so the two are merged into one file per weight. Only 0-9 come from
@@ -9,8 +9,8 @@ Both sources are under the SIL Open Font License, which allows a merged font und
 another name. Their licences ship in app/src/main/assets/font-licenses.
 
 Usage: pip install fonttools
-       build-app-font.py Rubik.ttf JetBrainsMono.ttf
-Sources: github.com/google/fonts, ofl/rubik and ofl/jetbrainsmono.
+       build-app-font.py Heebo.ttf JetBrainsMono.ttf
+Sources: github.com/google/fonts, ofl/heebo and ofl/jetbrainsmono.
 """
 import sys
 from io import BytesIO

@@ -47,7 +47,7 @@ object CommandTheme {
     val hairline = Color(0x26F2F6FA)
 }
 
-/** Rubik with JetBrains Mono digits, merged by scripts/build-app-font.py. */
+/** Heebo with JetBrains Mono digits, merged by scripts/build-app-font.py. */
 private val textFont: FontFamily
     @Composable get() = FontFamily(
         Font(R.font.yahpaz_sans_regular, FontWeight.Normal),
