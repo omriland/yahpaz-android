@@ -47,16 +47,14 @@ object CommandTheme {
     val hairline = Color(0x26F2F6FA)
 }
 
-private val plex: FontFamily
+/** Google Sans with JetBrains Mono digits, merged by scripts/build-app-font.py. */
+private val textFont: FontFamily
     @Composable get() = FontFamily(
-        Font(R.font.ibm_plex_sans_hebrew_regular, FontWeight.Normal),
-        Font(R.font.ibm_plex_sans_hebrew_medium, FontWeight.Medium),
-        Font(R.font.ibm_plex_sans_hebrew_semibold, FontWeight.SemiBold),
-        Font(R.font.ibm_plex_sans_hebrew_bold, FontWeight.Bold),
+        Font(R.font.yahpaz_sans_regular, FontWeight.Normal),
+        Font(R.font.yahpaz_sans_medium, FontWeight.Medium),
+        Font(R.font.yahpaz_sans_semibold, FontWeight.SemiBold),
+        Font(R.font.yahpaz_sans_bold, FontWeight.Bold),
     )
-
-private val plexMono: FontFamily
-    @Composable get() = FontFamily(Font(R.font.ibm_plex_mono_regular, FontWeight.Normal))
 
 private val suez: FontFamily
     @Composable get() = FontFamily(Font(R.font.suez_one_regular, FontWeight.Normal))
@@ -65,24 +63,24 @@ object TypeScale {
     val brand: TextStyle
         @Composable get() = TextStyle(fontFamily = suez, fontSize = 44.sp, color = CommandTheme.textPrimary)
     val title: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.Bold, fontSize = 22.sp)
     val section: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
     val body: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.Normal, fontSize = 17.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.Normal, fontSize = 17.sp)
     val bodyStrong: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
     /** Secondary lines under a title: date, place, a short notice. */
     val meta: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.Normal, fontSize = 14.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.Normal, fontSize = 14.sp)
     val label: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.13.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.13.sp)
     val caption: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.Normal, fontSize = 12.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.Normal, fontSize = 12.sp)
     val stamp: TextStyle
-        @Composable get() = TextStyle(fontFamily = plex, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.72.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.72.sp)
     val numeric: TextStyle
-        @Composable get() = TextStyle(fontFamily = plexMono, fontWeight = FontWeight.Normal, fontSize = 16.sp)
+        @Composable get() = TextStyle(fontFamily = textFont, fontWeight = FontWeight.Normal, fontSize = 16.sp)
 }
 
 val StampTone.ink: Color
@@ -106,10 +104,23 @@ val StampTone.tint: Color
 @Composable
 fun yahpazTypography(): Typography {
     val body = TypeScale.body
+    val font = textFont
+    val material = Typography()
     return Typography(
+        displayLarge = material.displayLarge.copy(fontFamily = font),
+        displayMedium = material.displayMedium.copy(fontFamily = font),
+        displaySmall = material.displaySmall.copy(fontFamily = font),
+        headlineLarge = material.headlineLarge.copy(fontFamily = font),
+        headlineMedium = material.headlineMedium.copy(fontFamily = font),
+        headlineSmall = material.headlineSmall.copy(fontFamily = font),
+        titleLarge = TypeScale.title,
+        titleMedium = material.titleMedium.copy(fontFamily = font),
+        titleSmall = material.titleSmall.copy(fontFamily = font),
         bodyLarge = body,
         bodyMedium = body,
-        titleLarge = TypeScale.title,
+        bodySmall = material.bodySmall.copy(fontFamily = font),
         labelLarge = TypeScale.label,
+        labelMedium = material.labelMedium.copy(fontFamily = font),
+        labelSmall = material.labelSmall.copy(fontFamily = font),
     )
 }

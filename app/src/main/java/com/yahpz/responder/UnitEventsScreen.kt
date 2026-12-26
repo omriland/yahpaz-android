@@ -852,7 +852,7 @@ private fun UnitEventsHeader(
                 SearchField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = "אירוע, כביש, מיקום או אחמ״ש",
+                    placeholder = "אירוע, כביש או אחמ״ש",
                 )
             }
             FilterButton(activeCount = activeFilterCount, onClick = onOpenFilters)

@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yahpz.domain.CONTACTS_EMPTY_TITLE
@@ -240,7 +241,15 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
                 singleLine = true,
                 visualTransformation = VisualTransformation.None,
                 interactionSource = interactionSource,
-                placeholder = { Text(placeholder, style = textStyle, color = FieldTheme.textMuted) },
+                placeholder = {
+                    Text(
+                        placeholder,
+                        style = textStyle,
+                        color = FieldTheme.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = if (value.isEmpty()) {
                     null
