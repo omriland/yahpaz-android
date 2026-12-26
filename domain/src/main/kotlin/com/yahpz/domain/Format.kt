@@ -35,6 +35,8 @@ fun plateDigits(value: String): String = digitsOnly(value)
 fun formatPlate(raw: String): String {
     val digits = digitsOnly(raw)
     return when (digits.length) {
+        5 -> "${digits.take(2)}-${digits.drop(2)}"
+        6 -> "${digits.take(3)}-${digits.drop(3)}"
         7 -> "${digits.take(2)}-${digits.substring(2, 5)}-${digits.takeLast(2)}"
         8 -> "${digits.take(3)}-${digits.substring(3, 5)}-${digits.takeLast(3)}"
         else -> raw

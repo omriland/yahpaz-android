@@ -13,6 +13,9 @@ import com.yahpz.domain.EVENT_MEDIA_COMPRESS_FAIL
 import com.yahpz.domain.EVENT_MEDIA_HEIC_FAIL
 import com.yahpz.domain.EVENT_MEDIA_MAX_OUTPUT_BYTES
 import com.yahpz.domain.EVENT_MEDIA_QUALITY_STEPS
+import com.yahpz.domain.EVENT_MEDIA_RAW_UNSUPPORTED
+import com.yahpz.domain.decodeSampleSize
+import com.yahpz.domain.isRawPhotoFile
 import com.yahpz.domain.jpegQualityPercent
 import com.yahpz.domain.nextJpegQuality
 import com.yahpz.domain.rejectOriginalFile
@@ -32,17 +35,28 @@ sealed class CompressEventImageResult {
 }
 
 /** The picked file's type, falling back to its file name when the provider reports none. */
+fun pickedFileName(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+}.getOrNull() ?: uri.lastPathSegment
+
 fun pickedMimeType(context: Context, uri: Uri): String? {
     val reported = runCatching { context.contentResolver.getType(uri) }.getOrNull()
-    val name = runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    }.getOrNull() ?: uri.lastPathSegment
-    return resolvePickedMimeType(reported, name)
+    return resolvePickedMimeType(reported, pickedFileName(context, uri))
+}
+
+private fun decodeForUpload(context: Context, uri: Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val options = BitmapFactory.Options().apply { inSampleSize = decodeSampleSize(bounds.outWidth, bounds.outHeight) }
+    return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
 
 fun compressEventImage(context: Context, uri: Uri): CompressEventImageResult {
     val mime = pickedMimeType(context, uri) ?: "image/jpeg"
+    if (isRawPhotoFile(mime, pickedFileName(context, uri))) {
+        return CompressEventImageResult.Error(EVENT_MEDIA_RAW_UNSUPPORTED)
+    }
     val size = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
     rejectOriginalFile(mime, size)?.let { return CompressEventImageResult.Error(it) }
 
@@ -55,9 +69,7 @@ fun compressEventImage(context: Context, uri: Uri): CompressEventImageResult {
         } ?: ExifInterface.ORIENTATION_NORMAL
     }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
-    val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
-        BitmapFactory.decodeStream(stream)
-    } ?: return CompressEventImageResult.Error(EVENT_MEDIA_HEIC_FAIL)
+    val decoded = decodeForUpload(context, uri) ?: return CompressEventImageResult.Error(EVENT_MEDIA_HEIC_FAIL)
 
     val oriented = applyExifOrientation(decoded, orientation)
     if (oriented !== decoded) decoded.recycle()

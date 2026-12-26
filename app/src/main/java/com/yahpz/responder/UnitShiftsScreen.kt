@@ -27,18 +27,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.yahpz.domain.SHIFT_FILL_TITLE
 import com.yahpz.domain.SHIFT_KIND_LABELS
 import com.yahpz.domain.UNIT_SHIFTS_LOAD_FAILED
 import com.yahpz.domain.VEHICLE_TYPE_LABELS
-import com.yahpz.domain.SHIFT_FILL_TITLE
-import com.yahpz.domain.canDocumentShift
-import com.yahpz.domain.israelToday
+import com.yahpz.domain.canEditShift
 import com.yahpz.domain.fieldsMatchQuery
 import com.yahpz.domain.formatDate
 import com.yahpz.domain.formatDayHeading
 import com.yahpz.domain.formatPlate
 import com.yahpz.domain.hebrewWeekdayLetter
 import com.yahpz.domain.shiftStamp
+import java.time.Instant
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -177,7 +177,7 @@ fun UnitShiftsScreen(app: AppModel, ui: AppUiState) {
                     }
                 }
                 val isCrew = shift.responders.any { it.responderId == ui.userId }
-                if ((ui.canManageUnit || isCrew) && canDocumentShift(shift.shiftDate, ui.canManageUnit, israelToday())) {
+                if (canEditShift(ui.canManageUnit, isCrew, shift.crewWindow, Instant.now())) {
                     Spacer(Modifier.height(8.dp))
                     GhostButton(
                         title = SHIFT_FILL_TITLE,
@@ -206,7 +206,7 @@ fun UnitShiftsScreen(app: AppModel, ui: AppUiState) {
     }
 
     odometerShift?.let { shift ->
-        ShiftOdometerSheet(shift = shift, app = app, onDismiss = { odometerShift = null })
+        ShiftOdometerSheet(shift = shift, app = app, roles = ui.roles, onDismiss = { odometerShift = null })
     }
 }
 
@@ -233,7 +233,7 @@ private fun UnitShiftRow(shift: ShiftListItem, onOpen: () -> Unit) {
                     Text("אחמ״ש: $lead", style = TypeScale.caption, color = FieldTheme.textMuted)
                 }
             }
-            StampChip(shiftStamp(shift.status))
+            StampChip(shiftStamp(shift.logStatus(Instant.now())))
         }
         Spacer(Modifier.height(8.dp))
         Text(

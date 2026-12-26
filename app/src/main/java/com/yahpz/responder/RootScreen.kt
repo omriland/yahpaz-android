@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,8 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
@@ -56,11 +56,11 @@ import com.yahpz.domain.MobileNavEntry
 import com.yahpz.domain.OFFLINE_RETRY_ACTION
 import com.yahpz.domain.OFFLINE_RETRY_BANNER
 import com.yahpz.domain.canStartImpersonation
-import com.yahpz.domain.normalizeLoginEmail
-import com.yahpz.domain.normalizeLoginSecret
 import com.yahpz.domain.canStartRolePreview
 import com.yahpz.domain.defaultMobileView
 import com.yahpz.domain.mobileNavEntries
+import com.yahpz.domain.normalizeLoginEmail
+import com.yahpz.domain.normalizeLoginSecret
 import com.yahpz.domain.parseRolePreviewRole
 import com.yahpz.domain.splitMobileNav
 import kotlinx.coroutines.launch
@@ -75,6 +75,7 @@ fun RootScreen(
     val context = LocalContext.current
     val liveShiftScreenId = ui.liveShiftScreenId
     // On a wide screen the My Shifts tab shows the live shift beside its list instead.
+    val sideBySideReport = currentAdaptiveLayout().reportSideBySide
     val liveShiftBesideList = currentAdaptiveLayout().listDetail && ui.tab == AppTab.SHIFTS
     val trackBlocking = ui.trackToken != null && ui.fillEventId == null && !ui.mustChangePassword
     val showFeedbackFab = ui.isSignedIn &&
@@ -147,8 +148,8 @@ fun RootScreen(
                     )
                 }
             }
-            ui.fillEventId != null && ui.fillShiftBorn -> SafeEdgeScreen { ShiftBornFillScreen(ui.fillEventId, app) }
-            ui.fillEventId != null -> SafeEdgeScreen { FillScreen(ui.fillEventId, app) }
+            ui.fillEventId != null && ui.fillShiftBorn -> SafeEdgeScreen(capWidth = !sideBySideReport) { ShiftBornFillScreen(ui.fillEventId, app) }
+            ui.fillEventId != null -> SafeEdgeScreen(capWidth = !sideBySideReport) { FillScreen(ui.fillEventId, app) }
             liveShiftScreenId != null && !liveShiftBesideList -> SafeEdgeScreen { LiveShiftScreen(liveShiftScreenId, app, ui, onBack = app::closeLiveShift) }
             else -> MainTabs(app, ui, showFeedbackFab) { feedbackOpen = true }
         }
@@ -221,13 +222,14 @@ fun RootScreen(
 
 /** Full-screen routes drawn under edge-to-edge system bars. MainTabs uses Scaffold insets instead. */
 @Composable
-private fun SafeEdgeScreen(content: @Composable () -> Unit) {
+private fun SafeEdgeScreen(capWidth: Boolean = true, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .safeDrawingPadding(),
     ) {
-        AdaptiveContentFrame(currentAdaptiveLayout(), content)
+        val layout = currentAdaptiveLayout()
+        AdaptiveContentFrame(if (capWidth) layout else layout.copy(contentMaxWidthDp = null), content)
     }
 }
 

@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,53 +23,82 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yahpz.domain.formatPlate
+import com.yahpz.domain.PlateType
+import com.yahpz.domain.plateLabel
+import com.yahpz.domain.platePresentation
 
 /** Plate yellow + IL euroband. Band must be #17416E (not Field accent #1D4E89). */
 private val PlateFieldYellow = Color(0xFFF5C400)
 private val PlateBandBlue = Color(0xFF17416E)
 
-/** Read-only Israeli civil plate mark (IL band + serial). Height 36dp, Field plate colors. */
+private data class PlatePaint(val field: Color, val ink: Color)
+
+/** The real plate colours: black for army and engineering vehicles, red for police, blue for military police. */
+private val PlateType.paint: PlatePaint
+    get() = when (this) {
+        PlateType.YELLOW -> PlatePaint(PlateFieldYellow, FieldTheme.textPrimary)
+        PlateType.MILITARY, PlateType.ENGINEERING -> PlatePaint(Color.Black, Color.White)
+        PlateType.POLICE -> PlatePaint(Color(0xFFEB2127), Color.White)
+        PlateType.MILITARY_POLICE -> PlatePaint(Color(0xFF005CA1), Color.White)
+        PlateType.EMBASSY -> PlatePaint(Color.White, FieldTheme.textPrimary)
+    }
+
+/** Read-only plate mark in the colours of its type. Only a yellow plate has the IL band. */
 @Composable
-fun LicensePlate(plate: String, modifier: Modifier = Modifier) {
-    val serial = formatPlate(plate)
+fun LicensePlate(plate: String, modifier: Modifier = Modifier, type: PlateType = PlateType.DEFAULT) {
+    val (letters, serial) = platePresentation(type, plate)
     if (serial.isEmpty()) return
+    val spokenLabel = if (type == PlateType.YELLOW) serial else "${type.label} ${plateLabel(type, plate)}"
+    val digitWeight = if (type == PlateType.POLICE) FontWeight.Bold else null
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier
                 .height(36.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(PlateFieldYellow)
+                .background(type.paint.field)
                 .border(1.dp, FieldTheme.textPrimary, RoundedCornerShape(4.dp))
-                .semantics { contentDescription = serial },
+                .clearAndSetSemantics { contentDescription = spokenLabel },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
-                modifier = Modifier
-                    .width(24.dp)
-                    .fillMaxHeight()
-                    .background(PlateBandBlue),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                IsraelFlagMark(band = PlateBandBlue)
+            if (type == PlateType.YELLOW) PlateBand()
+            Text(
+                text = if (letters.isEmpty()) serial else "$serial-",
+                style = TypeScale.numeric.copy(fontSize = 16.sp, color = type.paint.ink, fontWeight = digitWeight),
+                modifier = Modifier.padding(start = 8.dp, end = if (letters.isEmpty()) 8.dp else 0.dp),
+            )
+            if (letters.isNotEmpty()) {
                 Text(
-                    text = "IL",
-                    style = TypeScale.numeric.copy(fontSize = 12.sp, color = Color.White),
+                    text = letters,
+                    style = TypeScale.bodyStrong.copy(fontSize = 16.sp, color = type.paint.ink),
+                    modifier = Modifier.padding(end = 8.dp),
                 )
             }
-            Text(
-                text = serial,
-                style = TypeScale.numeric.copy(fontSize = 16.sp, color = FieldTheme.textPrimary),
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
         }
+    }
+}
+
+@Composable
+private fun PlateBand() {
+    Column(
+        modifier = Modifier
+            .width(24.dp)
+            .fillMaxHeight()
+            .background(PlateBandBlue),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        IsraelFlagMark(band = PlateBandBlue)
+        Text(
+            text = "IL",
+            style = TypeScale.numeric.copy(fontSize = 12.sp, color = Color.White),
+        )
     }
 }
 

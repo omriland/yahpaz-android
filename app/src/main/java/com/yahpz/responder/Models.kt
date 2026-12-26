@@ -1,5 +1,77 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.AdminUserSearchInput
+import com.yahpz.domain.AdminUserSortKey
+import com.yahpz.domain.AssignableProfile
+import com.yahpz.domain.AvailabilityStatus
+import com.yahpz.domain.BroadcastAudience
+import com.yahpz.domain.BroadcastChannel
+import com.yahpz.domain.BroadcastLogEntry
+import com.yahpz.domain.BroadcastSendResult
+import com.yahpz.domain.ClosedListItem
+import com.yahpz.domain.CockpitEventInput
+import com.yahpz.domain.CockpitResponderInput
+import com.yahpz.domain.ContactSearchFields
+import com.yahpz.domain.CrewLiveShift
+import com.yahpz.domain.DuplicateParticipation
+import com.yahpz.domain.EventDraft
+import com.yahpz.domain.EventFreezeFlags
+import com.yahpz.domain.EventResponderDraft
+import com.yahpz.domain.EventStatus
+import com.yahpz.domain.EventsByResponderEventInput
+import com.yahpz.domain.EventsByResponderResponderInput
+import com.yahpz.domain.FuelQuarterRow as DomainFuelQuarterRow
+import com.yahpz.domain.HighwayJunctionCatalogRow
+import com.yahpz.domain.IncompleteEventSnapshot
+import com.yahpz.domain.IncompleteResponderSnapshot
+import com.yahpz.domain.KmDiscrepancyEventInput
+import com.yahpz.domain.KmDiscrepancyResponderInput
+import com.yahpz.domain.KmExceptionEventInput
+import com.yahpz.domain.KmExceptionResponderInput
+import com.yahpz.domain.LookupOption
+import com.yahpz.domain.MineSearchFields
+import com.yahpz.domain.MineShiftItem
+import com.yahpz.domain.OpenDocEventInput
+import com.yahpz.domain.OpenDocResponderInput
+import com.yahpz.domain.ParticipationStatus
+import com.yahpz.domain.ResponderFillDraft
+import com.yahpz.domain.SHIFT_KIND_LABELS
+import com.yahpz.domain.SHIFT_ORIGIN
+import com.yahpz.domain.SecondaryLead
+import com.yahpz.domain.ShiftBornEventSnapshot
+import com.yahpz.domain.ShiftBornFillDraft
+import com.yahpz.domain.ShiftCrewWindow
+import com.yahpz.domain.ShiftDraft
+import com.yahpz.domain.ShiftLogFacts
+import com.yahpz.domain.ShiftStatus
+import com.yahpz.domain.ShiftWindow
+import com.yahpz.domain.StampDescriptor
+import com.yahpz.domain.TreatedPlateRowInput
+import com.yahpz.domain.TreatedVehicleDraft
+import com.yahpz.domain.UserListDataGap
+import com.yahpz.domain.VEHICLE_TYPE_LABELS
+import com.yahpz.domain.deriveShiftLogStatus
+import com.yahpz.domain.eventLeadsCaption
+import com.yahpz.domain.eventReleasedToResponders
+import com.yahpz.domain.formatDate
+import com.yahpz.domain.formatJerusalemTimeOfDay
+import com.yahpz.domain.formatLeadsCaption
+import com.yahpz.domain.formatNumber
+import com.yahpz.domain.formatPatrolCallsign
+import com.yahpz.domain.formatPlate
+import com.yahpz.domain.isAssignedVolunteerEventEditBlocked
+import com.yahpz.domain.israelNowTime
+import com.yahpz.domain.mineFillCtaLabel
+import com.yahpz.domain.parseServerInstant
+import com.yahpz.domain.persistedEventDraftForRow
+import com.yahpz.domain.resolvePatrolCallsign
+import com.yahpz.domain.returnDateToInput
+import com.yahpz.domain.shiftBornFillCtaLabel
+import com.yahpz.domain.shiftBornFillStamp
+import com.yahpz.domain.toTimeInput
+import com.yahpz.domain.userListDataGap
+import java.time.Instant
+import java.time.OffsetDateTime
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -16,73 +88,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import com.yahpz.domain.UserListDataGap
-import com.yahpz.domain.CrewLiveShift
-import com.yahpz.domain.formatJerusalemTimeOfDay
-import java.time.OffsetDateTime
-import com.yahpz.domain.userListDataGap
-import com.yahpz.domain.AdminUserSearchInput
-import com.yahpz.domain.AdminUserSortKey
-import com.yahpz.domain.AssignableProfile
-import com.yahpz.domain.AvailabilityStatus
-import com.yahpz.domain.BroadcastAudience
-import com.yahpz.domain.BroadcastChannel
-import com.yahpz.domain.BroadcastLogEntry
-import com.yahpz.domain.BroadcastSendResult
-import com.yahpz.domain.ClosedListItem
-import com.yahpz.domain.CockpitEventInput
-import com.yahpz.domain.CockpitResponderInput
-import com.yahpz.domain.ContactSearchFields
-import com.yahpz.domain.DuplicateParticipation
-import com.yahpz.domain.EventDraft
-import com.yahpz.domain.HighwayJunctionCatalogRow
-import com.yahpz.domain.EventFreezeFlags
-import com.yahpz.domain.isAssignedVolunteerEventEditBlocked
-import com.yahpz.domain.IncompleteEventSnapshot
-import com.yahpz.domain.IncompleteResponderSnapshot
-import com.yahpz.domain.EventResponderDraft
-import com.yahpz.domain.EventStatus
-import com.yahpz.domain.EventsByResponderEventInput
-import com.yahpz.domain.EventsByResponderResponderInput
-import com.yahpz.domain.SecondaryLead
-import com.yahpz.domain.eventLeadsCaption
-import com.yahpz.domain.eventReleasedToResponders
-import com.yahpz.domain.formatLeadsCaption
-import com.yahpz.domain.KmDiscrepancyEventInput
-import com.yahpz.domain.KmDiscrepancyResponderInput
-import com.yahpz.domain.KmExceptionEventInput
-import com.yahpz.domain.KmExceptionResponderInput
-import com.yahpz.domain.LookupOption
-import com.yahpz.domain.MineSearchFields
-import com.yahpz.domain.MineShiftItem
-import com.yahpz.domain.OpenDocEventInput
-import com.yahpz.domain.OpenDocResponderInput
-import com.yahpz.domain.ParticipationStatus
-import com.yahpz.domain.ResponderFillDraft
-import com.yahpz.domain.SHIFT_KIND_LABELS
-import com.yahpz.domain.ShiftDraft
-import com.yahpz.domain.ShiftWindow
-import com.yahpz.domain.ShiftStatus
-import com.yahpz.domain.SHIFT_ORIGIN
-import com.yahpz.domain.ShiftBornEventSnapshot
-import com.yahpz.domain.ShiftBornFillDraft
-import com.yahpz.domain.StampDescriptor
-import com.yahpz.domain.shiftBornFillStamp
-import com.yahpz.domain.shiftBornFillCtaLabel
-import com.yahpz.domain.mineFillCtaLabel
-import com.yahpz.domain.TreatedPlateRowInput
-import com.yahpz.domain.TreatedVehicleDraft
-import com.yahpz.domain.VEHICLE_TYPE_LABELS
-import com.yahpz.domain.formatNumber
-import com.yahpz.domain.returnDateToInput
-import com.yahpz.domain.toTimeInput
-import com.yahpz.domain.formatPatrolCallsign
-import com.yahpz.domain.israelNowTime
-import com.yahpz.domain.persistedEventDraftForRow
-import com.yahpz.domain.resolvePatrolCallsign
-import com.yahpz.domain.FuelQuarterRow as DomainFuelQuarterRow
-import com.yahpz.domain.formatDate
-import com.yahpz.domain.formatPlate
 
 @Serializable
 data class Named(val name: String? = null)
@@ -142,6 +147,7 @@ data class ShiftSummary(
     @SerialName("personal_vehicle")
     @Serializable(with = OptionalPlateRefSerializer::class)
     val personalVehicle: PlateRef? = null,
+    @SerialName("crew_reopened_until") val crewReopenedUntil: String? = null,
 )
 
 @Serializable
@@ -237,6 +243,7 @@ data class EventListItem(
     @SerialName("treatment_detail") val treatmentDetail: String? = null,
     @SerialName("treatment_notes") val treatmentNotes: String? = null,
     @SerialName("shared_treated") val sharedTreated: List<IdRow> = emptyList(),
+    @SerialName("on_site_patrol") val onSitePatrol: String? = null,
 ) {
     val isShiftBorn: Boolean get() = origin == SHIFT_ORIGIN
 
@@ -252,6 +259,8 @@ data class EventListItem(
             roadId = road?.name,
             location = location,
             treatedCount = sharedTreated.size,
+            onSitePatrol = onSitePatrol,
+            cancelled = isCancelled,
         )
 
     val shiftBornStamp: StampDescriptor get() = shiftBornFillStamp(shiftBornSnapshot)
@@ -478,6 +487,7 @@ data class ResponderVehicle(val plate: String, val model: String) {
 
 @Serializable
 data class EventTreatedPlateRow(
+    @SerialName("plate_type") val plateType: String? = null,
     @SerialName("plate_number") val plateNumber: String? = null,
     val model: String? = null,
     val color: String? = null,
@@ -497,12 +507,14 @@ data class EventTreatedPlateRow(
             manufacturer = manufacturer,
             logoSlug = logoSlug,
             sortOrder = sortOrder,
+            plateType = plateType,
         )
 }
 
 @Serializable
 data class TreatedPlateWrite(
     @SerialName("event_responder_id") val eventResponderId: String,
+    @SerialName("plate_type") val plateType: String,
     @SerialName("plate_number") val plateNumber: String,
     val model: String? = null,
     val color: String? = null,
@@ -608,6 +620,7 @@ data class EventMediaPlateWrite(
 @Serializable
 data class EventMediaPlateOptionRow(
     val id: String,
+    @SerialName("plate_type") val plateType: String? = null,
     @SerialName("plate_number") val plateNumber: String? = null,
     val model: String? = null,
     val color: String? = null,
@@ -637,6 +650,8 @@ data class FillAssignmentRow(
     val status: ParticipationStatus,
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("ended_at") val endedAt: String? = null,
+    /** When the report was first finished; the owner may still correct it for 12 hours after. */
+    @SerialName("finalized_at") val finalizedAt: String? = null,
     @SerialName("treated_plates") val treatedPlates: List<EventTreatedPlateRow> = emptyList(),
 )
 
@@ -680,6 +695,7 @@ data class FillContext(
     val draft: ResponderFillDraft,
     val vehicles: List<ResponderVehicle>,
     val endedAt: String?,
+    val finalizedAt: String? = null,
 )
 
 /** What the per-responder fill found: a fill, an event the viewer is not on, or a shift-born event. */
@@ -714,6 +730,11 @@ data class ShiftBornEventRow(
     @SerialName("last_saved")
     @Serializable(with = OptionalPersonNameSerializer::class)
     val lastSaved: PersonName? = null,
+    @SerialName("shift_lead_id") val shiftLeadId: String? = null,
+    @SerialName("shift_lead")
+    @Serializable(with = OptionalPersonNameSerializer::class)
+    val shiftLead: PersonName? = null,
+    @SerialName("on_site_patrol") val onSitePatrol: String? = null,
     val responders: List<ResponderIdRow> = emptyList(),
 )
 
@@ -728,7 +749,13 @@ fun parseShiftWindow(startsAt: String?, endsAt: String?): ShiftWindow? {
     }.getOrNull()
 }
 
-fun ShiftSummary.toShiftWindow(): ShiftWindow? = parseShiftWindow(startsAt, endsAt)
+/** When the crew may write on the shift; [eventDate] stands in when the shift row carries no date. */
+fun ShiftSummary?.crewWindow(eventDate: String): ShiftCrewWindow = ShiftCrewWindow(
+    shiftDate = this?.shiftDate ?: eventDate,
+    startsAt = parseServerInstant(this?.startsAt),
+    endsAt = parseServerInstant(this?.endsAt),
+    reopenedUntil = parseServerInstant(this?.crewReopenedUntil),
+)
 
 fun ShiftListItem.toShiftWindow(): ShiftWindow? = parseShiftWindow(startsAt, endsAt)
 
@@ -743,9 +770,7 @@ data class ShiftBornFillContext(
     val eventId: String,
     val status: EventStatus,
     val eventDate: String,
-    val shiftDate: String,
-    /** Null for a legacy shift, which has no hours. */
-    val shiftWindow: ShiftWindow?,
+    val crewWindow: ShiftCrewWindow,
     val eventTypeName: String?,
     val isCancelled: Boolean,
     val lastSavedName: String?,
@@ -754,6 +779,7 @@ data class ShiftBornFillContext(
     val vehicleKinds: List<LookupOption>,
     val expectedUpdatedAt: String,
     val draft: ShiftBornFillDraft,
+    val shiftLeadLabel: String = "",
 )
 
 sealed class ShiftBornSave {
@@ -769,6 +795,7 @@ data class ShiftBornTreatedCall(
 
 @Serializable
 data class ShiftBornPlateCall(
+    @SerialName("plate_type") val plateType: String,
     @SerialName("plate_number") val plateNumber: String,
     val model: String?,
     val color: String?,
@@ -777,7 +804,11 @@ data class ShiftBornPlateCall(
     @SerialName("logo_slug") val logoSlug: String?,
 )
 
-/** Same parameters as web `saveShiftBornEventFill`. */
+/**
+ * Same parameters as web `saveShiftBornEventFill`. The main אחמ״ש and the reopen flag are left
+ * out of the call unless they are used, so an ordinary save cannot change either.
+ */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ShiftBornFillCall(
     @SerialName("p_event_id") val eventId: String,
@@ -791,6 +822,10 @@ data class ShiftBornFillCall(
     @SerialName("p_treated") val treated: List<ShiftBornTreatedCall>,
     @SerialName("p_complete") val complete: Boolean,
     @SerialName("p_plates") val plates: List<ShiftBornPlateCall>,
+    @SerialName("p_on_site_patrol") val onSitePatrol: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("p_shift_lead_id") val shiftLeadId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("p_reopen") val reopen: Boolean = false,
 )
 
@@ -1095,12 +1130,15 @@ data class ImpersonateCall(
     @SerialName("target_user_id") val targetUserId: String,
 )
 
+/** The status is left out when it was not changed, so a status set elsewhere is never overwritten. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class AdminProfileSaveRow(
     @SerialName("full_name") val fullName: String,
     val callsign: String,
     val phone: String?,
-    @SerialName("volunteer_status") val volunteerStatus: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("volunteer_status") val volunteerStatus: String? = null,
     @SerialName("updated_at") val updatedAt: String,
 )
 
@@ -1985,6 +2023,8 @@ data class ShiftBornEvent(
     @SerialName("road_id") val roadId: String? = null,
     val location: String? = null,
     val treated: List<IdRow> = emptyList(),
+    @SerialName("is_cancelled") val isCancelled: Boolean = false,
+    @SerialName("on_site_patrol") val onSitePatrol: String? = null,
 ) {
     val snapshot: ShiftBornEventSnapshot
         get() = ShiftBornEventSnapshot(
@@ -1995,6 +2035,8 @@ data class ShiftBornEvent(
             roadId = roadId,
             location = location,
             treatedCount = treated.size,
+            onSitePatrol = onSitePatrol,
+            cancelled = isCancelled,
         )
 
     val stamp: StampDescriptor
@@ -2025,7 +2067,35 @@ data class ShiftListItem(
     @SerialName("ends_at") val endsAt: String? = null,
     val responders: List<ShiftCrewRow> = emptyList(),
     @SerialName("born_events") val bornEvents: List<ShiftBornEvent> = emptyList(),
+    @SerialName("crew_reopened_until") val crewReopenedUntil: String? = null,
 ) {
+    /** When the crew may write on this shift. */
+    val crewWindow: ShiftCrewWindow
+        get() = ShiftCrewWindow(
+            shiftDate = shiftDate,
+            startsAt = parseServerInstant(startsAt),
+            endsAt = parseServerInstant(endsAt),
+            reopenedUntil = parseServerInstant(crewReopenedUntil),
+        )
+
+    /** Follows the shift's events and readings; the stored status can lag behind them. */
+    fun logStatus(now: Instant): ShiftStatus = deriveShiftLogStatus(
+        ShiftLogFacts(
+            vehicleType = vehicleType,
+            odometerStart = odometerStart,
+            odometerEnd = odometerEnd,
+            endsAt = parseServerInstant(endsAt),
+            events = bornEvents.map { it.snapshot },
+        ),
+        now,
+    )
+
+    /** A ניידת shift that closed without readings may still get them. */
+    fun offersOptionalOdometer(now: Instant): Boolean =
+        logStatus(now) == ShiftStatus.CLOSED &&
+            (odometerStart == null || odometerEnd == null) &&
+            !crewWindow.isCrewEditExpired(now)
+
     val title: String
         get() {
             val kind = SHIFT_KIND_LABELS[shiftKind] ?: shiftKind
@@ -2043,7 +2113,7 @@ data class ShiftListItem(
         get() = startsAt != null && endsAt != null
 
     val mineItem: MineShiftItem
-        get() = MineShiftItem(id, shiftDate, status, odometerStart, odometerEnd)
+        get() = MineShiftItem(id, shiftDate, logStatus(Instant.now()), odometerStart, odometerEnd)
 
     val unitSearchFields: List<String?>
         get() = listOf(

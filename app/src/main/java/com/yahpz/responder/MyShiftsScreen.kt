@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,29 +27,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.yahpz.domain.ADD_OPTIONAL_ODOMETER_LABEL
 import com.yahpz.domain.AdaptiveLayout
 import com.yahpz.domain.MINE_SHIFTS_LOGGED_EMPTY
 import com.yahpz.domain.MINE_SHIFTS_NONE
 import com.yahpz.domain.MINE_SHIFTS_PENDING_EMPTY
-import com.yahpz.domain.SHIFT_KIND_LABELS
-import com.yahpz.domain.VEHICLE_TYPE_LABELS
 import com.yahpz.domain.SHIFT_FILL_TITLE
-import com.yahpz.domain.SHIFT_ODOMETER_SAVE_TITLE
+import com.yahpz.domain.SHIFT_KIND_LABELS
 import com.yahpz.domain.SHIFT_TOO_EARLY_MESSAGE
 import com.yahpz.domain.ShiftFillButton
-import com.yahpz.domain.digitsOnly
-import com.yahpz.domain.formatNumber
-import com.yahpz.domain.odometerDelta
-import com.yahpz.domain.shiftFillButton
-import com.yahpz.domain.shiftOdometerError
+import com.yahpz.domain.VEHICLE_TYPE_LABELS
 import com.yahpz.domain.formatDate
 import com.yahpz.domain.formatPlate
 import com.yahpz.domain.hebrewWeekdayLetter
 import com.yahpz.domain.israelToday
 import com.yahpz.domain.partitionMineShifts
+import com.yahpz.domain.shiftFillButton
 import com.yahpz.domain.shiftStamp
+import java.time.Instant
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,8 +113,15 @@ fun MyShiftsScreen(app: AppModel, ui: AppUiState, layout: AdaptiveLayout = curre
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         val today = israelToday()
+                        val now = Instant.now()
                         val fillButton = { shift: ShiftListItem ->
-                            shiftFillButton(shift.shiftDate, shift.status, ui.canManageUnit, today)
+                            shiftFillButton(
+                                shiftDate = shift.shiftDate,
+                                status = shift.logStatus(now),
+                                canManage = ui.canManageUnit,
+                                today = today,
+                                crewEditExpired = shift.crewWindow.isCrewEditExpired(now),
+                            )
                         }
                         val onFillShift = { shift: ShiftListItem ->
                             if (shift.isLive) app.openListedLiveShift(shift.id) else odometerShift = shift
@@ -161,82 +163,7 @@ fun MyShiftsScreen(app: AppModel, ui: AppUiState, layout: AdaptiveLayout = curre
     }
 
     odometerShift?.let { shift ->
-        ShiftOdometerSheet(shift = shift, app = app, onDismiss = { odometerShift = null })
-    }
-}
-
-private fun odometerInput(value: Double?): String = when {
-    value == null -> ""
-    value % 1.0 == 0.0 -> value.toLong().toString()
-    else -> value.toString()
-}
-
-/**
- * The shift's one odometer pair, as on the web shift form: either reading may be saved
- * alone, only a reversed pair is refused. Status follows on the server.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ShiftOdometerSheet(shift: ShiftListItem, app: AppModel, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var start by remember(shift.id) { mutableStateOf(odometerInput(shift.odometerStart)) }
-    var end by remember(shift.id) { mutableStateOf(odometerInput(shift.odometerEnd)) }
-    var error by remember(shift.id) { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    AdaptiveBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .padding(16.dp)
-                .imePadding()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(SHIFT_FILL_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary)
-            Text(
-                "${shift.title} · ${formatDate(shift.shiftDate)}",
-                style = TypeScale.caption,
-                color = FieldTheme.textMuted,
-            )
-            FormField(
-                label = "מד אוץ התחלה",
-                value = start,
-                onValueChange = {
-                    start = digitsOnly(it)
-                    error = null
-                },
-                keyboardType = KeyboardType.Number,
-                mono = true,
-            )
-            FormField(
-                label = "מד אוץ סיום",
-                value = end,
-                onValueChange = {
-                    end = digitsOnly(it)
-                    error = null
-                },
-                keyboardType = KeyboardType.Number,
-                mono = true,
-                error = error,
-            )
-            LedgerRow("קילומטרים", odometerDelta(start, end)?.let { formatNumber(it) }.orEmpty())
-            PrimaryButton(
-                title = SHIFT_ODOMETER_SAVE_TITLE,
-                busy = saving,
-                onClick = {
-                    shiftOdometerError(start, end)?.let {
-                        error = it
-                        return@PrimaryButton
-                    }
-                    scope.launch {
-                        saving = true
-                        val failed = app.saveShiftOdometer(shift.id, start, end)
-                        saving = false
-                        if (failed == null) onDismiss() else error = failed
-                    }
-                },
-            )
-            Spacer(Modifier.height(16.dp))
-        }
+        ShiftOdometerSheet(shift = shift, app = app, roles = ui.roles, onDismiss = { odometerShift = null })
     }
 }
 
@@ -289,7 +216,7 @@ private fun ShiftCard(
                     color = FieldTheme.textMuted,
                 )
             }
-            StampChip(shiftStamp(shift.status))
+            StampChip(shiftStamp(shift.logStatus(Instant.now())))
         }
         Spacer(Modifier.height(12.dp))
         when (fillButton) {
@@ -302,7 +229,10 @@ private fun ShiftCard(
                 Text(SHIFT_TOO_EARLY_MESSAGE, style = TypeScale.caption, color = FieldTheme.textMuted)
                 Spacer(Modifier.height(8.dp))
             }
-            ShiftFillButton.HIDDEN -> Unit
+            ShiftFillButton.HIDDEN -> if (shift.offersOptionalOdometer(Instant.now())) {
+                GhostButton(title = ADD_OPTIONAL_ODOMETER_LABEL, onClick = { onFill(shift) })
+                Spacer(Modifier.height(8.dp))
+            }
         }
         GhostButton(title = "פרטי המשמרת", onClick = { onOpen(shift) })
         if (open) {

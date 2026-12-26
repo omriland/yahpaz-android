@@ -102,7 +102,9 @@ fun shiftFillButton(
     status: ShiftStatus,
     canManage: Boolean,
     today: String,
+    crewEditExpired: Boolean = false,
 ): ShiftFillButton = when {
+    !canManage && crewEditExpired -> ShiftFillButton.HIDDEN
     !canManage && isShiftFuture(shiftDate, today) -> ShiftFillButton.TOO_EARLY
     isShiftPendingLog(shiftDate, status, today) -> ShiftFillButton.ENABLED
     else -> ShiftFillButton.HIDDEN

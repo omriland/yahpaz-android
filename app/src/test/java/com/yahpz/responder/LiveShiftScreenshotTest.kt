@@ -4,15 +4,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,18 +21,25 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yahpz.domain.CurrentShift
 import com.yahpz.domain.EVENT_DELETE_ACTION
+import com.yahpz.domain.EventStatus
 import com.yahpz.domain.LIVE_SHIFT_NEW_EVENT_ACTION
 import com.yahpz.domain.LIVE_SHIFT_ODOMETER_ACTION
-import com.yahpz.domain.ON_SHIFT_BAR_ACTION
 import com.yahpz.domain.LookupOption
 import com.yahpz.domain.NEW_EVENT_HINT
 import com.yahpz.domain.NEW_EVENT_MORE_TYPES_TITLE
 import com.yahpz.domain.NEW_EVENT_PRIMARY_TYPES
 import com.yahpz.domain.NEW_EVENT_SHEET_CLOSE
 import com.yahpz.domain.NEW_EVENT_SHEET_TITLE
+import com.yahpz.domain.ON_SHIFT_BAR_ACTION
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_ACTION
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_BLOCKED
+import com.yahpz.domain.SHIFT_EVENT_CANCEL_BODY
+import com.yahpz.domain.SHIFT_EVENT_DELETE_ACTION
 import com.yahpz.domain.SHIFT_EVENT_DELETE_BODY
 import com.yahpz.domain.SHIFT_EVENT_DELETE_CANCEL
 import com.yahpz.domain.SHIFT_EVENT_DELETE_TITLE
+import com.yahpz.domain.SHIFT_EVENT_MENU_LABEL
+import com.yahpz.domain.ShiftBornEventSnapshot
 import com.yahpz.domain.ShiftPhase
 import com.yahpz.domain.ShiftStatus
 import com.yahpz.domain.barText
@@ -40,7 +47,9 @@ import com.yahpz.domain.formatJerusalemTimeOfDay
 import com.yahpz.domain.liveShiftEventTypeLabel
 import com.yahpz.domain.liveShiftEventsTitle
 import com.yahpz.domain.liveShiftStamp
+import com.yahpz.domain.shiftBornFillStamp
 import com.yahpz.domain.shiftTimeLeftLabel
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -52,7 +61,6 @@ import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Instant
 
 /**
  * Renders the live shift screen, the new-event sheet and the on-shift bar from fixtures, no backend.
@@ -129,8 +137,11 @@ class LiveShiftScreenshotTest {
     fun screenOffersDeleteOnEmptyEventOnly() {
         val deleted = mutableListOf<String>()
         renderScreen(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions(onDelete = { deleted += it }))
-        assertEquals(1, compose.onAllNodesWithText(EVENT_DELETE_ACTION).fetchSemanticsNodes().size)
-        compose.onNodeWithText(EVENT_DELETE_ACTION).performClick()
+        openEventMenu(1)
+        compose.onNodeWithText(SHIFT_EVENT_DELETE_ACTION).assertDoesNotExist()
+        compose.onNodeWithText(SHIFT_EVENT_CANCEL_BLOCKED).assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        askToDelete()
         confirmDelete()
         assertEquals(listOf("ev-empty"), deleted)
     }
@@ -142,8 +153,8 @@ class LiveShiftScreenshotTest {
             LiveShiftFixtures.state(ShiftPhase.CLOSED, canManage = true),
             LiveShiftFixtures.actions(onDelete = { deleted += it }),
         )
-        assertEquals(1, compose.onAllNodesWithText(EVENT_DELETE_ACTION).fetchSemanticsNodes().size)
-        compose.onNodeWithText(EVENT_DELETE_ACTION).performClick()
+        assertEquals(1, compose.onAllNodesWithContentDescription(SHIFT_EVENT_MENU_LABEL).fetchSemanticsNodes().size)
+        askToDelete()
         confirmDelete()
         assertEquals(listOf("ev-empty"), deleted)
     }
@@ -158,7 +169,7 @@ class LiveShiftScreenshotTest {
     fun screenAsksBeforeDeleting() {
         val deleted = mutableListOf<String>()
         renderScreen(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions(onDelete = { deleted += it }))
-        compose.onNodeWithText(EVENT_DELETE_ACTION).performClick()
+        askToDelete()
         compose.onNodeWithText(SHIFT_EVENT_DELETE_TITLE).assertIsDisplayed()
         compose.onNodeWithText(SHIFT_EVENT_DELETE_BODY).assertIsDisplayed()
         assertEquals(emptyList<String>(), deleted)
@@ -171,11 +182,25 @@ class LiveShiftScreenshotTest {
     fun screenCancelledDeleteDeletesNothing() {
         val deleted = mutableListOf<String>()
         renderScreen(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions(onDelete = { deleted += it }))
-        compose.onNodeWithText(EVENT_DELETE_ACTION).performClick()
+        askToDelete()
         compose.onNodeWithText(SHIFT_EVENT_DELETE_CANCEL).performClick()
         compose.waitForIdle()
         compose.onNodeWithText(SHIFT_EVENT_DELETE_TITLE).assertDoesNotExist()
         assertEquals(emptyList<String>(), deleted)
+    }
+
+    @Test
+    fun screenAsksBeforeCancelling() {
+        val cancelled = mutableListOf<String>()
+        renderScreen(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions(onCancel = { cancelled += it }))
+        openEventMenu(0)
+        captureScreenRoboImage("$OUT/live-shift-event-menu.png")
+        compose.onNodeWithText(SHIFT_EVENT_CANCEL_ACTION).performClick()
+        compose.onNodeWithText(SHIFT_EVENT_CANCEL_BODY).assertIsDisplayed()
+        assertEquals(emptyList<String>(), cancelled)
+        compose.onNode(hasText(SHIFT_EVENT_CANCEL_ACTION) and hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("ev-empty"), cancelled)
     }
 
     @Test
@@ -259,7 +284,7 @@ class LiveShiftScreenshotTest {
         val hours = "${formatJerusalemTimeOfDay(Instant.parse(LiveShiftFixtures.STARTS_AT))}–${formatJerusalemTimeOfDay(Instant.parse(LiveShiftFixtures.ENDS_AT))}"
         compose.onNodeWithText(hours).assertIsDisplayed()
         // The header stamp can share its words with an event's stamp (both 'ממתין לתיעוד'), so match the first.
-        compose.onAllNodesWithText(liveShiftStamp(phase, shift.status).label)[0].assertIsDisplayed()
+        compose.onAllNodesWithText(liveShiftStamp(phase, shift.logStatus(LiveShiftFixtures.nowFor(phase))).label)[0].assertIsDisplayed()
         val timeLeft = shiftTimeLeftLabel(phase, Instant.parse(LiveShiftFixtures.ENDS_AT), LiveShiftFixtures.nowFor(phase))
         if (timeLeft == null) {
             assertNoStaleTimeLeft(phase)
@@ -286,6 +311,17 @@ class LiveShiftScreenshotTest {
     /** Reads the bar's background from the screenshot just written (captureToImage times out under Robolectric). */
     private fun barBackgroundPixel(path: String): Int =
         android.graphics.BitmapFactory.decodeFile(path).getPixel(BAR_PIXEL_INSET, BAR_PIXEL_INSET)
+
+    private fun openEventMenu(index: Int) {
+        compose.onAllNodesWithContentDescription(SHIFT_EVENT_MENU_LABEL)[index].performClick()
+        compose.waitForIdle()
+    }
+
+    private fun askToDelete() {
+        openEventMenu(0)
+        compose.onNodeWithText(SHIFT_EVENT_DELETE_ACTION).performClick()
+        compose.waitForIdle()
+    }
 
     private fun confirmDelete() {
         compose.onNode(hasText(EVENT_DELETE_ACTION) and hasAnyAncestor(isDialog())).performClick()
@@ -326,9 +362,9 @@ object LiveShiftFixtures {
     const val ENDS_AT = "2026-11-16T13:00:00Z"
     val NOW: Instant = Instant.parse("2026-11-16T08:00:00Z")
     val NOW_AFTER_END: Instant = Instant.parse("2026-11-16T15:00:00Z")
-    val NOW_AFTER_CLOSE: Instant = Instant.parse("2026-11-19T13:00:00Z")
+    val NOW_AFTER_CLOSE: Instant = Instant.parse("2026-12-17T13:00:00Z")
 
-    /** A finishing shift is past its end, a closed one is past end + 48 h, every other phase is mid-shift. */
+    /** A finishing shift is past its end, a closed one is past its 30 days, every other phase is mid-shift. */
     fun nowFor(phase: ShiftPhase): Instant = when (phase) {
         ShiftPhase.FINISHING -> NOW_AFTER_END
         ShiftPhase.CLOSED -> NOW_AFTER_CLOSE
@@ -367,6 +403,7 @@ object LiveShiftFixtures {
             openedAt = Instant.parse("2026-11-16T07:30:00Z"),
             empty = true,
             done = false,
+            stamp = shiftBornFillStamp(ShiftBornEventSnapshot(EventStatus.IN_PROGRESS)),
         ),
         LiveShiftEvent(
             id = "ev-done",
@@ -375,6 +412,8 @@ object LiveShiftFixtures {
             openedAt = Instant.parse("2026-11-16T06:10:00Z"),
             empty = false,
             done = true,
+            stamp = shiftBornFillStamp(ShiftBornEventSnapshot(EventStatus.DONE, treatmentDetail = "הרכב נגרר")),
+            treatedCount = 1,
         ),
     )
 
@@ -404,11 +443,13 @@ object LiveShiftFixtures {
         onOpenEvent: (String) -> Unit = {},
         onDelete: (String) -> Unit = {},
         onOpenOdometer: () -> Unit = {},
+        onCancel: (String) -> Unit = {},
     ) = LiveShiftActions(
         refresh = {},
         openNewEvent = {},
         openEvent = onOpenEvent,
         deleteEvent = { eventId -> onDelete(eventId); null },
+        cancelEvent = { eventId -> onCancel(eventId); null },
         openOdometer = onOpenOdometer,
     )
 }

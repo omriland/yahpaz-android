@@ -6,12 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -47,38 +47,37 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.yahpz.domain.IncompleteField
 import com.yahpz.domain.MINE_LOGGED_EMPTY_TITLE
 import com.yahpz.domain.MINE_LOGGED_TAB_LABEL
 import com.yahpz.domain.MINE_PENDING_EMPTY_CAPTION
 import com.yahpz.domain.MINE_PENDING_EMPTY_TITLE
 import com.yahpz.domain.MINE_PENDING_EMPTY_VIEW_LOGGED
-import com.yahpz.domain.OVERDUE_FILL_CARD_TIP
 import com.yahpz.domain.MineListEvent
+import com.yahpz.domain.OVERDUE_FILL_CARD_TIP
 import com.yahpz.domain.ParticipationStatus
+import com.yahpz.domain.ShiftGroupBlock
 import com.yahpz.domain.cancelledEventStamp
+import com.yahpz.domain.eventMissingLeadDoneDetails
 import com.yahpz.domain.formatDate
+import com.yahpz.domain.groupByShift
 import com.yahpz.domain.isMineFillOverdue
 import com.yahpz.domain.israelToday
-import com.yahpz.domain.mineEventMatchesQuery
-import com.yahpz.domain.IncompleteField
-import com.yahpz.domain.eventMissingLeadDoneDetails
-import com.yahpz.domain.missingEventFields
 import com.yahpz.domain.leadKmPendingNote
+import com.yahpz.domain.mineEventMatchesQuery
 import com.yahpz.domain.mineInboxIsOpen
 import com.yahpz.domain.mineLoggedNoResultsTitle
-import com.yahpz.domain.eventStamp
 import com.yahpz.domain.mineParticipationStamp
 import com.yahpz.domain.minePendingTabLabel
+import com.yahpz.domain.mineShiftBornIsOpen
+import com.yahpz.domain.mineShiftBornIsPending
+import com.yahpz.domain.missingEventFields
 import com.yahpz.domain.openMineSummary
 import com.yahpz.domain.participationStamp
 import com.yahpz.domain.partitionMineList
 import com.yahpz.domain.searchHighlightRanges
 import com.yahpz.domain.shiftGroupPendingCaption
 import com.yahpz.domain.shiftGroupShouldStartOpen
-import com.yahpz.domain.ShiftGroupBlock
-import com.yahpz.domain.groupByShift
-import com.yahpz.domain.mineShiftBornIsOpen
-import com.yahpz.domain.mineShiftBornIsPending
 import kotlinx.coroutines.launch
 
 private val searchHitYellow = Color(0xFFFFF59D)
@@ -105,7 +104,7 @@ fun InboxScreen(app: AppModel, ui: AppUiState) {
         if (!event.releasedToResponders()) return@filter false
         if (event.isShiftBorn) {
             // Shared report: open until פירוט הטיפול is in and the event is done; not before the shift date.
-            mineShiftBornIsPending(event.status, event.treatmentDetail, event.shiftBornDate, today)
+            mineShiftBornIsPending(event.status, event.treatmentDetail, event.shiftBornDate, today, event.isCancelled)
         } else {
             mineInboxIsOpen(event.ownParticipation(userId), event.ownTotalKm(userId))
         }
@@ -121,7 +120,7 @@ fun InboxScreen(app: AppModel, ui: AppUiState) {
                     it.eventDate,
                     it.ownParticipation(ui.userId) ?: ParticipationStatus.PENDING,
                     it.ownTotalKm(ui.userId),
-                    shiftBornOpen = if (it.isShiftBorn) mineShiftBornIsOpen(it.status, it.treatmentDetail) else null,
+                    shiftBornOpen = if (it.isShiftBorn) mineShiftBornIsOpen(it.status, it.treatmentDetail, it.isCancelled) else null,
                 )
             },
             today,

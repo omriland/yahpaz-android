@@ -3,35 +3,35 @@ package com.yahpz.responder
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
-import androidx.compose.ui.platform.testTag
-import com.yahpz.domain.LIST_DETAIL_EMPTY_HINT
-import com.yahpz.domain.LIST_PANE_WIDTH_DP
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AdaptiveLayout
+import com.yahpz.domain.LIST_DETAIL_EMPTY_HINT
+import com.yahpz.domain.LIST_PANE_WIDTH_DP
 import com.yahpz.domain.SHEET_MAX_WIDTH_DP
 import com.yahpz.domain.adaptiveLayoutFor
 
 @Composable
 internal fun currentAdaptiveLayout(): AdaptiveLayout =
-    adaptiveLayoutFor(LocalConfiguration.current.screenWidthDp)
+    LocalConfiguration.current.let { adaptiveLayoutFor(it.screenWidthDp, it.screenHeightDp) }
 
 /** Caps a single-column screen near 600dp and centres it. On a phone the content fills the width. */
 @Composable

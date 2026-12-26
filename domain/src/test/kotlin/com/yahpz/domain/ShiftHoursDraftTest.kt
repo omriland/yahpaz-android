@@ -84,7 +84,7 @@ class ShiftHoursDraftTest {
             fillDefaultShiftHours(ShiftHours("", ""), "morning"),
         )
         assertEquals(
-            ShiftHours("15:00", "23:00"),
+            ShiftHours("15:00", "21:00"),
             fillDefaultShiftHours(ShiftHours("", ""), "midday"),
         )
     }

@@ -79,51 +79,6 @@ class CurrentShiftTest {
         }
     }
 
-    private fun crewCanDelete(
-        phase: ShiftPhase = ShiftPhase.ACTIVE,
-        empty: Boolean = true,
-        done: Boolean = false,
-    ) = canDeleteShiftEvent(canManage = false, phase = phase, empty = empty, done = done)
-
-    @Test
-    fun crewDeletesAnEmptyOpenEventWhileTheWindowIsOpen() {
-        assertTrue(crewCanDelete(ShiftPhase.ACTIVE))
-        assertTrue(crewCanDelete(ShiftPhase.FINISHING))
-    }
-
-    @Test
-    fun crewCannotDeleteAFilledEvent() {
-        assertFalse(crewCanDelete(empty = false))
-    }
-
-    @Test
-    fun crewCannotDeleteADoneEvent() {
-        assertFalse(crewCanDelete(done = true))
-    }
-
-    @Test
-    fun crewCannotDeleteOutsideTheWindow() {
-        assertFalse(crewCanDelete(ShiftPhase.CLOSED))
-        assertFalse(crewCanDelete(ShiftPhase.PLANNED))
-        assertFalse(crewCanDelete(ShiftPhase.LEGACY))
-    }
-
-    @Test
-    fun leadsAndAdminsDeleteAnEmptyEventInAnyPhaseDoneOrNot() {
-        for (phase in ShiftPhase.values()) {
-            assertTrue(canDeleteShiftEvent(canManage = true, phase = phase, empty = true, done = false))
-            assertTrue(canDeleteShiftEvent(canManage = true, phase = phase, empty = true, done = true))
-        }
-    }
-
-    @Test
-    fun leadsAndAdminsNeverDeleteAFilledEvent() {
-        for (phase in ShiftPhase.values()) {
-            assertFalse(canDeleteShiftEvent(canManage = true, phase = phase, empty = false, done = false))
-            assertFalse(canDeleteShiftEvent(canManage = true, phase = phase, empty = false, done = true))
-        }
-    }
-
     private val shiftEnd = Instant.parse("2026-11-22T13:00:00Z")
 
     @Test

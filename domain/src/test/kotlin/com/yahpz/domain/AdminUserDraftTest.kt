@@ -159,7 +159,7 @@ class AdminUserDraftTest {
     @Test
     fun `the phone cannot hand out super admin`() {
         assertEquals(
-            listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.ADMIN),
+            listOf(AppRole.RESPONDER, AppRole.SHIFT_LEAD, AppRole.SHIFT_MANAGER, AppRole.ADMIN),
             INVITABLE_ROLES,
         )
         assertFalse(INVITABLE_ROLES.contains(AppRole.SUPER_ADMIN))

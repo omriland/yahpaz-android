@@ -47,8 +47,8 @@ fun shiftWindowPhase(startsAt: Instant?, endsAt: Instant?, now: Instant): ShiftP
     }
 }
 
-/** Legacy shifts have no window and keep the old date rules, so they answer false here. */
-fun crewCanEdit(phase: ShiftPhase): Boolean =
+/** The phases the on-shift bar covers. What the crew may do follows [CrewWindow], which is longer. */
+fun isShiftBarPhase(phase: ShiftPhase): Boolean =
     phase == ShiftPhase.ACTIVE || phase == ShiftPhase.FINISHING
 
 fun rangesOverlap(first: TimeRange, second: TimeRange): Boolean =
@@ -56,7 +56,7 @@ fun rangesOverlap(first: TimeRange, second: TimeRange): Boolean =
 
 fun defaultShiftHours(kind: String): ShiftHours? = when (kind) {
     "morning" -> ShiftHours("07:00", "15:00")
-    "midday" -> ShiftHours("15:00", "23:00")
+    "midday" -> ShiftHours("15:00", "21:00")
     else -> null
 }
 

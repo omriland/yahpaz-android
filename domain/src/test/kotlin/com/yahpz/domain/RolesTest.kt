@@ -59,7 +59,7 @@ class RolesTest {
     @Test
     fun `implied assignable roles include every role below the selected one`() {
         assertEquals(
-            listOf("admin", "shift_lead", "responder"),
+            listOf("admin", "shift_manager", "shift_lead", "responder"),
             impliedAssignableRoles(AppRole.ADMIN),
         )
         assertEquals(listOf("shift_lead", "responder"), impliedAssignableRoles(AppRole.SHIFT_LEAD))
@@ -70,7 +70,7 @@ class RolesTest {
     fun `lower assignable roles lock when a higher one is selected`() {
         assertTrue(isAssignableRoleLocked(listOf("admin"), AppRole.SHIFT_LEAD))
         assertTrue(isAssignableRoleLocked(listOf("admin"), AppRole.RESPONDER))
-        assertFalse(isAssignableRoleLocked(listOf("admin", "shift_lead", "responder"), AppRole.ADMIN))
+        assertFalse(isAssignableRoleLocked(listOf("admin", "shift_manager", "shift_lead", "responder"), AppRole.ADMIN))
         assertFalse(isAssignableRoleLocked(listOf("responder"), AppRole.RESPONDER))
     }
 
@@ -81,13 +81,13 @@ class RolesTest {
             toggleAssignableRole(listOf("responder"), AppRole.SHIFT_LEAD, checked = true),
         )
         assertEquals(
-            listOf("admin", "shift_lead", "responder"),
+            listOf("admin", "shift_manager", "shift_lead", "responder"),
             toggleAssignableRole(listOf("responder"), AppRole.ADMIN, checked = true),
         )
         assertEquals(
-            listOf("shift_lead", "responder"),
+            listOf("shift_manager", "shift_lead", "responder"),
             toggleAssignableRole(
-                listOf("admin", "shift_lead", "responder"),
+                listOf("admin", "shift_manager", "shift_lead", "responder"),
                 AppRole.ADMIN,
                 checked = false,
             ),
@@ -101,7 +101,7 @@ class RolesTest {
     @Test
     fun `withImpliedAssignableRoles fills from the highest assigned role`() {
         assertEquals(
-            listOf("admin", "shift_lead", "responder"),
+            listOf("admin", "shift_manager", "shift_lead", "responder"),
             withImpliedAssignableRoles(listOf("admin")),
         )
         assertEquals(emptyList<String>(), withImpliedAssignableRoles(listOf("super_admin")))

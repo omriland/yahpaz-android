@@ -1,7 +1,9 @@
 package com.yahpz.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CompressEventImageTest {
@@ -11,7 +13,7 @@ class CompressEventImageTest {
         assertEquals(EVENT_MEDIA_BAD_TYPE, rejectOriginalFile("video/mp4", 1000))
         assertEquals(EVENT_MEDIA_BAD_TYPE, rejectOriginalFile("application/pdf", 1000))
         assertEquals(
-            EVENT_MEDIA_TOO_LARGE,
+            EVENT_MEDIA_ORIGINAL_TOO_LARGE,
             rejectOriginalFile("image/jpeg", EVENT_MEDIA_MAX_ORIGINAL_BYTES + 1),
         )
     }
@@ -26,6 +28,20 @@ class CompressEventImageTest {
     }
 
     @Test
+    fun aRawPhotoIsNamedByItsTypeOrItsFileName() {
+        assertTrue(isRawPhotoFile("image/x-adobe-dng", "IMG_1.dng"))
+        assertTrue(isRawPhotoFile("image/x-canon-cr2", null))
+        assertTrue(isRawPhotoFile("application/octet-stream", "IMG_1.DNG"))
+        assertFalse(isRawPhotoFile("image/jpeg", "IMG_1.dng"))
+        assertFalse(isRawPhotoFile("image/heic", "IMG_1.heic"))
+    }
+
+    @Test
+    fun aPhotoOfFiftyMegabytesIsAccepted() {
+        assertNull(rejectOriginalFile("image/jpeg", 50L * 1024 * 1024))
+    }
+
+    @Test
     fun neverUpscale() {
         assertEquals(800 to 600, targetDimensions(800, 600))
     }
@@ -35,6 +51,14 @@ class CompressEventImageTest {
         assertEquals(1600 to 1200, targetDimensions(3200, 2400))
         assertEquals(600 to 1600, targetDimensions(1200, 3200))
         assertEquals(1600, EVENT_MEDIA_MAX_LONG_EDGE)
+    }
+
+    @Test
+    fun aHugePhotoIsShrunkWhileItIsRead() {
+        assertEquals(1, decodeSampleSize(1600, 1200))
+        assertEquals(1, decodeSampleSize(3000, 2000))
+        assertEquals(2, decodeSampleSize(3200, 2400))
+        assertEquals(4, decodeSampleSize(12_000, 9_000))
     }
 
     @Test

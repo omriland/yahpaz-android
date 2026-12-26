@@ -70,4 +70,17 @@ class AdaptiveLayoutTest {
         val splits = listOf(320, 411, 599, 600, 839, 840, 1280).filter { adaptiveLayoutFor(it).listDetail }
         assertEquals(listOf(840, 1280), splits)
     }
+
+    @Test
+    fun anUnfoldedPhoneShowsTheReportBesideItsPhotos() {
+        assertTrue(adaptiveLayoutFor(widthDp = 673, heightDp = 841).reportSideBySide)
+        assertFalse(adaptiveLayoutFor(widthDp = 411, heightDp = 891).reportSideBySide)
+    }
+
+    @Test
+    fun aPhoneHeldSidewaysKeepsOnePane() {
+        val sideways = adaptiveLayoutFor(widthDp = 891, heightDp = 411)
+        assertFalse(sideways.listDetail)
+        assertFalse(sideways.reportSideBySide)
+    }
 }
