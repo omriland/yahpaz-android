@@ -11,6 +11,12 @@ class SessionRestoreTest {
     }
 
     @Test
+    fun serverFaultKeepsTheUserSignedInWithRetry() {
+        val outcome = sessionRestoreOutcome(hasSession = true, failure = SessionLoadFailure.SERVER)
+        assertEquals(SessionRestoreOutcome.KEEP_SIGNED_IN_OFFLINE, outcome)
+    }
+
+    @Test
     fun authFailureShowsLogin() {
         val outcome = sessionRestoreOutcome(hasSession = true, failure = SessionLoadFailure.AUTH)
         assertEquals(SessionRestoreOutcome.SIGNED_OUT, outcome)

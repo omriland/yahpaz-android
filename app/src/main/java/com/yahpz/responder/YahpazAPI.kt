@@ -27,7 +27,7 @@ import com.yahpz.domain.EVENT_DRAFT_DATE_ERROR
 import com.yahpz.domain.EVENT_DRAFT_FORM_ERROR
 import com.yahpz.domain.EVENT_DRAFT_SAVE_FAILED
 import com.yahpz.domain.EVENT_EDIT_LOCKED_TOOLTIP
-import com.yahpz.domain.EVENT_MEDIA_NETWORK
+import com.yahpz.domain.EVENT_MEDIA_CAP_ERROR
 import com.yahpz.domain.EVENT_SELF_ASSIGN_ON_CREATE_ERROR
 import com.yahpz.domain.EventDraft
 import com.yahpz.domain.EventMedia
@@ -76,11 +76,14 @@ import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.OTP_SET_FAILED
 import com.yahpz.domain.OpenDocRow
 import com.yahpz.domain.OverlapKnownShift
+import com.yahpz.domain.PHOTO_QUEUE_REFUSED
 import com.yahpz.domain.POLICE_EVENT_ID_DUPLICATE_ERROR
 import com.yahpz.domain.ParticipationStatus
 import com.yahpz.domain.PendingMediaLink
 import com.yahpz.domain.PhotoCoveragePlate
+import com.yahpz.domain.PhotoUploadOutcome
 import com.yahpz.domain.ProfileVehicle
+import com.yahpz.domain.QueuedPhoto
 import com.yahpz.domain.RESEND_INVITE_FAILED
 import com.yahpz.domain.ReportKindId
 import com.yahpz.domain.ReportRow
@@ -100,6 +103,7 @@ import com.yahpz.domain.SHIFT_ORIGIN
 import com.yahpz.domain.SYSTEM_DISTRICT_LOCKED_ERROR
 import com.yahpz.domain.SameDayPoliceEventRow
 import com.yahpz.domain.SecondaryLead
+import com.yahpz.domain.SessionLoadFailure
 import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftBornTreated
 import com.yahpz.domain.ShiftDraft
@@ -232,6 +236,7 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.Postgrest
@@ -244,9 +249,11 @@ import io.github.jan.supabase.postgrest.query.filter.PostgrestFilterBuilder
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
+import io.github.jan.supabase.storage.upload
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -268,7 +275,6 @@ import kotlinx.serialization.json.buildJsonObject
 class APIException(override val message: String) : Exception(message)
 
 sealed class EventMediaWriteResult {
-    data class Uploaded(val media: EventMedia) : EventMediaWriteResult()
     data object Done : EventMediaWriteResult()
     data class Error(val message: String) : EventMediaWriteResult()
 }
@@ -278,6 +284,25 @@ private val edgeErrorPattern = Regex("\"error\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)
 /** The request never got an answer (offline, timeout), as opposed to a server refusal. */
 internal fun Throwable.isNetworkFailure(): Boolean =
     this is io.github.jan.supabase.exceptions.HttpRequestException || this is java.io.IOException
+
+/** Only a refusal of the person's own sign-in ends the session; a server fault can be retried. */
+internal fun Throwable.sessionLoadFailure(): SessionLoadFailure = when {
+    isNetworkFailure() -> SessionLoadFailure.NETWORK
+    this is RestException && statusCode !in authRefusalCodes -> SessionLoadFailure.SERVER
+    else -> SessionLoadFailure.AUTH
+}
+
+private val authRefusalCodes = setOf(401, 403)
+
+private val passingFaultCodes = setOf(401, 408, 429)
+
+/** No connection, an expired sign-in or a server fault: the same request may work later. */
+internal fun Throwable.isWorthRetrying(): Boolean =
+    isNetworkFailure() || this is RestException && (statusCode >= 500 || statusCode in passingFaultCodes)
+
+/** The file or row of this id arrived in an earlier try whose answer was lost. */
+internal fun RestException.saysAlreadyThere(): Boolean =
+    listOf("already exists", "duplicate key", "Duplicate").any { message.orEmpty().contains(it) }
 
 /** Recover the Hebrew `error` string an edge function returned, if the raw body carries one. */
 internal fun edgeErrorMessage(raw: String?, fallback: String): String {
@@ -2880,66 +2905,69 @@ object YahpazAPI {
         return mergeMediaPlates(responderKeyed.mapNotNull { it.toOption() }, eventKeyed.mapNotNull { it.toOption() })
     }
 
-    /** A compressed JPEG photo, or an MP4 / QuickTime / WebM video stored as picked. */
-    suspend fun uploadEventMedia(
-        eventId: String,
-        bytes: ByteArray,
-        mimeType: String,
-        width: Int?,
-        height: Int?,
-        takenWhen: EventMediaTakenWhen,
-        treatedPlateIds: List<String>,
-        caption: String?,
-    ): EventMediaWriteResult {
-        val userId = sessionUserId() ?: return EventMediaWriteResult.Error(EVENT_MEDIA_NETWORK)
-        val trimmed = caption?.trim()?.ifEmpty { null }
-        captionError(trimmed.orEmpty())?.let { return EventMediaWriteResult.Error(it) }
-        val id = UUID.randomUUID().toString()
-        val storagePath = eventMediaStoragePath(eventId, id, mimeType)
-        try {
-            client.storage.from("event-media").upload(storagePath, bytes) {
-                upsert = false
-                contentType = ContentType.parse(mimeType)
-            }
-        } catch (error: Exception) {
-            return EventMediaWriteResult.Error(mapEventMediaError(error.message))
+    /**
+     * Sends one photo or video from the phone's queue. Safe to repeat after a cut connection:
+     * the id is fixed, so a file or row that already arrived counts as sent.
+     */
+    suspend fun sendQueuedPhoto(photo: QueuedPhoto): PhotoUploadOutcome = try {
+        val vehicles = resolvePlateDigits(listEventMediaPlates(photo.eventId), photo.vehicleDigits, photo.owner)
+        if (!photo.isUploaded) {
+            val storagePath = eventMediaStoragePath(photo.eventId, photo.id, photo.mimeType)
+            uploadPhotoFile(photo, storagePath)
+            insertPhotoRow(photo, storagePath)
         }
-        val inserted = try {
+        linkVehicles(photo.id, vehicles.ids)
+        PhotoUploadOutcome.Saved(vehicles.missing)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        if (error.isWorthRetrying()) PhotoUploadOutcome.TryLater else PhotoUploadOutcome.Refused(photoRefusalText(error))
+    }
+
+    private suspend fun uploadPhotoFile(photo: QueuedPhoto, storagePath: String) {
+        try {
+            client.storage.from("event-media").upload(storagePath, File(photo.filePath)) {
+                upsert = false
+                contentType = ContentType.parse(photo.mimeType)
+            }
+        } catch (error: RestException) {
+            if (!error.saysAlreadyThere()) throw error
+        }
+    }
+
+    private suspend fun insertPhotoRow(photo: QueuedPhoto, storagePath: String) {
+        try {
             client.from("event_media").insert(
                 EventMediaInsert(
-                    id = id,
-                    eventId = eventId,
-                    uploadedBy = userId,
-                    caption = trimmed,
-                    takenWhen = takenWhen.raw,
+                    id = photo.id,
+                    eventId = photo.eventId,
+                    uploadedBy = photo.userId,
+                    caption = photo.caption,
+                    takenWhen = photo.takenWhen.raw,
                     storagePath = storagePath,
-                    mimeType = mimeType,
-                    byteSize = bytes.size,
-                    width = width,
-                    height = height,
+                    mimeType = photo.mimeType,
+                    byteSize = File(photo.filePath).length().toInt(),
+                    width = photo.width,
+                    height = photo.height,
                 ),
-            ) {
-                select(Columns.raw(eventMediaSelect))
-            }.decodeSingle<EventMediaRow>()
-        } catch (error: Exception) {
-            runCatching { client.storage.from("event-media").delete(storagePath) }
-            return EventMediaWriteResult.Error(mapEventMediaError(error.message))
+            )
+        } catch (error: RestException) {
+            if (error.saysAlreadyThere()) return
+            if (!error.isWorthRetrying()) runCatching { client.storage.from("event-media").delete(storagePath) }
+            throw error
         }
-        when (val plates = replaceMediaPlates(id, treatedPlateIds)) {
-            is EventMediaWriteResult.Error -> {
-                runCatching { client.from("event_media").delete { filter { eq("id", id) } } }
-                runCatching { client.storage.from("event-media").delete(storagePath) }
-                return plates
-            }
-            else -> Unit
-        }
-        return EventMediaWriteResult.Uploaded(
-            inserted.toDomain(
-                signedUrl = signedUrlFor(storagePath),
-                treatedPlateIds = uniquePlateIds(treatedPlateIds),
-            ),
-        )
     }
+
+    private suspend fun linkVehicles(mediaId: String, plateIds: List<String>) {
+        if (plateIds.isEmpty()) return
+        client.from("event_media_plates").upsert(plateIds.map { EventMediaPlateWrite(mediaId, it) }) {
+            onConflict = "media_id,treated_plate_id"
+            ignoreDuplicates = true
+        }
+    }
+
+    private fun photoRefusalText(error: Exception): String =
+        if (error.message?.contains("event_media_cap") == true) EVENT_MEDIA_CAP_ERROR else PHOTO_QUEUE_REFUSED
 
     suspend fun updateEventMedia(
         id: String,

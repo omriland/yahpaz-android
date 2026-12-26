@@ -38,6 +38,7 @@ import com.yahpz.domain.ReportRow
 import com.yahpz.domain.ResponderFillDraft
 import com.yahpz.domain.SHIFT_DRAFT_SAVED
 import com.yahpz.domain.SIGN_IN_FAILED_TEXT
+import com.yahpz.domain.SessionRestoreOutcome
 import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftDraft
 import com.yahpz.domain.StampTone
@@ -69,6 +70,7 @@ import com.yahpz.domain.prefsAfterAddToMyActive
 import com.yahpz.domain.prefsRestoringEvent
 import com.yahpz.domain.reportSpec
 import com.yahpz.domain.restoreNavSnapshot
+import com.yahpz.domain.sessionRestoreOutcome
 import com.yahpz.domain.setActiveToast
 import com.yahpz.domain.shiftWindowPhase
 import com.yahpz.domain.shouldOpenShiftScreen
@@ -81,6 +83,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -262,37 +265,43 @@ class AppModel : ViewModel() {
     ): Job {
         return viewModelScope.launch {
             _state.update { it.copy(booting = true, installedFromPlay = installedFromPlay) }
-            var optionalUpdate: OptionalUpdateAvailable? = null
-            val check = checkSideloadUpdates(BuildConfig.VERSION_CODE)
-            if (check.force != null) {
-                _state.update { it.copy(forceUpdate = check.force, booting = false) }
-                reportAndroidSessionIfDue()
-                return@launch
-            }
-            if (!installedFromPlay) {
-                optionalUpdate = check.optional?.takeIf {
-                    it.latestVersionCode != skippedOptionalVersionCode
-                }
-            }
-            val id = YahpazAPI.sessionUserId()
-            if (id != null) {
-                val applied = runCatching { applySession(id) }.isSuccess
-                if (applied && savedNavigation != null) {
-                    restoreNavigation(savedNavigation)
-                } else {
-                    navigationToRestoreOnRetry = savedNavigation
-                }
-            } else {
-                _state.update { it.copy(userId = null, profile = null) }
-            }
-            _state.update {
-                it.copy(
-                    forceUpdate = null,
-                    optionalUpdate = optionalUpdate,
-                    booting = false,
-                )
-            }
+            // Side by side: a slow update check must not hold back the screen people came for.
+            launch { showAvailableUpdate(installedFromPlay, skippedOptionalVersionCode) }
+            restoreSession(savedNavigation)
+            _state.update { it.copy(booting = false) }
         }
+    }
+
+    private suspend fun showAvailableUpdate(installedFromPlay: Boolean, skippedOptionalVersionCode: Int) {
+        val check = checkSideloadUpdates(BuildConfig.VERSION_CODE)
+        val optional = check.optional?.takeIf {
+            !installedFromPlay && check.force == null && it.latestVersionCode != skippedOptionalVersionCode
+        }
+        _state.update {
+            it.copy(
+                forceUpdate = check.force,
+                optionalUpdate = optional,
+                booting = it.booting && check.force == null,
+            )
+        }
+    }
+
+    private suspend fun restoreSession(savedNavigation: Map<String, String>?) {
+        val userId = YahpazAPI.sessionUserId()
+        if (userId == null) {
+            _state.update { it.copy(userId = null, profile = null) }
+            return
+        }
+        try {
+            applySession(userId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // applySession already set the offline or signed-out state.
+            navigationToRestoreOnRetry = savedNavigation
+            return
+        }
+        savedNavigation?.let { restoreNavigation(it) }
     }
 
     /** The place the user is at, for the saved state that outlives the process. */
@@ -574,6 +583,7 @@ class AppModel : ViewModel() {
     fun signOut() {
         viewModelScope.launch {
             YahpazAPI.signOut()
+            CrashReports.signedOut()
             lastAndroidReportAtMs = null
             personalVehiclePromptShown = false
             liveShiftScreenOpenedThisStart = false
@@ -1269,10 +1279,16 @@ class AppModel : ViewModel() {
         )
         if (result is ShiftBornSave.Ok) {
             ShiftBornDraftStore.clear(eventId)
-            YahpazAPI.linkPendingMedia(eventId, request.photoLinks, MediaPlateOwner.Event(eventId))
+            linkWaitingPhotos(eventId, request.photoLinks, MediaPlateOwner.Event(eventId))
             refreshAfterShiftBornSave()
         }
         result
+    }
+
+    /** The report's vehicles have rows now. Photos still in the phone's queue link themselves when they are sent. */
+    private suspend fun linkWaitingPhotos(eventId: String, links: List<PendingMediaLink>, owner: MediaPlateOwner) {
+        YahpazAPI.linkPendingMedia(eventId, links.filterNot { PhotoQueue.holds(it.mediaId) }, owner)
+        PhotoQueue.sendSoon()
     }
 
     /** After the shared report saves: the inbox stamps and the shift cards both read it. */
@@ -1366,7 +1382,7 @@ class AppModel : ViewModel() {
         } else {
             FillDraftStore.clearSent(fill.assignmentId, request.draft)
         }
-        YahpazAPI.linkPendingMedia(fill.eventId, request.photoLinks, MediaPlateOwner.Responder(fill.assignmentId))
+        linkWaitingPhotos(fill.eventId, request.photoLinks, MediaPlateOwner.Responder(fill.assignmentId))
         return null
     }
 
@@ -1474,10 +1490,14 @@ class AppModel : ViewModel() {
                     showShiftEvents = false,
                 )
             }
-            reloadEvents()
-            reloadShifts()
-            reloadVehicles()
+            coroutineScope {
+                launch { reloadEvents() }
+                launch { reloadShifts() }
+                launch { reloadVehicles() }
+            }
             maybeOpenPersonalVehiclePrompt()
+            CrashReports.signedIn(userId)
+            PhotoQueue.sendSoon()
             // Secondary surfaces load in the background so boot is not blocked on them.
             viewModelScope.launch { reloadContacts() }
             viewModelScope.launch { reloadCurrentShift() }
@@ -1491,13 +1511,8 @@ class AppModel : ViewModel() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            val failure = if (error.isNetworkFailure()) {
-                com.yahpz.domain.SessionLoadFailure.NETWORK
-            } else {
-                com.yahpz.domain.SessionLoadFailure.AUTH
-            }
-            when (com.yahpz.domain.sessionRestoreOutcome(hasSession = true, failure = failure)) {
-                com.yahpz.domain.SessionRestoreOutcome.KEEP_SIGNED_IN_OFFLINE -> keepSignedInOffline(userId)
+            when (sessionRestoreOutcome(hasSession = true, failure = error.sessionLoadFailure())) {
+                SessionRestoreOutcome.KEEP_SIGNED_IN_OFFLINE -> keepSignedInOffline(userId)
                 else -> signOutLocally()
             }
             throw error

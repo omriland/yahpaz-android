@@ -12,10 +12,12 @@ class YahpazApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReports.init(this)
         ViewAsStore.init(this)
         FillDraftStore.init(this)
         ShiftBornDraftStore.init(this)
         ShiftDraftStore.init(this)
+        PhotoQueue.init(this)
         EventDraftStore.init(this)
     }
 }

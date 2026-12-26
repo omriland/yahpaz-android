@@ -2,17 +2,12 @@ package com.yahpz.responder
 
 import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import java.io.File
-import android.app.Activity
-import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,14 +32,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,13 +45,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,76 +61,87 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
-import com.yahpz.domain.EVENT_MEDIA_ADDED
 import com.yahpz.domain.EVENT_MEDIA_ASSIGN
 import com.yahpz.domain.EVENT_MEDIA_ASSIGN_HINT
 import com.yahpz.domain.EVENT_MEDIA_ASSIGN_SAVED
-import com.yahpz.domain.EVENT_MEDIA_PLATES_TITLE
 import com.yahpz.domain.EVENT_MEDIA_BAD_TYPE
+import com.yahpz.domain.EVENT_MEDIA_CAMERA_DENIED
 import com.yahpz.domain.EVENT_MEDIA_CAMERA_FAILED
-import com.yahpz.domain.EVENT_MEDIA_PHOTO_LOST
-import com.yahpz.domain.EVENT_MEDIA_VIDEO_ADDED
-import com.yahpz.domain.EVENT_MEDIA_VIDEO_DELETED
-import com.yahpz.domain.EventMediaKind
-import com.yahpz.domain.eventMediaKind
-import com.yahpz.domain.isVideoMedia
-import com.yahpz.domain.rejectVideoFile
 import com.yahpz.domain.EVENT_MEDIA_CAP
 import com.yahpz.domain.EVENT_MEDIA_CAP_ERROR
 import com.yahpz.domain.EVENT_MEDIA_DELETED
 import com.yahpz.domain.EVENT_MEDIA_EMPTY
+import com.yahpz.domain.EVENT_MEDIA_FROM_GALLERY
+import com.yahpz.domain.EVENT_MEDIA_LOAD_FAILED
 import com.yahpz.domain.EVENT_MEDIA_NETWORK
-import com.yahpz.domain.EVENT_MEDIA_TITLE
-import com.yahpz.domain.EVENT_MEDIA_UPDATED
-import com.yahpz.domain.EventMedia
-import com.yahpz.domain.EventMediaPlateOption
 import com.yahpz.domain.EVENT_MEDIA_PENDING_VEHICLE
+import com.yahpz.domain.EVENT_MEDIA_PHOTO_LOST
+import com.yahpz.domain.EVENT_MEDIA_PLATES_TITLE
+import com.yahpz.domain.EVENT_MEDIA_STEP_TITLE
+import com.yahpz.domain.EVENT_MEDIA_TAKE_PHOTO
+import com.yahpz.domain.EVENT_MEDIA_TITLE
+import com.yahpz.domain.EVENT_MEDIA_UNASSIGNED_LABEL
+import com.yahpz.domain.EVENT_MEDIA_UPDATED
+import com.yahpz.domain.EVENT_MEDIA_VEHICLE_PROMPT
+import com.yahpz.domain.EVENT_MEDIA_VIDEO_DELETED
+import com.yahpz.domain.EventMedia
+import com.yahpz.domain.EventMediaKind
+import com.yahpz.domain.EventMediaPlateOption
+import com.yahpz.domain.EventMediaTakenWhen
 import com.yahpz.domain.MediaPlateOwner
+import com.yahpz.domain.PHOTO_QUEUE_HINT
+import com.yahpz.domain.PHOTO_QUEUE_STORE_FAILED
 import com.yahpz.domain.PendingMediaLink
+import com.yahpz.domain.PhotoAttachWrite
+import com.yahpz.domain.QueuedPhoto
+import com.yahpz.domain.QueuedPhotoState
+import com.yahpz.domain.StampTone
 import com.yahpz.domain.TreatedPlate
+import com.yahpz.domain.canAddMoreMedia
+import com.yahpz.domain.canDeleteEventMedia
+import com.yahpz.domain.captionError
+import com.yahpz.domain.chosenVehicleDigits
+import com.yahpz.domain.eventMediaKind
+import com.yahpz.domain.eventMediaTakenWhenLabel
+import com.yahpz.domain.formVehicleKey
+import com.yahpz.domain.formatDateTime
+import com.yahpz.domain.groupMediaByTakenWhen
+import com.yahpz.domain.isVideoMedia
 import com.yahpz.domain.keepOfferedChoices
 import com.yahpz.domain.mediaChoiceKeys
+import com.yahpz.domain.mediaPlateLabel
 import com.yahpz.domain.mediaVehicleOptions
 import com.yahpz.domain.pendingLinksInForm
-import com.yahpz.domain.prunePendingLinks
-import com.yahpz.domain.resolveMediaPlateChoice
-import com.yahpz.domain.formVehicleKey
-import com.yahpz.domain.EventMediaTakenWhen
-import com.yahpz.domain.StampTone
-import com.yahpz.domain.EVENT_MEDIA_UNASSIGNED_LABEL
-import com.yahpz.domain.EVENT_MEDIA_STEP_TITLE
-import com.yahpz.domain.EVENT_MEDIA_VEHICLE_PROMPT
-import com.yahpz.domain.PhotoAttachWrite
-import com.yahpz.domain.canAddMoreMedia
 import com.yahpz.domain.photoAttachWrite
 import com.yahpz.domain.photoStepCanSave
 import com.yahpz.domain.photoStepVehicleNote
-import com.yahpz.domain.canDeleteEventMedia
-import com.yahpz.domain.captionError
-import com.yahpz.domain.eventMediaTakenWhenLabel
-import com.yahpz.domain.formatDateTime
-import com.yahpz.domain.mediaPlateLabel
-import com.yahpz.domain.groupMediaByTakenWhen
+import com.yahpz.domain.prunePendingLinks
+import com.yahpz.domain.rejectVideoFile
+import com.yahpz.domain.resolveMediaPlateChoice
 import com.yahpz.domain.slotsRemaining
 import com.yahpz.domain.togglePlateId
 import com.yahpz.domain.treatedPlateCaption
 import com.yahpz.domain.uniquePlateIds
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 private val fieldShape = RoundedCornerShape(4.dp)
 private val cardShape = RoundedCornerShape(8.dp)
@@ -152,7 +155,7 @@ internal data class MediaDraft(
     val takenWhen: EventMediaTakenWhen? = null,
     val treatedPlateIds: List<String> = emptyList(),
     val caption: String = "",
-    val uploading: Boolean = false,
+    val saving: Boolean = false,
     val error: String? = null,
 )
 
@@ -182,6 +185,11 @@ fun FillMediaTab(
     var plates by remember(eventId) { mutableStateOf<List<EventMediaPlateOption>>(emptyList()) }
     var drafts by remember(eventId) { mutableStateOf<List<MediaDraft>>(emptyList()) }
     var loading by remember(eventId) { mutableStateOf(true) }
+    var loadFailed by remember(eventId) { mutableStateOf(false) }
+    val allQueued by PhotoQueue.photos.collectAsState()
+    val queued = remember(allQueued, eventId, viewerId) { allQueued.filter { it.eventId == eventId && it.userId == viewerId } }
+    // A photo that just arrived keeps its tile until the list from the server shows it.
+    var shownQueue by remember(eventId) { mutableStateOf(queued) }
     var viewer by remember { mutableStateOf<EventMedia?>(null) }
     var immersive by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -205,15 +213,44 @@ fun FillMediaTab(
     val options = mediaVehicleOptions(formVehicles, plates)
     val optionKey = options.joinToString(",") { it.id }
 
-    val inFlight = drafts.count { it.uploading }
+    val waitingForUpload = shownQueue.filter { !it.isUploaded && items.none { item -> item.id == it.id } }
+    val inFlight = waitingForUpload.size
     val addEnabled = canWrite && canAddMoreMedia(items.size, inFlight)
     val remaining = slotsRemaining(items.size, inFlight)
 
-    LaunchedEffect(eventId) {
+    /** Re-reads photos and vehicles together; on failure what is on the screen stays. */
+    suspend fun refresh(): Boolean {
+        val fresh = runCatchingUnlessCancelled {
+            withContext(Dispatchers.IO) { YahpazAPI.listEventMedia(eventId) to YahpazAPI.listEventMediaPlates(eventId) }
+        }.getOrNull() ?: return false
+        items = fresh.first
+        plates = fresh.second
+        loadFailed = false
+        return true
+    }
+
+    suspend fun load() {
         loading = true
-        items = withContext(Dispatchers.IO) { YahpazAPI.listEventMedia(eventId) }
-        plates = withContext(Dispatchers.IO) { YahpazAPI.listEventMediaPlates(eventId) }
+        loadFailed = !refresh()
         loading = false
+    }
+
+    /** The saved vehicles as they are now, or null when they could not be read. */
+    suspend fun freshPlates(): List<EventMediaPlateOption>? {
+        val fresh = runCatchingUnlessCancelled {
+            withContext(Dispatchers.IO) { YahpazAPI.listEventMediaPlates(eventId) }
+        }.getOrNull() ?: return null
+        plates = fresh
+        return fresh
+    }
+
+    LaunchedEffect(eventId) { load() }
+    LaunchedEffect(queued) {
+        val stillQueued = queued.map { it.id }.toSet()
+        val arrived = shownQueue.any { it.id !in stillQueued } ||
+            queued.any { it.isUploaded && items.none { item -> item.id == it.id } }
+        if (arrived) refresh()
+        shownQueue = queued
     }
     LaunchedEffect(drafts) {
         onUnfinishedChange(drafts.count { it.takenWhen == null })
@@ -223,21 +260,18 @@ fun FillMediaTab(
         if (loading) return@LaunchedEffect
         drafts = drafts.map { draft ->
             val kept = keepOfferedChoices(draft.treatedPlateIds, options)
-            if (draft.uploading || kept.size == draft.treatedPlateIds.size) draft
+            if (draft.saving || kept.size == draft.treatedPlateIds.size) draft
             else draft.copy(treatedPlateIds = kept)
         }
     }
-    LaunchedEffect(pending, optionKey) {
-        if (formMode) onPendingLinksChange(pendingLinksInForm(pending, options))
+    LaunchedEffect(pending, optionKey, queued) {
+        val waiting = pending + queued.associate { it.id to it.vehicleDigits }
+        if (formMode) onPendingLinksChange(pendingLinksInForm(waiting, options))
     }
     // The form saved: plate rows were replaced, so re-read them and the photos' links.
     LaunchedEffect(vehiclesSavedTick) {
         if (vehiclesSavedTick <= 0) return@LaunchedEffect
-        val freshItems = withContext(Dispatchers.IO) { YahpazAPI.listEventMedia(eventId) }
-        val freshPlates = withContext(Dispatchers.IO) { YahpazAPI.listEventMediaPlates(eventId) }
-        items = freshItems
-        plates = freshPlates
-        pending = prunePendingLinks(pending, freshItems, freshPlates)
+        if (refresh()) pending = prunePendingLinks(pending, items, plates)
     }
 
     fun setPendingFor(mediaId: String, digits: List<String>) {
@@ -245,7 +279,7 @@ fun FillMediaTab(
     }
     LaunchedEffect(dropUnfinishedTick) {
         if (dropUnfinishedTick <= 0) return@LaunchedEffect
-        val last = drafts.lastOrNull { it.takenWhen == null && !it.uploading } ?: return@LaunchedEffect
+        val last = drafts.lastOrNull { it.takenWhen == null && !it.saving } ?: return@LaunchedEffect
         drafts = drafts.filterNot { it.key == last.key }
     }
 
@@ -262,119 +296,77 @@ fun FillMediaTab(
                 videoMimeType = type.takeIf { kind == EventMediaKind.VIDEO },
             )
         }
-        scope.launch {
-            plates = withContext(Dispatchers.IO) { YahpazAPI.listEventMediaPlates(eventId) }
-        }
+        scope.launch { freshPlates() }
     }
 
-    // One add button opens the system chooser: the camera next to the gallery and files apps.
-    // A photo taken there lands in a cache file that FileProvider shares with the camera app.
+    // A photo taken here lands in a cache file that FileProvider shares with the camera app.
     // The path is saved state: the camera app can outlive this process, and the photo is still found.
     var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val cameraFile = pendingCameraPath?.let(::File)
-        val camera = cameraFile?.let { file -> file to cameraFileUri(context, file) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val photo = pendingCameraPath?.let(::File)
         pendingCameraPath = null
-        val data = result.data
-        val picked = buildList {
-            data?.clipData?.let { clip -> for (i in 0 until clip.itemCount) add(clip.getItemAt(i).uri) }
-            if (isEmpty()) data?.data?.let(::add)
-        }
-        val photo = camera?.takeIf { (file, _) -> file.length() > 0 }
-        if (photo == null) camera?.first?.delete()
-        if (result.resultCode != Activity.RESULT_OK || !addEnabled) return@rememberLauncherForActivityResult
         when {
-            picked.isNotEmpty() -> addPicked(picked)
-            photo != null -> addPicked(listOf(photo.second))
-            camera != null -> onToast(EVENT_MEDIA_PHOTO_LOST, StampTone.PENDING)
+            photo != null && photo.length() > 0 -> addPicked(listOf(cameraFileUri(context, photo)))
+            taken -> onToast(EVENT_MEDIA_PHOTO_LOST, StampTone.PENDING)
+            else -> photo?.delete()
         }
     }
-    fun openChooser(withCamera: Boolean) {
-        val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "*/*"
-            addCategory(Intent.CATEGORY_OPENABLE)
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/mp4", "video/quicktime", "video/webm"))
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        }
-        val capture = if (withCamera) {
-            val dir = File(context.cacheDir, "event_photos").apply { mkdirs() }
-            val file = File(dir, "${UUID.randomUUID()}.jpg")
-            val uri = cameraFileUri(context, file)
-            pendingCameraPath = file.absolutePath
-            Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                clipData = ClipData.newRawUri("", uri)
-                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        } else {
-            null
-        }
-        val intent = Intent.createChooser(pick, "הוספת תמונות וסרטונים").apply {
-            capture?.let { putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(it)) }
-        }
-        runCatching { chooser.launch(intent) }.onFailure {
+    fun openCamera() {
+        val folder = File(context.cacheDir, "event_photos").apply { mkdirs() }
+        val file = File(folder, "${UUID.randomUUID()}.jpg")
+        pendingCameraPath = file.absolutePath
+        runCatching { camera.launch(cameraFileUri(context, file)) }.onFailure {
             pendingCameraPath = null
             onToast(EVENT_MEDIA_CAMERA_FAILED, StampTone.PENDING)
         }
     }
-    // CAMERA is declared for the plate scanner, so the camera app may only be offered once it is granted.
+    // CAMERA is declared for the plate scanner, so the camera app may only be opened once it is granted.
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        openChooser(withCamera = granted)
+        if (granted) openCamera() else onToast(EVENT_MEDIA_CAMERA_DENIED, StampTone.PENDING)
     }
+    fun takePhoto() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) openCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
+    }
+    val gallery = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(EVENT_MEDIA_CAP),
+    ) { picked -> if (picked.isNotEmpty()) addPicked(picked) }
 
     fun patchDraft(key: String, patch: MediaDraft.() -> MediaDraft) {
         drafts = drafts.map { if (it.key == key) it.patch() else it }
     }
 
-    fun startUpload(key: String, takenWhen: EventMediaTakenWhen, write: PhotoAttachWrite) {
+    fun saveDraft(key: String, takenWhen: EventMediaTakenWhen, write: PhotoAttachWrite) {
         val draft = drafts.firstOrNull { it.key == key } ?: return
+        val userId = viewerId ?: return
         if (write.blocked) return
-        patchDraft(key) {
-            copy(
-                uploading = true,
-                error = null,
-                takenWhen = takenWhen,
-                treatedPlateIds = write.vehicleIds,
-                caption = write.caption.orEmpty(),
-            )
-        }
+        patchDraft(key) { copy(saving = true, error = null) }
         scope.launch {
-            val payload = withContext(Dispatchers.IO) { readUploadPayload(context, draft) }
-            if (payload is UploadPayload.Rejected) {
-                patchDraft(key) { copy(uploading = false, error = payload.message) }
-                return@launch
-            }
-            val ready = payload as UploadPayload.Ready
-            // Saved rows read fresh, so a vehicle the form saved meanwhile links now and stale ids never land.
-            val freshPlates = withContext(Dispatchers.IO) { YahpazAPI.listEventMediaPlates(eventId) }
-            plates = freshPlates
-            val resolved = resolveMediaPlateChoice(write.vehicleIds, freshPlates, plateOwner)
-            val result = withContext(Dispatchers.IO) {
-                YahpazAPI.uploadEventMedia(
-                    eventId = eventId,
-                    bytes = ready.bytes,
-                    mimeType = ready.mimeType,
-                    width = ready.width,
-                    height = ready.height,
-                    takenWhen = takenWhen,
-                    treatedPlateIds = resolved.ids,
-                    caption = write.caption,
-                )
-            }
-            when (result) {
-                is EventMediaWriteResult.Uploaded -> {
-                    drafts = drafts.filterNot { it.key == key }
-                    items = items + result.media
-                    setPendingFor(result.media.id, resolved.missing)
-                    val added = if (draft.kind == EventMediaKind.VIDEO) EVENT_MEDIA_VIDEO_ADDED else EVENT_MEDIA_ADDED
-                    onToast(added, StampTone.DONE)
-                }
-                is EventMediaWriteResult.Error -> {
-                    patchDraft(key) { copy(uploading = false, error = result.message) }
-                }
-                EventMediaWriteResult.Done -> {
-                    patchDraft(key) { copy(uploading = false, error = EVENT_MEDIA_NETWORK) }
-                }
+            val error = keepOnPhone(
+                context = context,
+                draft = draft,
+                photo = { file, mimeType, width, height ->
+                    QueuedPhoto(
+                        id = draft.key,
+                        userId = userId,
+                        eventId = eventId,
+                        filePath = file.absolutePath,
+                        mimeType = mimeType,
+                        width = width,
+                        height = height,
+                        takenWhen = takenWhen,
+                        caption = write.caption,
+                        vehicleDigits = chosenVehicleDigits(write.vehicleIds, plates),
+                        owner = plateOwner,
+                        queuedAt = System.currentTimeMillis(),
+                    )
+                },
+            )
+            if (error == null) {
+                drafts = drafts.filterNot { it.key == key }
+            } else {
+                patchDraft(key) { copy(saving = false, error = error) }
             }
         }
     }
@@ -436,12 +428,22 @@ fun FillMediaTab(
                     CircularProgressIndicator(color = FieldTheme.accent, modifier = Modifier.size(28.dp))
                 }
             }
-            if (!loading && items.isEmpty() && drafts.isEmpty() && !canWrite) {
+            if (loadFailed && !loading) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(EVENT_MEDIA_LOAD_FAILED, style = TypeScale.body, color = FieldTheme.textPrimary)
+                    GhostButton(title = "ניסיון נוסף", onClick = { scope.launch { load() } })
+                }
+            }
+            if (waitingForUpload.any { it.state == QueuedPhotoState.WAITING }) {
+                Text(PHOTO_QUEUE_HINT, style = TypeScale.caption, color = FieldTheme.textSecondary)
+            }
+            if (!loading && !loadFailed && items.isEmpty() && drafts.isEmpty() && !canWrite) {
                 Text(EVENT_MEDIA_EMPTY, style = TypeScale.body, color = FieldTheme.textMuted)
             }
             MediaBand(
                 heading = eventMediaTakenWhenLabel(EventMediaTakenWhen.BEFORE_TREATMENT),
                 items = grouped.before,
+                queued = waitingForUpload.filter { it.takenWhen == EventMediaTakenWhen.BEFORE_TREATMENT },
                 hasMenu = { canDeleteEventMedia(it, viewerId, canWrite) },
                 canAssign = options.isNotEmpty(),
                 onOpen = ::openViewer,
@@ -451,6 +453,7 @@ fun FillMediaTab(
             MediaBand(
                 heading = eventMediaTakenWhenLabel(EventMediaTakenWhen.DURING_AFTER_TREATMENT),
                 items = grouped.during,
+                queued = waitingForUpload.filter { it.takenWhen == EventMediaTakenWhen.DURING_AFTER_TREATMENT },
                 hasMenu = { canDeleteEventMedia(it, viewerId, canWrite) },
                 canAssign = options.isNotEmpty(),
                 onOpen = ::openViewer,
@@ -469,7 +472,7 @@ fun FillMediaTab(
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 AdaptiveBottomSheet(
                     onDismissRequest = {
-                        if (!draft.uploading) drafts = drafts.filterNot { it.key == draft.key }
+                        if (!draft.saving) drafts = drafts.filterNot { it.key == draft.key }
                     },
                     sheetState = sheetState,
                 ) {
@@ -494,7 +497,7 @@ fun FillMediaTab(
                             onTakenWhen = { chosen -> patchDraft(draft.key) { copy(takenWhen = chosen) } },
                             onSave = {
                                 draft.takenWhen?.let { whenTaken ->
-                                    startUpload(draft.key, whenTaken, write)
+                                    saveDraft(draft.key, whenTaken, write)
                                 }
                             },
                             onRemove = { drafts = drafts.filterNot { it.key == draft.key } },
@@ -517,29 +520,11 @@ fun FillMediaTab(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(
-                    onClick = {
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                            PackageManager.PERMISSION_GRANTED
-                        if (granted) openChooser(withCamera = true) else cameraPermission.launch(Manifest.permission.CAMERA)
-                    },
-                    enabled = addEnabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .border(1.dp, FieldTheme.strong, fieldShape),
-                ) {
-                    Icon(
-                        Icons.Outlined.AddPhotoAlternate,
-                        contentDescription = null,
-                        tint = if (addEnabled) FieldTheme.accent else FieldTheme.textMuted,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                    Text(
-                        "הוספת תמונות וסרטונים",
-                        style = TypeScale.bodyStrong,
-                        color = if (addEnabled) FieldTheme.accent else FieldTheme.textMuted,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddMediaButton(EVENT_MEDIA_TAKE_PHOTO, Icons.Outlined.PhotoCamera, addEnabled, Modifier.weight(1f), ::takePhoto)
+                    AddMediaButton(EVENT_MEDIA_FROM_GALLERY, Icons.Outlined.AddPhotoAlternate, addEnabled, Modifier.weight(1f)) {
+                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    }
                 }
                 if (!addEnabled) {
                     Text(EVENT_MEDIA_CAP_ERROR, style = TypeScale.caption, color = FieldTheme.textMuted)
@@ -574,9 +559,13 @@ fun FillMediaTab(
                 PrimaryButton(title = "שמירה", busy = assigning, onClick = {
                     scope.launch {
                         assigning = true
-                        val freshPlates = withContext(Dispatchers.IO) { YahpazAPI.listEventMediaPlates(eventId) }
-                        plates = freshPlates
-                        val resolved = resolveMediaPlateChoice(assignPlateIds, freshPlates, plateOwner)
+                        val savedPlates = freshPlates()
+                        if (savedPlates == null) {
+                            assignError = EVENT_MEDIA_NETWORK
+                            assigning = false
+                            return@launch
+                        }
+                        val resolved = resolveMediaPlateChoice(assignPlateIds, savedPlates, plateOwner)
                         val result = withContext(Dispatchers.IO) {
                             YahpazAPI.replaceMediaPlates(target.id, resolved.ids)
                         }
@@ -590,7 +579,6 @@ fun FillMediaTab(
                                 onToast(EVENT_MEDIA_ASSIGN_SAVED, StampTone.DONE)
                             }
                             is EventMediaWriteResult.Error -> assignError = result.message
-                            is EventMediaWriteResult.Uploaded -> Unit
                         }
                     }
                 })
@@ -654,7 +642,6 @@ fun FillMediaTab(
                                     )
                                 }
                                 is EventMediaWriteResult.Error -> onToast(result.message, StampTone.PENDING)
-                                is EventMediaWriteResult.Uploaded -> Unit
                             }
                         }
                     })
@@ -708,9 +695,13 @@ fun FillMediaTab(
                             }
                             scope.launch {
                                 savingEdit = true
-                                val freshPlates = withContext(Dispatchers.IO) { YahpazAPI.listEventMediaPlates(eventId) }
-                                plates = freshPlates
-                                val resolved = resolveMediaPlateChoice(editPlateIds, freshPlates, plateOwner)
+                                val savedPlates = freshPlates()
+                                if (savedPlates == null) {
+                                    editError = EVENT_MEDIA_NETWORK
+                                    savingEdit = false
+                                    return@launch
+                                }
+                                val resolved = resolveMediaPlateChoice(editPlateIds, savedPlates, plateOwner)
                                 val result = withContext(Dispatchers.IO) {
                                     YahpazAPI.updateEventMedia(
                                         id = current.id,
@@ -737,7 +728,6 @@ fun FillMediaTab(
                                         editError = result.message
                                         onToast(result.message, StampTone.PENDING)
                                     }
-                                    is EventMediaWriteResult.Uploaded -> Unit
                                 }
                             }
                         })
@@ -783,84 +773,6 @@ fun FillMediaTab(
 }
 
 @Composable
-private fun MediaBand(
-    heading: String,
-    items: List<EventMedia>,
-    hasMenu: (EventMedia) -> Boolean,
-    canAssign: Boolean,
-    onOpen: (EventMedia) -> Unit,
-    onAssign: (EventMedia) -> Unit,
-    onRemove: (EventMedia) -> Unit,
-) {
-    if (items.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(heading, style = TypeScale.label, color = FieldTheme.textSecondary)
-        items.chunked(2).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { item ->
-                    val isVideo = isVideoMedia(item.mimeType)
-                    val menu = hasMenu(item)
-                    var menuOpen by remember(item.id) { mutableStateOf(false) }
-                    // Your own media while editing: a tap offers צפייה / שיוך לרכב / הסרה; otherwise it opens the viewer.
-                    Box(modifier = Modifier.weight(1f).aspectRatio(1f)) {
-                        val tile = Modifier
-                            .fillMaxSize()
-                            .clip(fieldShape)
-                            .border(1.dp, FieldTheme.hairline, fieldShape)
-                            .clickable(
-                                onClickLabel = if (!menu) null else if (isVideo) "פעולות לסרטון" else "פעולות לתמונה",
-                            ) { if (menu) menuOpen = true else onOpen(item) }
-                        if (isVideo) {
-                            VideoTile(contentDescription = "סרטון: ${item.caption ?: heading}", modifier = tile)
-                        } else {
-                            AsyncImage(
-                                model = item.signedUrl,
-                                contentDescription = item.caption ?: heading,
-                                contentScale = ContentScale.Crop,
-                                modifier = tile,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                            containerColor = FieldTheme.raised,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("צפייה", style = TypeScale.body, color = FieldTheme.textPrimary) },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpen(item)
-                                },
-                            )
-                            if (canAssign) {
-                                DropdownMenuItem(
-                                    text = { Text(EVENT_MEDIA_ASSIGN, style = TypeScale.body, color = FieldTheme.textPrimary) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onAssign(item)
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("הסרה", style = TypeScale.body, color = FieldTheme.alert) },
-                                onClick = {
-                                    menuOpen = false
-                                    onRemove(item)
-                                },
-                            )
-                        }
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
 internal fun MediaDraftCard(
     draft: MediaDraft,
     plates: List<EventMediaPlateOption>,
@@ -897,7 +809,7 @@ internal fun MediaDraftCard(
                     modifier = preview,
                 )
             }
-            if (draft.uploading) {
+            if (draft.saving) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -909,10 +821,11 @@ internal fun MediaDraftCard(
             }
             IconButton(
                 onClick = onRemove,
-                enabled = !draft.uploading,
+                enabled = !draft.saving,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .size(44.dp),
+                    .size(48.dp)
+                    .background(Color.Black.copy(alpha = 0.35f)),
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = "הסרה", tint = Color.White)
             }
@@ -923,7 +836,7 @@ internal fun MediaDraftCard(
             MediaPlateChips(
                 plates = plates,
                 selected = draft.treatedPlateIds,
-                enabled = !draft.uploading,
+                enabled = !draft.saving,
                 single = true,
                 onChange = onPlates,
             )
@@ -937,28 +850,28 @@ internal fun MediaDraftCard(
             label = "תיאור",
             value = draft.caption,
             onValueChange = onCaption,
-            enabled = !draft.uploading,
+            enabled = !draft.saving,
             placeholder = "אופציונלי, למשל: פגיעה בגלגל קדמי",
         )
         TakenWhenPicker(
             value = draft.takenWhen,
-            enabled = !draft.uploading,
+            enabled = !draft.saving,
             required = true,
             onChange = onTakenWhen,
         )
         draft.error?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
-        if (draft.uploading) {
-            Text("מעלה…", style = TypeScale.caption, color = FieldTheme.textMuted)
+        if (draft.saving) {
+            Text("שומרת…", style = TypeScale.caption, color = FieldTheme.textMuted)
         }
         PrimaryButton(
             title = "שמירה",
-            busy = draft.uploading,
+            busy = draft.saving,
             enabled = canSave,
             onClick = onSave,
         )
         GhostButton(
             title = "ביטול",
-            enabled = !draft.uploading,
+            enabled = !draft.saving,
             onClick = onRemove,
         )
     }
@@ -1034,7 +947,7 @@ private fun MediaPlateChips(
                     onToggle = { onChange(if (single) listOf(plate.id) else togglePlateId(selected, plate.id)) },
                 ) {
                     CarLogo(slug = plate.logoSlug)
-                    LicensePlate(plate = plate.plateNumber)
+                    LicensePlate(plate = plate.plateNumber, type = plate.plateType)
                 }
             }
             MediaChoiceChip(
@@ -1106,7 +1019,7 @@ private fun MediaPlateRow(plate: EventMediaPlateOption, modifier: Modifier = Mod
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CarLogo(slug = plate.logoSlug)
-        LicensePlate(plate = plate.plateNumber)
+        LicensePlate(plate = plate.plateNumber, type = plate.plateType)
         if (caption != null) {
             Text(
                 caption,
@@ -1187,55 +1100,64 @@ private fun ImmersiveImageViewer(
     }
 }
 
-private sealed class UploadPayload {
-    class Ready(val bytes: ByteArray, val mimeType: String, val width: Int?, val height: Int?) : UploadPayload()
-    class Rejected(val message: String) : UploadPayload()
-}
-
-/** Photos are compressed to JPEG; videos are read as picked after the 25 MB check. */
-private fun readUploadPayload(context: Context, draft: MediaDraft): UploadPayload {
-    if (draft.kind == EventMediaKind.VIDEO) {
-        val mimeType = draft.videoMimeType ?: return UploadPayload.Rejected(EVENT_MEDIA_BAD_TYPE)
-        val size = runCatching {
-            context.contentResolver.openAssetFileDescriptor(draft.uri, "r")?.use { it.length }
-        }.getOrNull() ?: -1L
-        // A provider that cannot report a size is checked after reading, below.
-        if (size > 0) rejectVideoFile(size)?.let { return UploadPayload.Rejected(it) }
-        val bytes = runCatching {
-            context.contentResolver.openInputStream(draft.uri)?.use { it.readBytes() }
-        }.getOrNull() ?: return UploadPayload.Rejected(EVENT_MEDIA_NETWORK)
-        rejectVideoFile(bytes.size.toLong())?.let { return UploadPayload.Rejected(it) }
-        return UploadPayload.Ready(bytes, mimeType, width = null, height = null)
-    }
-    return when (val compressed = compressEventImage(context, draft.uri)) {
-        is CompressEventImageResult.Error -> UploadPayload.Rejected(compressed.message)
-        is CompressEventImageResult.Ok -> UploadPayload.Ready(
-            compressed.image.bytes,
-            "image/jpeg",
-            compressed.image.width,
-            compressed.image.height,
-        )
-    }
-}
-
-/** Videos have no stored poster frame, so the tile is a dark frame with a play badge. */
-@Composable
-private fun VideoTile(contentDescription: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .background(Color(0xFF1F2328))
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(FieldTheme.raised),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = FieldTheme.textPrimary)
+/**
+ * Puts the picked photo in the phone's queue, compressed, or the video as it is.
+ * Returns why it could not be kept, or null when the queue has it.
+ */
+private suspend fun keepOnPhone(
+    context: Context,
+    draft: MediaDraft,
+    photo: (file: File, mimeType: String, width: Int?, height: Int?) -> QueuedPhoto,
+): String? = withContext(Dispatchers.IO) {
+    val file = PhotoQueue.newFile(context, draft.key)
+    val videoType = draft.videoMimeType
+    var width: Int? = null
+    var height: Int? = null
+    val problem = runCatching {
+        if (videoType != null) {
+            copyVideo(context, draft.uri, file)
+        } else {
+            when (val compressed = compressEventImage(context, draft.uri)) {
+                is CompressEventImageResult.Error -> compressed.message
+                is CompressEventImageResult.Ok -> {
+                    file.writeBytes(compressed.image.bytes)
+                    width = compressed.image.width
+                    height = compressed.image.height
+                    null
+                }
+            }
         }
+    }.getOrDefault(PHOTO_QUEUE_STORE_FAILED)
+    val kept = problem == null && PhotoQueue.add(photo(file, videoType ?: "image/jpeg", width, height))
+    if (!kept) file.delete()
+    when {
+        problem != null -> problem
+        !kept -> PHOTO_QUEUE_STORE_FAILED
+        else -> null
+    }
+}
+
+/** Why the video cannot be sent, or null once it is copied. Some providers report no size, so the copy is checked too. */
+private fun copyVideo(context: Context, uri: Uri, target: File): String? {
+    val reportedSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+    if (reportedSize > 0) rejectVideoFile(reportedSize)?.let { return it }
+    val source = context.contentResolver.openInputStream(uri) ?: return PHOTO_QUEUE_STORE_FAILED
+    source.use { input -> target.outputStream().use { input.copyTo(it) } }
+    return rejectVideoFile(target.length())
+}
+
+@Composable
+private fun AddMediaButton(label: String, icon: ImageVector, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val color = if (enabled) FieldTheme.accent else FieldTheme.textMuted
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .border(1.dp, FieldTheme.strong, fieldShape),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.padding(end = 8.dp))
+        Text(label, style = TypeScale.bodyStrong, color = color)
     }
 }
 
@@ -1259,3 +1181,7 @@ private fun PlayVideoButton(url: String, mimeType: String) {
 
 private fun cameraFileUri(context: Context, file: File): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+
+/** Leaving the screen must stop the work, not be reported as a failed load. */
+private inline fun <T> runCatchingUnlessCancelled(block: () -> T): Result<T> =
+    runCatching(block).onFailure { if (it is CancellationException) throw it }

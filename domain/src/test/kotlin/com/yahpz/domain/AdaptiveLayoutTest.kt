@@ -83,4 +83,12 @@ class AdaptiveLayoutTest {
         assertFalse(sideways.listDetail)
         assertFalse(sideways.reportSideBySide)
     }
+
+    @Test
+    fun photoGridGrowsWithThePane() {
+        assertEquals(2, mediaGridColumns(320))
+        assertEquals(2, mediaGridColumns(400))
+        assertEquals(4, mediaGridColumns(641))
+        assertEquals(6, mediaGridColumns(2000))
+    }
 }

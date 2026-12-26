@@ -13,15 +13,17 @@ const val EVENT_MEDIA_COMPRESS_FAIL = "לא הצלחנו לדחוס את התמ�
 const val EVENT_MEDIA_HEIC_FAIL =
     "לא הצלחנו לקרוא את התמונה. שמרו כ-JPEG או PNG ונסו שוב."
 const val EVENT_MEDIA_NETWORK = "ההעלאה נכשלה. נסו שוב."
+const val EVENT_MEDIA_LOAD_FAILED = "לא הצלחנו לטעון את התמונות."
+const val EVENT_MEDIA_TAKE_PHOTO = "צילום תמונה"
+const val EVENT_MEDIA_FROM_GALLERY = "מהגלריה"
+const val EVENT_MEDIA_CAMERA_DENIED = "אין הרשאה למצלמה. אשרו אותה בהגדרות הטלפון, או בחרו תמונה מהגלריה."
 const val EVENT_MEDIA_CAMERA_FAILED = "לא הצלחנו לפתוח את המצלמה."
 const val EVENT_MEDIA_TITLE = "מדיה"
 /** Paperclip mark on the unit Events list when an event has media. */
 const val EVENT_ATTACHMENT_LABEL = "יש תמונה מצורפת"
 const val EVENT_MEDIA_EMPTY = "אין תמונות או סרטונים לאירוע זה."
-const val EVENT_MEDIA_ADDED = "התמונה נוספה"
 const val EVENT_MEDIA_UPDATED = "התמונה עודכנה"
 const val EVENT_MEDIA_DELETED = "התמונה נמחקה"
-const val EVENT_MEDIA_VIDEO_ADDED = "הסרטון נוסף"
 const val EVENT_MEDIA_VIDEO_DELETED = "הסרטון נמחק"
 const val EVENT_MEDIA_VIDEO_TOO_LARGE = "הסרטון ארוך מדי. ניתן לצרף סרטון קצר, עד 25MB."
 const val EVENT_MEDIA_VIDEO_MAX_BYTES = 25L * 1024 * 1024

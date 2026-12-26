@@ -46,3 +46,6 @@ fun adaptiveLayoutFor(widthDp: Int, heightDp: Int = Int.MAX_VALUE): AdaptiveLayo
         reportSideBySide = !isCompact && !isLow,
     )
 }
+
+/** Photo tiles per row: two on a phone, more as the pane grows, each at least about 150dp wide. */
+fun mediaGridColumns(paneWidthDp: Int): Int = (paneWidthDp / 160).coerceIn(2, 6)
