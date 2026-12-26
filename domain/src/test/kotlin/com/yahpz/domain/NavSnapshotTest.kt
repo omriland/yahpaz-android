@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavSnapshotTest {
-    private val tabs = setOf("INBOX", "SHIFTS", "UNIT_EVENTS", "TOOLS")
+    private val tabs = setOf("TODAY", "INBOX", "SHIFTS", "UNIT_EVENTS")
     private val destinations = setOf("HUB", "REPORT_CATALOG")
 
     private fun snapshot(
@@ -76,8 +76,8 @@ class NavSnapshotTest {
     }
 
     @Test
-    fun fallsBackToInboxForAnUnknownTab() {
-        assertEquals("INBOX", restore(snapshot(tab = "REMOVED_TAB").toBundleMap())!!.tab)
+    fun fallsBackToTodayForAnUnknownTab() {
+        assertEquals("TODAY", restore(snapshot(tab = "REMOVED_TAB").toBundleMap())!!.tab)
     }
 
     @Test

@@ -1,6 +1,5 @@
 package com.yahpz.domain
 
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -35,11 +34,16 @@ fun plateDigits(value: String): String = digitsOnly(value)
 fun formatPlate(raw: String): String {
     val digits = digitsOnly(raw)
     return when (digits.length) {
+        5 -> "${digits.take(2)}-${digits.drop(2)}"
+        6 -> "${digits.take(3)}-${digits.drop(3)}"
         7 -> "${digits.take(2)}-${digits.substring(2, 5)}-${digits.takeLast(2)}"
         8 -> "${digits.take(3)}-${digits.substring(3, 5)}-${digits.takeLast(3)}"
         else -> raw
     }
 }
+
+/** Dashes are added on save: adding them while typing moves the digits under the cursor. */
+fun plateWhileTyping(raw: String): String = raw.filter { it.isDigit() || it == '-' }
 
 fun plateNumberForSave(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
@@ -77,7 +81,7 @@ fun hebrewWeekdayLetter(value: String): String {
 }
 
 fun formatDateTime(iso: String): String {
-    val instant = runCatching { Instant.parse(iso) }.getOrNull() ?: return iso
+    val instant = parseServerInstant(iso) ?: return iso
     val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm", Locale.Builder().setLanguage("he").setRegion("IL").build())
         .withZone(ZoneId.of("Asia/Jerusalem"))
     return formatter.format(instant)

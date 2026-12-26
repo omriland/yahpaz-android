@@ -1,19 +1,7 @@
 package com.yahpz.responder
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,9 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import com.yahpz.domain.AppRole
 import com.yahpz.domain.IMPERSONATION_EMPTY
 import com.yahpz.domain.IMPERSONATION_HINT
@@ -42,77 +31,38 @@ import com.yahpz.domain.rolePreviewBannerText
 import com.yahpz.domain.rolePreviewLabel
 import kotlinx.coroutines.launch
 
-private val rowShape = RoundedCornerShape(4.dp)
+/** What the line over the app says while someone looks through another person's eyes, and how to stop. */
+class ViewAsBanner(val text: String, val stopLabel: String, val onStop: () -> Unit)
 
-@Composable
-fun ViewAsBanner(app: AppModel, ui: AppUiState) {
+fun viewAsBanner(app: AppModel, ui: AppUiState): ViewAsBanner? {
     val preview = parseRolePreviewRole(ui.previewRole)
-    when {
-        ui.impersonating && ui.impersonationName != null -> {
-            ViewAsBannerCard(
-                text = impersonationBannerText(
-                    ui.impersonationName,
-                    ui.impersonationCallsign.orEmpty(),
-                ),
-                action = STOP_IMPERSONATION_LABEL,
-                onAction = { app.stopImpersonation() },
-            )
-        }
-        preview != null -> {
-            ViewAsBannerCard(
-                text = rolePreviewBannerText(preview),
-                action = STOP_ROLE_PREVIEW_LABEL,
-                onAction = { app.stopRolePreview() },
-            )
-        }
+    return when {
+        ui.impersonating && ui.impersonationName != null -> ViewAsBanner(
+            impersonationBannerText(ui.impersonationName, ui.impersonationCallsign.orEmpty()),
+            STOP_IMPERSONATION_LABEL,
+            app::stopImpersonation,
+        )
+        preview != null -> ViewAsBanner(rolePreviewBannerText(preview), STOP_ROLE_PREVIEW_LABEL, app::stopRolePreview)
+        else -> null
     }
 }
 
-@Composable
-private fun ViewAsBannerCard(text: String, action: String, onAction: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(FieldTheme.accentSubtle)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(text, style = TypeScale.caption, color = FieldTheme.textPrimary)
-        GhostButton(title = action, onClick = onAction)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RolePreviewSheet(onClose: () -> Unit, onPick: (AppRole) -> Unit) {
     var selected by remember { mutableStateOf(AppRole.RESPONDER) }
     AdaptiveBottomSheet(onDismissRequest = onClose) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(VIEW_AS_ROLE_LABEL, style = TypeScale.title, color = FieldTheme.textPrimary)
-            Text(ROLE_PREVIEW_HINT, style = TypeScale.caption, color = FieldTheme.textMuted)
-            PREVIEWABLE_ROLES.forEach { role ->
-                ChoiceRow(
-                    title = rolePreviewLabel(role),
-                    selected = selected == role,
-                    onClick = { selected = role },
-                )
+        SheetBody(VIEW_AS_ROLE_LABEL, sub = ROLE_PREVIEW_HINT) {
+            RecordGroup {
+                PREVIEWABLE_ROLES.forEach { role ->
+                    ChoiceRow(rolePreviewLabel(role), selected = selected == role, onClick = { selected = role })
+                }
             }
-            PrimaryButton(
-                title = "המשך כ־${rolePreviewLabel(selected)}",
-                onClick = { onPick(selected) },
-            )
-            GhostButton(title = "ביטול", onClick = onClose)
+            PrimaryButton("המשך כ־${rolePreviewLabel(selected)}", { onPick(selected) }, large = true)
+            YzButton("ביטול", onClose, Modifier.fillMaxWidth(), look = ButtonLook.TEXT)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImpersonationSheet(
     actorUserId: String,
@@ -143,123 +93,53 @@ fun ImpersonationSheet(
     }
     val selected = filtered.firstOrNull { it.id == selectedId }
 
+    fun confirm(id: String) {
+        scope.launch {
+            busy = true
+            actionError = onConfirm(id)
+            busy = false
+            if (actionError == null) onClose()
+        }
+    }
     AdaptiveBottomSheet(onDismissRequest = { if (!busy) onClose() }) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 640.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(VIEW_AS_USER_LABEL, style = TypeScale.title, color = FieldTheme.textPrimary)
-            Text(IMPERSONATION_HINT, style = TypeScale.caption, color = FieldTheme.textMuted)
-            FormField(
-                label = "חיפוש",
-                value = query,
-                onValueChange = { query = it },
-                placeholder = USERS_SEARCH_PLACEHOLDER,
-            )
-            loadError?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
-            actionError?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
-            if (candidates == null && loadError == null) {
-                Text("טוען…", style = TypeScale.caption, color = FieldTheme.textMuted)
+        SheetBody(VIEW_AS_USER_LABEL, sub = IMPERSONATION_HINT) {
+            SearchField(query, { query = it }, USERS_SEARCH_PLACEHOLDER)
+            loadError?.let { NoteBox(it, tone = NoteTone.BAD) }
+            if (candidates == null && loadError == null) LoadingBlock("טוען…")
+            if (candidates != null) {
+                RecordGroup {
+                    if (filtered.isEmpty()) EmptyLine(IMPERSONATION_EMPTY)
+                    filtered.forEach { row ->
+                        ChoiceRow(
+                            title = row.fullName,
+                            caption = "או״ק ${row.callsign} · ${row.email}",
+                            selected = row.id == selectedId,
+                            onClick = { selectedId = row.id },
+                        )
+                    }
+                }
             }
-            if (candidates != null && filtered.isEmpty()) {
-                Text(IMPERSONATION_EMPTY, style = TypeScale.caption, color = FieldTheme.textMuted)
-            }
-            filtered.forEach { row ->
-                ChoiceRow(
-                    title = row.fullName,
-                    caption = "או״ק ${row.callsign} · ${row.email}",
-                    selected = row.id == selectedId,
-                    onClick = { selectedId = row.id },
-                )
-            }
+            actionError?.let { NoteBox(it, tone = NoteTone.BAD) }
             PrimaryButton(
                 title = if (selected != null) "המשך כ־${selected.fullName}" else "המשך",
+                onClick = { selected?.let { confirm(it.id) } },
                 busy = busy,
                 enabled = selected != null && !busy,
-                onClick = {
-                    val id = selected?.id ?: return@PrimaryButton
-                    scope.launch {
-                        busy = true
-                        actionError = null
-                        val error = onConfirm(id)
-                        busy = false
-                        if (error != null) actionError = error else onClose()
-                    }
-                },
+                large = true,
             )
-            GhostButton(title = "ביטול", enabled = !busy, onClick = onClose)
+            YzButton("ביטול", onClose, Modifier.fillMaxWidth(), look = ButtonLook.TEXT, enabled = !busy)
         }
     }
 }
 
 @Composable
-private fun ChoiceRow(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    caption: String? = null,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .background(if (selected) FieldTheme.accentSubtle else FieldTheme.raised, rowShape)
-            .border(1.dp, if (selected) FieldTheme.accent else FieldTheme.strong, rowShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            title,
-            style = if (selected) TypeScale.bodyStrong else TypeScale.body,
-            color = if (selected) FieldTheme.accent else FieldTheme.textPrimary,
-        )
-        if (caption != null) {
-            Text(caption, style = TypeScale.caption, color = FieldTheme.textMuted)
-        }
-    }
-}
-
-@Composable
-fun MoreViewAsRows(
-    canViewAsUser: Boolean,
-    canViewAsRole: Boolean,
-    impersonating: Boolean,
-    previewing: Boolean,
-    onViewAsUser: () -> Unit,
-    onViewAsRole: () -> Unit,
-    onStopImpersonation: () -> Unit,
-    onStopPreview: () -> Unit,
-) {
-    if (canViewAsUser) {
-        MoreActionRow(VIEW_AS_USER_LABEL, onViewAsUser)
-    }
-    if (canViewAsRole) {
-        MoreActionRow(VIEW_AS_ROLE_LABEL, onViewAsRole)
-    }
-    if (previewing) {
-        MoreActionRow(STOP_ROLE_PREVIEW_LABEL, onStopPreview)
-    }
-    if (impersonating) {
-        MoreActionRow(STOP_IMPERSONATION_LABEL, onStopImpersonation)
-    }
-}
-
-@Composable
-private fun MoreActionRow(label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = TypeScale.body, color = FieldTheme.textPrimary)
-    }
-}
+private fun ChoiceRow(title: String, selected: Boolean, onClick: () -> Unit, caption: String? = null) = RecordRow(
+    title = title,
+    modifier = Modifier.semantics {
+        this.selected = selected
+        role = Role.RadioButton
+    },
+    meta = caption,
+    onClick = onClick,
+    leading = { RadioMark(selected) },
+)

@@ -13,7 +13,7 @@ enum class ShiftStatus(val raw: String) {
 
 fun shiftStamp(status: ShiftStatus): StampDescriptor = when (status) {
     ShiftStatus.IN_PROGRESS -> StampDescriptor("ממתין לתיעוד", StampTone.DRAFT)
-    ShiftStatus.DRAFT -> StampDescriptor("תועד חלקית", StampTone.PENDING)
+    ShiftStatus.DRAFT -> StampDescriptor("תועד חלקית", StampTone.PARTIAL)
     ShiftStatus.CLOSED -> StampDescriptor("נסגרה", StampTone.DONE)
 }
 
@@ -102,7 +102,9 @@ fun shiftFillButton(
     status: ShiftStatus,
     canManage: Boolean,
     today: String,
+    crewEditExpired: Boolean = false,
 ): ShiftFillButton = when {
+    !canManage && crewEditExpired -> ShiftFillButton.HIDDEN
     !canManage && isShiftFuture(shiftDate, today) -> ShiftFillButton.TOO_EARLY
     isShiftPendingLog(shiftDate, status, today) -> ShiftFillButton.ENABLED
     else -> ShiftFillButton.HIDDEN

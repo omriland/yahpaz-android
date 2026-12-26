@@ -107,11 +107,6 @@ fun <T> groupByShift(items: List<T>, shiftIdOf: (T) -> String?): List<ShiftGroup
     return blocks
 }
 
-fun shiftGroupPendingCaption(count: Int): String =
-    if (count == 1) "אירוע אחד לתעד" else "$count לתעד"
-
-fun shiftGroupShouldStartOpen(pendingCount: Int): Boolean = pendingCount > 0
-
 fun fuelNoteNeeded(openCount: Int): Boolean = openCount >= 3
 
 private val enToHe = mapOf(

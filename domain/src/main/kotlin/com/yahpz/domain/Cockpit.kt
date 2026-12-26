@@ -8,15 +8,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Mirrors web `COCKPIT_WINDOW_MS` — events created in the last two hours. */
-const val COCKPIT_WINDOW_MS = 2L * 60L * 60L * 1000L
+/** Mirrors web `COCKPIT_WINDOW_MS`: events created in the last five hours. */
+const val COCKPIT_WINDOW_MS = 5L * 60L * 60L * 1000L
 
 const val COCKPIT_TITLE = "הקוקפיט"
-const val COCKPIT_CAPTION = "אירועים פתוחים מהשעתיים האחרונות"
+const val COCKPIT_CAPTION = "אירועים פתוחים מחמש השעות האחרונות"
 const val COCKPIT_SEARCH_PLACEHOLDER = "אירוע, כביש, מיקום או אחמ״ש"
 const val COCKPIT_LOAD_FAILED = "טעינת המצב המבצעי נכשלה"
 const val COCKPIT_LOAD_FAILED_CAPTION = "בדקו את החיבור ונסו שוב."
-const val COCKPIT_EMPTY = "אין אירועים פתוחים מהשעתיים האחרונות."
+const val COCKPIT_EMPTY = "אין אירועים פתוחים מחמש השעות האחרונות."
 const val COCKPIT_NO_RESULTS = "לא נמצאו אירועים תואמים"
 const val COCKPIT_OPEN_MAPS = "ניווט למיקום"
 const val COCKPIT_NO_LOCATION = "אין מיקום לפתיחה במפות"
@@ -118,12 +118,6 @@ fun cockpitReelLead(fullName: String?, callsign: String?): CockpitLead? {
     if (name.isEmpty() && sign.isEmpty()) return null
     return CockpitLead(fullName = name, callsign = sign)
 }
-
-fun cockpitLeadDisplay(lead: CockpitLead?): String =
-    listOfNotNull(
-        lead?.fullName?.takeIf { it.isNotEmpty() },
-        lead?.callsign?.takeIf { it.isNotEmpty() },
-    ).joinToString(" · ")
 
 fun cockpitEventStillOpenOnMap(responders: List<CockpitResponderInput>): Boolean {
     if (responders.isEmpty()) return true

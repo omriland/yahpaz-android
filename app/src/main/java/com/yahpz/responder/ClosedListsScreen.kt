@@ -1,25 +1,17 @@
 package com.yahpz.responder
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,9 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.yahpz.domain.BROADCAST_CAPTION
-import com.yahpz.domain.BROADCAST_TITLE
 import com.yahpz.domain.CLOSED_LISTS
 import com.yahpz.domain.CLOSED_LISTS_SEARCH_PLACEHOLDER
 import com.yahpz.domain.CLOSED_LISTS_TITLE
@@ -49,9 +40,7 @@ import com.yahpz.domain.CLOSED_LIST_REMOVE
 import com.yahpz.domain.CLOSED_LIST_SYSTEM_BADGE
 import com.yahpz.domain.CLOSED_LIST_UPDATED
 import com.yahpz.domain.ClosedListItem
-import com.yahpz.domain.ClosedListKey
 import com.yahpz.domain.ClosedListMutationResult
-import com.yahpz.domain.SETTINGS_LIST_GROUP_LABEL
 import com.yahpz.domain.SYSTEM_DISTRICT_LOCKED_ERROR
 import com.yahpz.domain.StampTone
 import com.yahpz.domain.canMutateClosedListItem
@@ -64,11 +53,10 @@ private sealed class ClosedListEditor {
     data class Edit(val item: ClosedListItem) : ClosedListEditor()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClosedListsScreen(app: AppModel, onBack: (() -> Unit)? = null) {
+fun ClosedListsScreen(app: AppModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var selectedKey by remember { mutableStateOf<ClosedListKey?>(null) }
+    var selectedKey by remember { mutableStateOf(CLOSED_LISTS.first().key) }
     var items by remember { mutableStateOf<List<ClosedListItem>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
@@ -80,221 +68,109 @@ fun ClosedListsScreen(app: AppModel, onBack: (() -> Unit)? = null) {
     var formError by remember { mutableStateOf<String?>(null) }
     var actionItem by remember { mutableStateOf<ClosedListItem?>(null) }
 
-    BackHandler(enabled = selectedKey != null) {
-        selectedKey = null
-        editor = null
-        banner = null
-        query = ""
-        actionItem = null
-    }
-
     LaunchedEffect(selectedKey, reloadKey) {
-        val key = selectedKey ?: run {
-            items = null
-            failed = false
-            return@LaunchedEffect
-        }
         items = null
         failed = false
         banner = null
         editor = null
-        runCatching { YahpazAPI.fetchClosedListItems(key) }
+        runCatching { YahpazAPI.fetchClosedListItems(selectedKey) }
             .onSuccess { items = it }
             .onFailure { failed = true }
     }
 
-    val meta = selectedKey?.let { closedListMeta(it) }
+    val meta = closedListMeta(selectedKey)
     val filtered = filterClosedListItems(items.orEmpty(), query)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FieldTheme.page)
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (selectedKey == null) {
-            if (onBack != null) {
-                ToolsBackRow("הגדרות", onBack)
-            } else {
-                Text("הגדרות", style = TypeScale.title, color = FieldTheme.textPrimary)
-            }
-            Text(SETTINGS_LIST_GROUP_LABEL, style = TypeScale.label, color = FieldTheme.textSecondary)
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CLOSED_LISTS.forEach { list ->
-                    ClosedListPaneCard(
-                        title = list.label,
-                        caption = list.description,
-                        onClick = { selectedKey = list.key },
-                    )
+    val startCreate = {
+        banner = null
+        formError = null
+        draftName = ""
+        editor = ClosedListEditor.Create
+    }
+    val save: () -> Unit = {
+        val key = selectedKey
+        val opened = editor
+        if (opened != null) {
+            scope.launch {
+                saving = true
+                formError = null
+                val result = when (opened) {
+                    ClosedListEditor.Create -> YahpazAPI.createClosedListItem(key, draftName)
+                    is ClosedListEditor.Edit -> YahpazAPI.updateClosedListItem(key, opened.item.id, draftName)
                 }
-                Text(
-                    "תפוצה",
-                    style = TypeScale.label,
-                    color = FieldTheme.textSecondary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                ClosedListPaneCard(
-                    title = BROADCAST_TITLE,
-                    caption = BROADCAST_CAPTION,
-                    onClick = { app.setToolsDestination(ToolsDestination.BROADCAST) },
-                )
-                Spacer(Modifier.height(24.dp))
+                when (result) {
+                    is ClosedListMutationResult.Ok -> {
+                        val done = if (opened is ClosedListEditor.Create) CLOSED_LIST_CREATED else CLOSED_LIST_UPDATED
+                        app.showToast(done, StampTone.DONE)
+                        editor = null
+                        reloadKey += 1
+                    }
+                    is ClosedListMutationResult.Err -> formError = result.error
+                }
+                saving = false
             }
-        } else {
-            ToolsBackRow(meta?.label ?: CLOSED_LISTS_TITLE) {
-                selectedKey = null
-                editor = null
-                banner = null
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+        val key = selectedKey
+        ScreenBar(CLOSED_LISTS_TITLE, onBack = onBack) {
+            YzIconButton(YzIcons.Plus, CLOSED_LIST_ADD, onClick = startCreate)
+        }
+        UnderlineTabs(
+            labels = CLOSED_LISTS.map { it.label },
+            selected = CLOSED_LISTS.indexOf(meta),
+            onSelect = {
                 query = ""
-            }
-            meta?.description?.let { description ->
-                Text(description, style = TypeScale.caption, color = FieldTheme.textMuted)
-            }
-            SearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = CLOSED_LISTS_SEARCH_PLACEHOLDER,
-            )
-            GhostButton(
-                title = CLOSED_LIST_ADD,
-                enabled = editor == null,
-                onClick = {
-                    banner = null
-                    formError = null
-                    draftName = ""
-                    editor = ClosedListEditor.Create
-                },
-            )
-            banner?.let {
-                Text(it, style = TypeScale.caption, color = FieldTheme.accent)
-            }
-            when {
-                items == null && !failed -> LoadingBlock("טוען רשימה…")
-                failed -> EmptyState(
-                    title = CLOSED_LIST_LOAD_FAILED,
-                    caption = CLOSED_LIST_LOAD_FAILED_CAPTION,
-                    actionTitle = "רענון",
-                    onAction = { reloadKey += 1 },
-                )
-                items != null && items!!.isEmpty() && editor !is ClosedListEditor.Create -> EmptyState(
-                    title = CLOSED_LIST_EMPTY,
-                    actionTitle = CLOSED_LIST_ADD,
-                    onAction = {
-                        formError = null
-                        draftName = ""
-                        editor = ClosedListEditor.Create
-                    },
-                )
-                items != null && filtered.isEmpty() && editor == null -> EmptyState(
-                    title = if (query.isBlank()) CLOSED_LIST_EMPTY else CLOSED_LIST_NO_RESULTS,
-                    actionTitle = if (query.isBlank()) null else "ניקוי חיפוש",
-                    onAction = if (query.isBlank()) null else ({ query = "" }),
-                )
-                else -> Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (editor is ClosedListEditor.Create) {
-                        ClosedListInlineEditor(
-                            draftName = draftName,
-                            onDraftChange = { draftName = it },
-                            formError = formError,
-                            saving = saving,
-                            onSave = {
-                                val key = selectedKey ?: return@ClosedListInlineEditor
-                                scope.launch {
-                                    saving = true
-                                    formError = null
-                                    when (val result = YahpazAPI.createClosedListItem(key, draftName)) {
-                                        is ClosedListMutationResult.Ok -> {
-                                            app.showToast(CLOSED_LIST_CREATED, StampTone.DONE)
-                                            editor = null
-                                            draftName = ""
-                                            reloadKey += 1
-                                        }
-                                        is ClosedListMutationResult.Err -> formError = result.error
-                                    }
-                                    saving = false
-                                }
-                            },
-                            onCancel = {
-                                editor = null
-                                draftName = ""
-                                formError = null
-                            },
-                        )
-                    }
-                    filtered.forEach { item ->
-                        val key = selectedKey!!
-                        val editing = editor is ClosedListEditor.Edit &&
-                            (editor as ClosedListEditor.Edit).item.id == item.id
-                        if (editing) {
-                            ClosedListInlineEditor(
-                                draftName = draftName,
-                                onDraftChange = { draftName = it },
-                                formError = formError,
-                                saving = saving,
-                                onSave = {
-                                    scope.launch {
-                                        saving = true
-                                        formError = null
-                                        when (
-                                            val result = YahpazAPI.updateClosedListItem(key, item.id, draftName)
-                                        ) {
-                                            is ClosedListMutationResult.Ok -> {
-                                                app.showToast(CLOSED_LIST_UPDATED, StampTone.DONE)
-                                                editor = null
-                                                draftName = ""
-                                                reloadKey += 1
-                                            }
-                                            is ClosedListMutationResult.Err -> formError = result.error
-                                        }
-                                        saving = false
-                                    }
-                                },
-                                onCancel = {
-                                    editor = null
-                                    draftName = ""
-                                    formError = null
-                                },
-                            )
-                        } else {
-                            ClosedListItemRow(
-                                item = item,
-                                locked = !canMutateClosedListItem(key, item),
-                                onClick = {
-                                    if (!canMutateClosedListItem(key, item)) {
-                                        app.showToast(SYSTEM_DISTRICT_LOCKED_ERROR, StampTone.PENDING)
-                                    } else {
-                                        actionItem = item
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(24.dp))
+                selectedKey = CLOSED_LISTS[it].key
+            },
+        )
+        ClosedListContent(
+            description = meta.description,
+            items = items,
+            filtered = filtered,
+            failed = failed,
+            banner = banner,
+            query = query,
+            onQuery = { query = it },
+            isLocked = { !canMutateClosedListItem(key, it) },
+            onItem = { item ->
+                if (canMutateClosedListItem(key, item)) {
+                    actionItem = item
+                } else {
+                    app.showToast(SYSTEM_DISTRICT_LOCKED_ERROR, StampTone.PENDING)
                 }
+            },
+            onAdd = startCreate,
+            onRetry = { reloadKey += 1 },
+        )
+    }
+
+    editor?.let { opened ->
+        AdaptiveBottomSheet(onDismissRequest = { if (!saving) editor = null }) {
+            SheetBody(if (opened is ClosedListEditor.Create) CLOSED_LIST_ADD else CLOSED_LIST_EDIT) {
+                FormField(
+                    label = CLOSED_LIST_NAME_LABEL,
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    error = formError,
+                    enabled = !saving,
+                    imeAction = ImeAction.Done,
+                    onSubmit = save,
+                )
+                PrimaryButton(title = "שמירה", busy = saving, onClick = save)
+                GhostButton(title = "ביטול", enabled = !saving, onClick = { editor = null })
             }
         }
     }
 
     actionItem?.let { opened ->
-        val key = selectedKey ?: return@let
+        val key = selectedKey
         AdaptiveBottomSheet(onDismissRequest = { actionItem = null }) {
-            Column(
-                Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(opened.name, style = TypeScale.section, color = FieldTheme.textPrimary)
+            SheetBody(opened.name) {
                 GhostButton(
                     title = CLOSED_LIST_EDIT,
+                    icon = YzIcons.Edit,
                     onClick = {
                         actionItem = null
                         formError = null
@@ -304,6 +180,8 @@ fun ClosedListsScreen(app: AppModel, onBack: (() -> Unit)? = null) {
                 )
                 GhostButton(
                     title = CLOSED_LIST_REMOVE,
+                    danger = true,
+                    icon = YzIcons.Trash,
                     onClick = {
                         scope.launch {
                             when (val result = YahpazAPI.deleteClosedListItem(key, opened.id)) {
@@ -324,64 +202,53 @@ fun ClosedListsScreen(app: AppModel, onBack: (() -> Unit)? = null) {
                         }
                     },
                 )
-                TextButton(onClick = { actionItem = null }, modifier = Modifier.align(Alignment.End)) {
-                    Text("סגירה", color = FieldTheme.accent)
-                }
             }
         }
     }
 }
 
 @Composable
-private fun ClosedListPaneCard(title: String, caption: String?, onClick: () -> Unit) {
-    FieldCard(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clickable(onClick = onClick),
+internal fun ClosedListContent(
+    description: String?,
+    /** Null until the list arrived. */
+    items: List<ClosedListItem>?,
+    filtered: List<ClosedListItem>,
+    failed: Boolean,
+    banner: String?,
+    query: String,
+    onQuery: (String) -> Unit,
+    isLocked: (ClosedListItem) -> Boolean,
+    onItem: (ClosedListItem) -> Unit,
+    onAdd: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = TypeScale.section, color = FieldTheme.textPrimary)
-                if (!caption.isNullOrBlank()) {
-                    Text(caption, style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
+        item {
+            Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SearchField(query, onQuery, CLOSED_LISTS_SEARCH_PLACEHOLDER)
+                description?.let { Text(it, style = TypeScale.meta, color = FieldTheme.textSecondary) }
+                banner?.let { NoteBox(it, tone = NoteTone.WARN) }
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                contentDescription = null,
-                tint = FieldTheme.accent,
-            )
         }
-    }
-}
-
-@Composable
-private fun ClosedListItemRow(item: ClosedListItem, locked: Boolean, onClick: () -> Unit) {
-    FieldCard(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(item.name, style = TypeScale.body, color = FieldTheme.textPrimary)
-                if (locked) {
-                    Text(CLOSED_LIST_SYSTEM_BADGE, style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
+        when {
+            failed -> item {
+                EmptyState(CLOSED_LIST_LOAD_FAILED, caption = CLOSED_LIST_LOAD_FAILED_CAPTION, actionTitle = "ניסיון נוסף", onAction = onRetry)
             }
-            if (!locked) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                    contentDescription = null,
-                    tint = FieldTheme.accent,
+            items == null -> item { LoadingBlock("טוען רשימה…") }
+            items.isEmpty() -> item { EmptyState(CLOSED_LIST_EMPTY, actionTitle = CLOSED_LIST_ADD, onAction = onAdd) }
+            filtered.isEmpty() -> item {
+                EmptyState(CLOSED_LIST_NO_RESULTS, actionTitle = "ניקוי חיפוש", onAction = { onQuery("") })
+            }
+            else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
+                ClosedListRow(
+                    item = item,
+                    query = query,
+                    locked = isLocked(item),
+                    onClick = { onItem(item) },
+                    modifier = Modifier.recordRules(first = index == 0, last = index == filtered.lastIndex),
                 )
             }
         }
@@ -389,35 +256,21 @@ private fun ClosedListItemRow(item: ClosedListItem, locked: Boolean, onClick: ()
 }
 
 @Composable
-private fun ClosedListInlineEditor(
-    draftName: String,
-    onDraftChange: (String) -> Unit,
-    formError: String?,
-    saving: Boolean,
-    onSave: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    FieldCard {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FormField(
-                label = CLOSED_LIST_NAME_LABEL,
-                value = draftName,
-                onValueChange = onDraftChange,
-                error = formError,
-                enabled = !saving,
-                onSubmit = onSave,
-            )
-            PrimaryButton(
-                title = if (saving) "שומר…" else "שמירה",
-                enabled = !saving,
-                busy = saving,
-                onClick = onSave,
-            )
-            GhostButton(
-                title = "ביטול",
-                enabled = !saving,
-                onClick = onCancel,
-            )
-        }
-    }
+private fun ClosedListRow(item: ClosedListItem, query: String, locked: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    RecordRow(
+        title = item.name,
+        modifier = modifier,
+        onClick = onClick,
+        highlight = query,
+        trailing = {
+            if (locked) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(YzIcons.Lock, contentDescription = null, tint = FieldTheme.textMuted, modifier = Modifier.size(16.dp))
+                    Text(CLOSED_LIST_SYSTEM_BADGE, style = TypeScale.meta, color = FieldTheme.textMuted)
+                }
+            } else {
+                Icon(YzIcons.Edit, contentDescription = null, tint = FieldTheme.textMuted, modifier = Modifier.size(20.dp))
+            }
+        },
+    )
 }

@@ -1,0 +1,200 @@
+package com.yahpz.responder
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.yahpz.domain.REPORT_SPECS
+import com.yahpz.domain.ShiftPhase
+import com.yahpz.domain.israelToday
+import com.yahpz.domain.israelTodayDate
+import java.time.Instant
+import org.junit.After
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Every screen, drawn from made-up people and events, in the shapes a phone can take and at night.
+ * A screen that crashes in one of them fails here; the pictures are for the eye, in build/outputs/roborazzi/gallery/.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class ScreenGalleryTest(private val shape: String, private val qualifiers: String, private val night: Boolean) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun shapes() = listOf(
+            arrayOf("phone", "he-w412dp-h892dp-xhdpi", false),
+            arrayOf("night", "he-w412dp-h892dp-xhdpi", true),
+            arrayOf("small", "he-w320dp-h640dp-xhdpi", false),
+            arrayOf("sideways", "he-w891dp-h411dp-land-xhdpi", false),
+            arrayOf("unfolded", "he-w673dp-h841dp-xhdpi", false),
+            arrayOf("tablet", "he-w1280dp-h800dp-land-xhdpi", false),
+        )
+    }
+
+    @get:Rule(order = 0)
+    val screenShape = object : ExternalResource() {
+        override fun before() {
+            assumeTrue("screenshot tests run on the debug variant", BuildConfig.DEBUG)
+            System.setProperty("roborazzi.test.record", "true")
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            YahpazAPI.fakeSignedInSession = FakeSignedInSession(GalleryFixtures.ME, GalleryFixtures.profile, listOf("admin"))
+        }
+    }
+
+    @get:Rule(order = 1)
+    val compose = createComposeRule()
+
+    @After
+    fun signOut() {
+        YahpazAPI.fakeSignedInSession = null
+    }
+
+    private val app = AppModel()
+    private val volunteer = GalleryFixtures.volunteer()
+    private val lead = GalleryFixtures.lead()
+
+    private fun shoot(name: String, content: @Composable () -> Unit) {
+        compose.setContent {
+            YahpazTheme(night = night) { Box(Modifier.fillMaxSize().background(FieldTheme.page)) { content() } }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/gallery/$name-$shape.png")
+    }
+
+    private fun shootMain(name: String, ui: AppUiState) = shoot(name) { MainScreens(app, ui) }
+
+    private fun shootPage(name: String, title: String, content: @Composable () -> Unit) = shoot(name) {
+        Column {
+            ScreenBar(title, onBack = {})
+            content()
+        }
+    }
+
+    // ---------- tabs ----------
+
+    @Test fun today() = shootMain("01-today", volunteer)
+
+    @Test fun todayOnShift() = shootMain("02-today-on-shift", volunteer.copy(currentShift = GalleryFixtures.currentShift()))
+
+    @Test fun myEvents() = shootMain("03-my-events", volunteer.copy(tab = AppTab.INBOX))
+
+    @Test fun unitEvents() = shootMain("04-unit-events", lead.copy(tab = AppTab.UNIT_EVENTS))
+
+    @Test fun myShifts() = shootMain("05-my-shifts", volunteer.copy(tab = AppTab.SHIFTS))
+
+    @Test fun unitShifts() = shootMain("06-unit-shifts", lead.copy(tab = AppTab.UNIT_SHIFTS))
+
+    @Test fun contacts() = shootMain("07-contacts", volunteer.copy(tab = AppTab.CONTACTS))
+
+    @Test fun more() = shootMain("08-more", lead.copy(tab = AppTab.MORE))
+
+    @Test fun profile() =
+        shootMain("09-profile", volunteer.copy(tab = AppTab.MORE, toolsDestination = ToolsDestination.PROFILE))
+
+    // ---------- records ----------
+
+    @Test fun eventForVolunteer() = shoot("10-event-volunteer") {
+        EventDetailScreen("mine-open", volunteer, GalleryFixtures.eventActions)
+    }
+
+    @Test fun eventForLead() = shoot("11-event-lead") { EventDetailScreen("e1", lead, GalleryFixtures.eventActions) }
+
+    @Test fun eventBesideTheList() = shoot("12-event-beside-list") {
+        ListDetailLayout(
+            layout = currentAdaptiveLayout(),
+            detailPane = { EventDetailScreen("e1", lead, GalleryFixtures.eventActions, besideList = true) },
+            onCloseDetail = {},
+            list = { UnitEventsContent(lead, UnitEventsFixtures.noOpActions, israelTodayDate()) },
+        )
+    }
+
+    @Test fun liveShift() = shootPage("13-live-shift", "משמרת בוקר") {
+        LiveShiftContent(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions())
+    }
+
+    // ---------- forms ----------
+
+    @Test fun newEvent() = shootMain("20-new-event", lead.copy(toolsDestination = ToolsDestination.NEW_EVENT))
+
+    @Test fun newShift() = shootMain("21-new-shift", lead.copy(toolsDestination = ToolsDestination.NEW_SHIFT))
+
+    @Test fun broadcast() = shootMain("22-broadcast", lead.copy(toolsDestination = ToolsDestination.BROADCAST))
+
+    // ---------- management ----------
+
+    @Test fun cockpit() = shootPage("30-cockpit", "קוקפיט") {
+        CockpitContent(GalleryFixtures.cockpitEvents(), failed = false, query = "", onQuery = {}, now = Instant.now(), onOpen = {}, onReload = {})
+    }
+
+    @Test fun reportCatalog() = shootMain("31-reports", lead.copy(toolsDestination = ToolsDestination.REPORT_CATALOG))
+
+    @Test fun report() = shootPage("32-report", REPORT_SPECS.first().title) {
+        ReportContent(
+            ui = lead.copy(reportRows = GalleryFixtures.reportRows),
+            spec = REPORT_SPECS.first(),
+            range = ReportRange(israelToday(), israelToday(), error = null),
+            onRange = { _, _ -> },
+            query = "",
+            onQuery = {},
+            onLoad = {},
+            openRow = { {} },
+        )
+    }
+
+    @Test fun fuelQuarter() = shootPage("33-fuel", "החזר דלק") {
+        FuelQuarterContent(lead.copy(fuelQuarter = GalleryFixtures.fuel), 2026, 4, { _, _ -> }, "", {}, {})
+    }
+
+    @Test fun users() = shootMain("34-users", lead.copy(toolsDestination = ToolsDestination.ADMIN_USERS))
+
+    @Test fun closedLists() = shootMain("35-lists", lead.copy(toolsDestination = ToolsDestination.CLOSED_LISTS))
+
+    @Test fun closedList() = shootPage("36-list", "סוגי אירוע") {
+        ClosedListContent(null, GalleryFixtures.listItems, GalleryFixtures.listItems, false, null, "", {}, { false }, {}, {}, {})
+    }
+
+    @Test fun plateScan() = shoot("37-plate-scan") {
+        Box(Modifier.fillMaxSize().background(Color.DarkGray)) {
+            PlateScanFrame("מחפש לוחית", plate = null, cameraAction = null, onCamera = {}, onClose = {})
+        }
+    }
+
+    // ---------- outside the tabs ----------
+
+    @Test fun signIn() = shoot("40-sign-in") {
+        LoginScreen(false, null, "", "", LoginMode.SIGNIN, {}, {}, {}, {}, {})
+    }
+
+    @Test fun signInRefused() = shoot("41-sign-in-refused") {
+        LoginScreen(false, "המייל או הסיסמה שגויים.", "noam@example.com", "secret", LoginMode.SIGNIN, {}, {}, {}, {}, {})
+    }
+
+    @Test fun forcedUpdate() = shoot("42-forced-update") {
+        ForceUpdateScreen(ForceUpdateRequired("יש גרסה חדשה של אבן דרך. צריך לעדכן כדי להמשיך.", "https://example.com/a.apk"), false) {}
+    }
+
+    @Test fun optionalUpdate() = shoot("43-optional-update") {
+        OptionalUpdateSheet(OptionalUpdateAvailable("יש גרסה חדשה של אבן דרך.", "https://example.com/a.apk", 82, "0.3.68")) {}
+    }
+
+    @Test fun newPassword() = shoot("44-new-password") { NewPasswordScreen(app) }
+
+    @Test fun feedback() = shoot("45-feedback") { FeedbackSheet({}, { _, _, _, _, _ -> null }) }
+
+    @Test fun viewAsRole() = shoot("46-view-as-role") { RolePreviewSheet({}, {}) }
+}

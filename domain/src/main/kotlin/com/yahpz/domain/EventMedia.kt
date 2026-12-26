@@ -7,19 +7,23 @@ const val EVENT_MEDIA_CAP_ERROR = "ניתן לצרף עד 20 תמונות וסר
 const val EVENT_MEDIA_CAPTION_ERROR = "התיאור קצר עד 200 תווים."
 const val EVENT_MEDIA_BAD_TYPE = "לא ניתן להעלות קובץ זה. בחרו תמונה או סרטון."
 const val EVENT_MEDIA_TOO_LARGE = "הקובץ גדול מדי. בחרו תמונה אחרת."
+const val EVENT_MEDIA_ORIGINAL_TOO_LARGE = "הקובץ גדול מדי. ניתן לצרף תמונה עד 50MB."
+const val EVENT_MEDIA_RAW_UNSUPPORTED = "קובץ RAW אינו נתמך. בחרו את תמונת ה-JPEG שנשמרה לצידו."
 const val EVENT_MEDIA_COMPRESS_FAIL = "לא הצלחנו לדחוס את התמונה. נסו תמונה אחרת."
 const val EVENT_MEDIA_HEIC_FAIL =
     "לא הצלחנו לקרוא את התמונה. שמרו כ-JPEG או PNG ונסו שוב."
 const val EVENT_MEDIA_NETWORK = "ההעלאה נכשלה. נסו שוב."
+const val EVENT_MEDIA_LOAD_FAILED = "לא הצלחנו לטעון את התמונות."
+const val EVENT_MEDIA_TAKE_PHOTO = "צילום תמונה"
+const val EVENT_MEDIA_FROM_GALLERY = "מהגלריה"
+const val EVENT_MEDIA_CAMERA_DENIED = "אין הרשאה למצלמה. אשרו אותה בהגדרות הטלפון, או בחרו תמונה מהגלריה."
 const val EVENT_MEDIA_CAMERA_FAILED = "לא הצלחנו לפתוח את המצלמה."
 const val EVENT_MEDIA_TITLE = "מדיה"
 /** Paperclip mark on the unit Events list when an event has media. */
 const val EVENT_ATTACHMENT_LABEL = "יש תמונה מצורפת"
 const val EVENT_MEDIA_EMPTY = "אין תמונות או סרטונים לאירוע זה."
-const val EVENT_MEDIA_ADDED = "התמונה נוספה"
 const val EVENT_MEDIA_UPDATED = "התמונה עודכנה"
 const val EVENT_MEDIA_DELETED = "התמונה נמחקה"
-const val EVENT_MEDIA_VIDEO_ADDED = "הסרטון נוסף"
 const val EVENT_MEDIA_VIDEO_DELETED = "הסרטון נמחק"
 const val EVENT_MEDIA_VIDEO_TOO_LARGE = "הסרטון ארוך מדי. ניתן לצרף סרטון קצר, עד 25MB."
 const val EVENT_MEDIA_VIDEO_MAX_BYTES = 25L * 1024 * 1024
@@ -65,6 +69,7 @@ data class EventMediaPlateOption(
     /** Set on saved rows: whose report the row belongs to (personal fill) or the event (shift-born). */
     val eventResponderId: String? = null,
     val eventId: String? = null,
+    val plateType: PlateType = PlateType.DEFAULT,
 )
 
 data class EventMediaBands(
@@ -203,8 +208,8 @@ fun mapEventMediaError(message: String?): String {
 
 fun mediaPlateLabel(plate: EventMediaPlateOption): String {
     val caption = treatedPlateCaption(model = plate.model, color = plate.color)
-    val plateLabel = formatPlate(plate.plateNumber)
-    return if (caption != null) "$plateLabel $caption" else plateLabel
+    val number = plateLabel(plate.plateType, plate.plateNumber)
+    return if (caption != null) "$number $caption" else number
 }
 
 const val EVENT_MEDIA_PLATES_TITLE = "רכבים בתמונה"

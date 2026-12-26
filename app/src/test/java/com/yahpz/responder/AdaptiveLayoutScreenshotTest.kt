@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -22,8 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yahpz.domain.MOBILE_MORE_LABEL
-import com.yahpz.domain.MobileNavEntry
+import com.yahpz.domain.MainDestination
+import com.yahpz.domain.NavigationStyle
 import com.yahpz.domain.adaptiveLayoutFor
+import com.yahpz.domain.mainDestinations
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -53,7 +59,7 @@ class PhoneLayoutScreenshotTest {
 
     @Test
     fun mainTabsKeepTheBottomBarOnAPhone() {
-        compose.setContent { YahpazTestTheme { NavigationFixture() } }
+        compose.setContent { YahpazTheme { NavigationFixture() } }
         compose.waitForIdle()
         compose.onNodeWithTag(BOTTOM_BAR_TAG).assertIsDisplayed()
         compose.onNodeWithTag(NAVIGATION_RAIL_TAG).assertDoesNotExist()
@@ -62,20 +68,17 @@ class PhoneLayoutScreenshotTest {
     }
 
     @Test
-    fun eventsListOpensDetailInASheetOnAPhone() {
-        compose.setContent { YahpazTestTheme { EventsFixture() } }
+    fun aPhoneDrawsTheListAlone() {
+        compose.setContent { YahpazTheme { EventsFixture() } }
         compose.waitForIdle()
         compose.onNodeWithText("מחלף לטרון", substring = true).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(DETAIL_PANE_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(DETAIL_SHEET_TAG).assertIsDisplayed()
-        compose.onNodeWithText(DETAIL_SHEET_TITLE).assertIsDisplayed()
-        compose.onRoot().captureRoboImage("$LAYOUT_OUT/phone-events-detail.png")
     }
 
     @Test
     fun formFillsTheWidthOnAPhone() {
-        compose.setContent { YahpazTestTheme { FormFixture() } }
+        compose.setContent { YahpazTheme { FormFixture() } }
         compose.waitForIdle()
         val width = compose.onNodeWithTag(CAPPED_CONTENT_TAG).getUnclippedBoundsInRoot().width
         assertEquals(411f, width.value, 1f)
@@ -95,25 +98,24 @@ class FoldLayoutScreenshotTest {
 
     @Test
     fun mainTabsUseTheRailInsteadOfTheBottomBar() {
-        compose.setContent { YahpazTestTheme { NavigationFixture() } }
+        compose.setContent { YahpazTheme { NavigationFixture() } }
         compose.waitForIdle()
         compose.onNodeWithTag(NAVIGATION_RAIL_TAG).assertIsDisplayed()
         compose.onNodeWithTag(BOTTOM_BAR_TAG).assertDoesNotExist()
-        compose.onNodeWithText(MOBILE_MORE_LABEL).assertIsDisplayed()
         compose.assertMainTabLabelsDisplayed()
         compose.onRoot().captureRoboImage("$LAYOUT_OUT/fold-main-tabs.png")
     }
 
     @Test
-    fun eventsListShowsTheOpenedEventBesideItInsteadOfASheet() {
-        compose.setContent { YahpazTestTheme { EventsFixture() } }
+    fun eventsListShowsTheOpenedEventBesideIt() {
+        compose.setContent { YahpazTheme { EventsFixture() } }
         compose.waitForIdle()
         compose.onNodeWithTag(DETAIL_PANE_TAG).assertDoesNotExist()
         compose.onNodeWithText("מחלף לטרון", substring = true).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(DETAIL_PANE_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LIST_PANE_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(DETAIL_SHEET_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(EVENT_DETAIL_TAG).assertIsDisplayed()
         val list = compose.onNodeWithTag(LIST_PANE_TAG).getUnclippedBoundsInRoot()
         val detail = compose.onNodeWithTag(DETAIL_PANE_TAG).getUnclippedBoundsInRoot()
         assertEquals(360f, list.width.value, 8f)
@@ -123,7 +125,7 @@ class FoldLayoutScreenshotTest {
 
     @Test
     fun formIsCappedNearSixHundredAndCentred() {
-        compose.setContent { YahpazTestTheme { FormFixture() } }
+        compose.setContent { YahpazTheme { FormFixture() } }
         compose.waitForIdle()
         val bounds = compose.onNodeWithTag(CAPPED_CONTENT_TAG).getUnclippedBoundsInRoot()
         assertTrue("capped near 600dp, was ${bounds.width}", bounds.width.value in 560f..640f)
@@ -136,9 +138,7 @@ class FoldLayoutScreenshotTest {
 
 private const val LAYOUT_OUT = "build/outputs/roborazzi"
 private const val CAPPED_CONTENT_TAG = "capped-content"
-private const val DETAIL_SHEET_TAG = "unit-event-detail-sheet"
-private const val DETAIL_SHEET_TITLE = "פרטי האירוע"
-private val MAIN_TAB_LABELS = listOf("האירועים שלי", "המשמרות שלי", "אירועי היחידה", "אנשי קשר")
+private val MAIN_TAB_LABELS = listOf("היום", "אירועים", "משמרות", "אנשי קשר", MOBILE_MORE_LABEL)
 
 private fun assertPanesSideBySide(listLeft: Float, listRight: Float, detailLeft: Float, detailRight: Float) {
     val detailBeforeList = detailRight <= listLeft + 1f
@@ -168,20 +168,15 @@ private fun currentLayout() = adaptiveLayoutFor(LocalConfiguration.current.scree
 
 @Composable
 private fun NavigationFixture() {
-    val entries = listOf(
-        MobileNavEntry("mine", "האירועים שלי"),
-        MobileNavEntry("my_shifts", "המשמרות שלי"),
-        MobileNavEntry("users", "אירועי היחידה"),
-        MobileNavEntry("contacts", "אנשי קשר"),
-    )
-    AdaptiveNavigationScaffold(
-        layout = currentLayout(),
-        entries = entries,
-        selectedView = "mine",
-        showMore = true,
-        onSelectView = {},
-        onOpenMore = {},
-        floatingActionButton = {},
+    val layout = currentLayout()
+    MainNavigation(
+        layout = layout,
+        destinations = mainDestinations(listOf("responder"), onRail = layout.navigation == NavigationStyle.RAIL),
+        selected = MainDestination.EVENTS,
+        onSelect = {},
+        profile = ProfileEntry("עמרי לנדמן", onOpen = {}),
+        onShift = null,
+        create = null,
     ) {
         Box(Modifier.fillMaxSize().background(FieldTheme.page)) { Text("תוכן") }
     }
@@ -189,11 +184,13 @@ private fun NavigationFixture() {
 
 @Composable
 private fun EventsFixture() {
-    UnitEventsContent(
-        ui = UnitEventsFixtures.leadState(),
-        actions = UnitEventsFixtures.noOpActions,
-        today = UnitEventsFixtures.TODAY,
+    var openId by remember { mutableStateOf<String?>(null) }
+    val ui = UnitEventsFixtures.leadState()
+    ListDetailLayout(
         layout = currentLayout(),
+        detailPane = openId?.let { id -> { EventDetailScreen(id, ui, UnitEventsFixtures.detailActions, besideList = true) } },
+        onCloseDetail = { openId = null },
+        list = { UnitEventsContent(ui, UnitEventsFixtures.actions(onOpen = { openId = it }), today = UnitEventsFixtures.TODAY) },
     )
 }
 

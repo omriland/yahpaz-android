@@ -2,24 +2,21 @@ package com.yahpz.responder
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.ParticipationStatus
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,9 +26,6 @@ import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Instant
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 /**
  * Renders the leaders' events tab from fixtures, no backend. Writes PNGs to
@@ -90,31 +84,12 @@ class UnitEventsScreenshotTest {
     }
 
     private fun render(ui: AppUiState) {
-        compose.setContent { YahpazTestTheme { Box(Modifier.fillMaxSize()) { UnitEventsContent(ui, UnitEventsFixtures.noOpActions, today = UnitEventsFixtures.TODAY) } } }
+        compose.setContent { YahpazTheme { Box(Modifier.fillMaxSize()) { UnitEventsContent(ui, UnitEventsFixtures.noOpActions, today = UnitEventsFixtures.TODAY) } } }
         compose.waitForIdle()
     }
 
     companion object {
         const val OUT = "build/outputs/roborazzi"
-    }
-}
-
-/** Same theme MainActivity applies: RTL, light Field palette, Plex type. */
-@Composable
-fun YahpazTestTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        MaterialTheme(
-            colorScheme = lightColorScheme(
-                primary = FieldTheme.accent,
-                onPrimary = FieldTheme.textOnAccent,
-                background = FieldTheme.page,
-                surface = FieldTheme.raised,
-                onBackground = FieldTheme.textPrimary,
-                onSurface = FieldTheme.textPrimary,
-            ),
-            typography = yahpazTypography(),
-            content = content,
-        )
     }
 }
 
@@ -284,17 +259,34 @@ object UnitEventsFixtures {
         showShiftEvents = true,
     )
 
-    val noOpActions = UnitEventsActions(
+    val noOpActions = actions()
+
+    fun actions(onOpen: (String) -> Unit = {}) = UnitEventsActions(
         reload = {},
         setShowShiftEvents = {},
         setShowOlderUnitEvents = {},
         setShowOthersCreatedEvents = {},
         addToMyActive = {},
         removeFromMyActive = {},
-        openEditEvent = {},
-        openFill = {},
-        deleteEvent = { null },
+        openEvent = onOpen,
         showToast = { _, _ -> },
-        loadDetailResponders = { error("no backend in screenshot tests") },
+        setQuery = {},
+    )
+
+    val detailActions = EventDetailActions(
+        close = {},
+        edit = {},
+        fill = {},
+        delete = { null },
+        addToMyActive = {},
+        removeFromMyActive = {},
+        showToast = { _, _ -> },
+        loadResponders = { error("no backend in screenshot tests") },
+        enrichments = EnrichmentActions(
+            load = { emptyList() },
+            add = { _, _, _ -> null },
+            setGold = { _, _ -> },
+            imageUrl = { null },
+        ),
     )
 }

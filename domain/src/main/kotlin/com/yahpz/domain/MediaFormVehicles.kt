@@ -44,6 +44,7 @@ fun mediaVehicleOptions(
             model = vehicle.model,
             color = vehicle.color,
             logoSlug = vehicle.logoSlug,
+            plateType = vehicle.plateType,
         )
     }
 }

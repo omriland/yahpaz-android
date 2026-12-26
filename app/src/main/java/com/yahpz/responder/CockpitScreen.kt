@@ -1,26 +1,16 @@
 package com.yahpz.responder
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +29,7 @@ import com.yahpz.domain.COCKPIT_EMPTY
 import com.yahpz.domain.COCKPIT_LOAD_FAILED
 import com.yahpz.domain.COCKPIT_LOAD_FAILED_CAPTION
 import com.yahpz.domain.COCKPIT_MAPS_FAILED
+import com.yahpz.domain.COCKPIT_NEW_EVENT_TITLE
 import com.yahpz.domain.COCKPIT_NO_LOCATION
 import com.yahpz.domain.COCKPIT_NO_RESULTS
 import com.yahpz.domain.COCKPIT_OPEN_MAPS
@@ -47,18 +38,14 @@ import com.yahpz.domain.COCKPIT_TITLE
 import com.yahpz.domain.CockpitDeleteClick
 import com.yahpz.domain.CockpitDeleteViewer
 import com.yahpz.domain.StampTone
+import com.yahpz.domain.blocksAssignedVolunteerEdit
 import com.yahpz.domain.cockpitDeleteBlock
 import com.yahpz.domain.cockpitDeleteClick
 import com.yahpz.domain.cockpitDeleteHint
-import com.yahpz.domain.cockpitLeadDisplay
 import com.yahpz.domain.cockpitMapsOpenUris
 import com.yahpz.domain.cockpitOwnParticipation
-import com.yahpz.domain.cockpitReelDetail
-import com.yahpz.domain.cockpitReelLead
 import com.yahpz.domain.cockpitReelPlace
-import com.yahpz.domain.cockpitReelTitle
 import com.yahpz.domain.cockpitResponderSummary
-import com.yahpz.domain.cockpitWindowCountLabel
 import com.yahpz.domain.eventStamp
 import com.yahpz.domain.filterCockpitEventsByQuery
 import com.yahpz.domain.formatCockpitAge
@@ -66,9 +53,9 @@ import com.yahpz.domain.formatCockpitClock
 import com.yahpz.domain.mineFillCtaLabel
 import com.yahpz.domain.shouldShowCockpitDelete
 import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CockpitScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -112,70 +99,35 @@ fun CockpitScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     val byId = events.orEmpty().associateBy { it.id }
     val filtered = filteredInputs.mapNotNull { byId[it.id] }
 
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            refreshing = true
-            reloadKey += 1
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FieldTheme.page),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+        ScreenBar(COCKPIT_TITLE, sub = COCKPIT_CAPTION, onBack = onBack) {
+            if (ui.canManageUnit) {
+                YzIconButton(YzIcons.Map, "למפה", onClick = { app.setToolsDestination(ToolsDestination.MAP) })
+            }
+        }
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                reloadKey += 1
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            ToolsBackRow(COCKPIT_TITLE, onBack)
-            Text(COCKPIT_CAPTION, style = TypeScale.caption, color = FieldTheme.textMuted)
-            SearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = COCKPIT_SEARCH_PLACEHOLDER,
+            CockpitContent(
+                events = filtered.takeIf { events != null },
+                failed = failed,
+                query = query,
+                onQuery = { query = it },
+                now = now,
+                onOpen = { detail = it },
+                onReload = { reloadKey += 1 },
             )
-            when {
-                events == null && !failed -> LoadingBlock("טוען את הקוקפיט…")
-                failed && events.isNullOrEmpty() -> EmptyState(
-                    title = COCKPIT_LOAD_FAILED,
-                    caption = COCKPIT_LOAD_FAILED_CAPTION,
-                    actionTitle = "רענון",
-                    onAction = { reloadKey += 1 },
+            if (ui.canManageUnit) {
+                PrimaryCreateFab(
+                    label = COCKPIT_NEW_EVENT_TITLE,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    onClick = { app.setToolsDestination(ToolsDestination.NEW_EVENT) },
                 )
-                filtered.isEmpty() -> EmptyState(
-                    title = when {
-                        failed -> COCKPIT_LOAD_FAILED
-                        query.trim().isNotEmpty() -> COCKPIT_NO_RESULTS
-                        else -> COCKPIT_EMPTY
-                    },
-                    caption = if (failed) COCKPIT_LOAD_FAILED_CAPTION else null,
-                    actionTitle = when {
-                        failed -> "רענון"
-                        query.trim().isNotEmpty() -> "ניקוי חיפוש"
-                        else -> null
-                    },
-                    onAction = when {
-                        failed -> ({ reloadKey += 1 })
-                        query.trim().isNotEmpty() -> ({ query = "" })
-                        else -> null
-                    },
-                )
-                else -> Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        cockpitWindowCountLabel(filtered.size),
-                        style = TypeScale.caption,
-                        color = FieldTheme.textMuted,
-                    )
-                    filtered.forEach { event ->
-                        CockpitEventRow(event, now) { detail = event }
-                    }
-                    Spacer(Modifier.height(24.dp))
-                }
             }
         }
     }
@@ -204,67 +156,40 @@ fun CockpitScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             detail = null
             mapsError = null
         }) {
-            Column(
-                Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (current.freeze.isFrozen) {
-                            FrozenEventMark(current.freeze)
-                        }
-                        Text(
-                            cockpitReelTitle(current.policeEventId),
-                            style = TypeScale.section,
-                            color = FieldTheme.textPrimary,
-                        )
-                    }
-                    StampChip(stamp)
-                }
-                LedgerRow("שעה", formatCockpitClock(current.createdAt))
-                LedgerRow("גיל", formatCockpitAge(current.createdAt, now))
-                LedgerRow(
-                    "פרטים",
-                    cockpitReelDetail(
-                        current.eventType?.name,
-                        current.road?.name,
-                        current.location,
-                    ).orEmpty(),
+            SheetBody(title = null) {
+                RecordHead(
+                    title = current.eventType?.name ?: COCKPIT_NEW_EVENT_TITLE,
+                    meta = cockpitReelPlace(current.road?.name, current.location).orEmpty(),
+                    stamp = stamp,
                 )
-                LedgerRow("מיקום", cockpitReelPlace(current.road?.name, current.location).orEmpty())
-                EventLeadLedgerRows(current.shiftLead, current.secondaryLeads)
-                LedgerRow("מתנדבים", cockpitResponderSummary(input.responders))
-                if (current.locationLat != null && current.locationLng != null) {
-                    LedgerRow(
-                        "קואורדינטות",
-                        "${current.locationLat}, ${current.locationLng}",
-                    )
+                if (current.freeze.isFrozen) FrozenEventMark(current.freeze)
+                RecordGroup {
+                    Column(Modifier.padding(horizontal = 4.dp)) {
+                        LedgerRow("מספר אירוע", current.policeEventId.orEmpty())
+                        LedgerRow("שעה", formatCockpitClock(current.createdAt))
+                        LedgerRow("גיל", formatCockpitAge(current.createdAt, now))
+                        EventLeadLedgerRows(current.shiftLead, current.secondaryLeads)
+                        LedgerRow("מתנדבים", cockpitResponderSummary(input.responders))
+                        if (current.locationLat != null && current.locationLng != null) {
+                            LedgerRow(
+                                "קואורדינטות",
+                                "${current.locationLat}, ${current.locationLng}",
+                            )
+                        }
+                    }
                 }
                 mapsError?.let {
-                    Text(it, style = TypeScale.caption, color = FieldTheme.alert)
+                    NoteBox(it, tone = NoteTone.WARN)
                 }
                 GhostButton(
                     title = COCKPIT_OPEN_MAPS,
+                    icon = YzIcons.Navigate,
                     onClick = {
                         mapsError = null
                         if (mapUris.isEmpty()) {
                             mapsError = COCKPIT_NO_LOCATION
-                            app.showToast(COCKPIT_NO_LOCATION, StampTone.PENDING)
                         } else {
-                            val error = openExternalMaps(context, mapUris)
-                            if (error != null) {
-                                mapsError = error
-                                app.showToast(error, StampTone.PENDING)
-                            }
+                            if (!openFirstMap(context, mapUris)) mapsError = COCKPIT_MAPS_FAILED
                         }
                     },
                 )
@@ -279,7 +204,8 @@ fun CockpitScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                 }
                 if (ui.canManageUnit) {
                     PrimaryButton(
-                        title = "עריכה",
+                        title = if (current.responders.isEmpty()) "שיבוץ ועריכה" else "עריכה",
+                        icon = YzIcons.Edit,
                         onClick = {
                             if (current.blocksAssignedVolunteerEdit(ui.userId)) {
                                 assignedEditBlocked = true
@@ -332,15 +258,6 @@ fun CockpitScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                         }
                     },
                 )
-                TextButton(
-                    onClick = {
-                        detail = null
-                        mapsError = null
-                    },
-                    modifier = Modifier.align(Alignment.End),
-                ) {
-                    Text("סגירה", color = FieldTheme.accent)
-                }
             }
         }
     }
@@ -350,81 +267,77 @@ fun CockpitScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     }
 }
 
+/** The open events. [events] is null until the first answer. */
 @Composable
-private fun CockpitEventRow(
-    event: CockpitEventListItem,
+internal fun CockpitContent(
+    events: List<CockpitEventListItem>?,
+    failed: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
     now: Instant,
-    onOpen: () -> Unit,
+    onOpen: (CockpitEventListItem) -> Unit,
+    onReload: () -> Unit,
 ) {
-    val stamp = eventStamp(event.status)
-    val leadCaption = event.secondaryLeads.leadsCaptionWith(event.shiftLead)
-    val lead = if (event.secondaryLeads.isEmpty()) {
-        cockpitReelLead(event.shiftLead?.fullName, event.shiftLead?.callsign)
-    } else {
-        cockpitReelLead(leadCaption, "")
-    }
-    FieldCard(
+    val searching = query.isNotBlank()
+    Column(
         modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clickable(onClick = onOpen),
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LIST_END_ROOM),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (event.freeze.isFrozen) {
-                        FrozenEventMark(event.freeze)
-                    }
-                    Text(
-                        cockpitReelTitle(event.policeEventId),
-                        style = TypeScale.section,
-                        color = FieldTheme.textPrimary,
-                    )
-                }
-                cockpitReelDetail(
-                    event.eventType?.name,
-                    event.road?.name,
-                    event.location,
-                )?.let { detail ->
-                    Text(detail, style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
-                lead?.let {
-                    Text(
-                        "אחמ״ש: ${cockpitLeadDisplay(it)}",
-                        style = TypeScale.caption,
-                        color = FieldTheme.textMuted,
-                    )
-                }
-                Text(
-                    cockpitResponderSummary(event.responders.map { it.asInput }),
-                    style = TypeScale.caption,
-                    color = FieldTheme.textSecondary,
-                )
-                Text(
-                    formatCockpitAge(event.createdAt, now),
-                    style = TypeScale.caption,
-                    color = FieldTheme.textMuted,
-                )
+        SearchField(query, onQuery, COCKPIT_SEARCH_PLACEHOLDER)
+        if (failed && !events.isNullOrEmpty()) {
+            NoteBox(COCKPIT_LOAD_FAILED, tone = NoteTone.WARN, actionTitle = "ניסיון נוסף", onAction = onReload)
+        }
+        when {
+            events == null && !failed -> LoadingBlock("טוען את הקוקפיט…")
+            events.isNullOrEmpty() && failed -> EmptyState(
+                title = COCKPIT_LOAD_FAILED,
+                caption = COCKPIT_LOAD_FAILED_CAPTION,
+                actionTitle = "ניסיון נוסף",
+                onAction = onReload,
+            )
+            events.isNullOrEmpty() -> EmptyState(
+                title = if (searching) COCKPIT_NO_RESULTS else COCKPIT_EMPTY,
+                actionTitle = "ניקוי חיפוש".takeIf { searching },
+                onAction = { onQuery("") }.takeIf { searching },
+            )
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHead("פתוחים עכשיו", count = events.size)
+                RecordGroup { events.forEach { event -> CockpitEventRow(event, now, query) { onOpen(event) } } }
             }
-            StampChip(stamp)
         }
     }
 }
 
-private fun openExternalMaps(context: Context, uris: List<String>): String? {
-    for (uri in uris) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
-            return null
-        } catch (_: ActivityNotFoundException) {
-            // try next scheme
-        }
-    }
-    return COCKPIT_MAPS_FAILED
+@Composable
+private fun CockpitEventRow(event: CockpitEventListItem, now: Instant, query: String, onOpen: () -> Unit) {
+    val unassigned = event.responders.isEmpty()
+    val lead = event.secondaryLeads.leadsCaptionWith(event.shiftLead).takeIf { it.isNotBlank() }
+    RecordRow(
+        title = event.eventType?.name ?: COCKPIT_NEW_EVENT_TITLE,
+        meta = listOfNotNull(event.location?.takeIf { it.isNotBlank() }, event.policeEventId?.takeIf { it.isNotBlank() })
+            .joinToString(" · ").ifEmpty { null },
+        onClick = onOpen,
+        topAligned = true,
+        highlight = query,
+        leading = { RoadSign(event.road?.name) },
+        titleEnd = {
+            Text(
+                formatCockpitAge(event.createdAt, now),
+                style = TypeScale.meta,
+                color = if (unassigned) FieldTheme.alert else FieldTheme.textSecondary,
+            )
+        },
+        below = {
+            lead?.let { Text("אחמ״ש $it", style = TypeScale.meta, color = FieldTheme.textSecondary) }
+            Text(
+                cockpitResponderSummary(event.responders.map { it.asInput }),
+                style = TypeScale.meta,
+                color = if (unassigned) FieldTheme.alert else FieldTheme.textSecondary,
+            )
+            if (event.freeze.isFrozen) FrozenEventMark(event.freeze)
+        },
+    )
 }

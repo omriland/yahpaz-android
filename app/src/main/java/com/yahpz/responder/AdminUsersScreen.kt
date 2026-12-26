@@ -4,36 +4,34 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,7 +43,6 @@ import com.yahpz.domain.DEACTIVATE_USER_ACTION
 import com.yahpz.domain.DEACTIVATE_USER_BODY
 import com.yahpz.domain.DELETE_USER_ACTION
 import com.yahpz.domain.DELETE_USER_BODY
-import com.yahpz.domain.DELETE_USER_TITLE
 import com.yahpz.domain.EMAIL_INVITE_HINT
 import com.yahpz.domain.EMAIL_LOCKED_HINT
 import com.yahpz.domain.FIELD_CALLSIGN
@@ -55,13 +52,13 @@ import com.yahpz.domain.FIELD_PHONE
 import com.yahpz.domain.FIELD_ROLES
 import com.yahpz.domain.FIELD_VEHICLES
 import com.yahpz.domain.FIELD_VOLUNTEER_STATUS
+import com.yahpz.domain.INACTIVE_ACCOUNT_LABEL
 import com.yahpz.domain.INVITABLE_ROLES
 import com.yahpz.domain.INVITE_LINK_COPIED
 import com.yahpz.domain.INVITE_LINK_COPY_FAILED
 import com.yahpz.domain.INVITE_PENDING_LABEL
 import com.yahpz.domain.INVITE_RESENT_COPIED
 import com.yahpz.domain.INVITE_TITLE
-import com.yahpz.domain.INACTIVE_ACCOUNT_LABEL
 import com.yahpz.domain.InviteDraft
 import com.yahpz.domain.OTP_ENABLE_ACTION
 import com.yahpz.domain.OTP_ENABLE_LOGIN_TITLE
@@ -75,16 +72,15 @@ import com.yahpz.domain.PHONE_HINT
 import com.yahpz.domain.ROLES_HINT
 import com.yahpz.domain.SELF_DELETE_ERROR
 import com.yahpz.domain.SUPER_ADMIN_LOCK_ERROR
-import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.StampTone
-import com.yahpz.domain.USER_CREATED
-import com.yahpz.domain.USER_CREATED_COPIED
 import com.yahpz.domain.USERS_SEARCH_PLACEHOLDER
 import com.yahpz.domain.USERS_TITLE
+import com.yahpz.domain.USER_CREATED
+import com.yahpz.domain.USER_CREATED_COPIED
 import com.yahpz.domain.USER_EDIT_TITLE
 import com.yahpz.domain.USER_SAVE_LABEL
-import com.yahpz.domain.VEHICLE_ARCHIVE_CONFIRM
 import com.yahpz.domain.VEHICLE_ARCHIVED_CAPTION
+import com.yahpz.domain.VEHICLE_ARCHIVE_CONFIRM
 import com.yahpz.domain.VEHICLE_DELETE_CONFIRM
 import com.yahpz.domain.VEHICLE_MODEL_LABEL
 import com.yahpz.domain.VEHICLE_PLATE_LABEL
@@ -99,6 +95,7 @@ import com.yahpz.domain.createUserEmailError
 import com.yahpz.domain.deactivateConfirmTitle
 import com.yahpz.domain.deleteUserConfirm
 import com.yahpz.domain.effectiveAvailability
+import com.yahpz.domain.formatDate
 import com.yahpz.domain.formatPhone
 import com.yahpz.domain.formatPlate
 import com.yahpz.domain.hasAvailability
@@ -107,14 +104,17 @@ import com.yahpz.domain.isAssignableRoleLocked
 import com.yahpz.domain.isInvitePending
 import com.yahpz.domain.isValidIlMobile
 import com.yahpz.domain.israelToday
+import com.yahpz.domain.managesUnit
 import com.yahpz.domain.otpLoginActionLabel
 import com.yahpz.domain.otpUserLabel
 import com.yahpz.domain.otpUsersPageActionLabel
+import com.yahpz.domain.plateWhileTyping
 import com.yahpz.domain.roleLabels
 import com.yahpz.domain.setActiveActionLabel
 import com.yahpz.domain.toggleAssignableRole
 import com.yahpz.domain.validateAdminUserDraft
 import com.yahpz.domain.volunteerStatusLabel
+import com.yahpz.domain.volunteerStatusOptionsFor
 import com.yahpz.domain.withImpliedAssignableRoles
 import kotlinx.coroutines.launch
 
@@ -125,7 +125,6 @@ private sealed class AdminConfirm {
     data class Vehicle(val mode: String, val vehicle: AdminVehicleDraft) : AdminConfirm()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminUsersScreen(app: AppModel, ui: AppUiState, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
@@ -151,75 +150,35 @@ fun AdminUsersScreen(app: AppModel, ui: AppUiState, onBack: (() -> Unit)? = null
     }
 
     Box(Modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                scope.launch {
-                    refreshing = true
-                    app.reloadAdminUsers()
-                    refreshing = false
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .background(FieldTheme.page),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (onBack != null) {
-                    ToolsBackRow(USERS_TITLE, onBack)
-                } else {
-                    Text(USERS_TITLE, style = TypeScale.title, color = FieldTheme.textPrimary)
-                }
-                SearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = USERS_SEARCH_PLACEHOLDER,
-                )
-                GhostButton(title = INVITE_TITLE, onClick = {
-                    formError = null
-                    form = InviteDraft()
-                })
-                when {
-                    ui.adminUsersFailed -> EmptyState(
-                        title = "טעינת המשתמשים נכשלה. בדקו את החיבור ונסו שוב.",
-                        actionTitle = "רענון",
-                        onAction = { scope.launch { app.reloadAdminUsers() } },
-                    )
-                    ui.adminUsersLoading && ui.adminUsers.isEmpty() -> LoadingBlock("טוען משתמשים…")
-                    filtered.isEmpty() -> EmptyState(
-                        title = if (query.isBlank()) "אין משתמשים להצגה" else "לא נמצאו משתמשים תואמים",
-                        caption = if (query.isBlank()) "משתמש חדש יופיע כאן ברגע שיוזמן." else null,
-                        actionTitle = if (query.isBlank()) INVITE_TITLE else "ניקוי חיפוש",
-                        onAction = if (query.isBlank()) {
-                            {
-                                formError = null
-                                form = InviteDraft()
-                            }
-                        } else {
-                            { query = "" }
-                        },
-                    )
-                    else -> Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            "${filtered.size} משתמשים",
-                            style = TypeScale.caption,
-                            color = FieldTheme.textMuted,
-                        )
-                        filtered.forEach { user ->
-                            AdminUserRow(user, today) { detail = user }
-                        }
-                        Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+            val invite = {
+                formError = null
+                form = InviteDraft()
+            }
+            ScreenBar(USERS_TITLE, onBack = onBack) {
+                YzIconButton(YzIcons.Plus, INVITE_TITLE, onClick = invite)
+            }
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    scope.launch {
+                        refreshing = true
+                        app.reloadAdminUsers()
+                        refreshing = false
                     }
-                }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                AdminUsersContent(
+                    ui = ui,
+                    users = filtered,
+                    today = today,
+                    query = query,
+                    onQuery = { query = it },
+                    onOpen = { detail = it },
+                    onInvite = invite,
+                    onRetry = { scope.launch { app.reloadAdminUsers() } },
+                )
             }
         }
 
@@ -305,39 +264,42 @@ fun AdminUsersScreen(app: AppModel, ui: AppUiState, onBack: (() -> Unit)? = null
         val user = ui.adminUsers.firstOrNull { it.id == opened.id } ?: opened
         val canMutate = canMutateAdminUser(actorIsSuperAdmin, user.roles)
         AdaptiveBottomSheet(onDismissRequest = { detail = null }) {
-            Column(
-                Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(user.fullName.ifEmpty { "משתמש" }, style = TypeScale.section, color = FieldTheme.textPrimary)
-                LedgerRow("או״ק", user.callsign)
-                LedgerRow("טלפון", user.phone?.let { formatPhone(it) }.orEmpty())
-                LedgerRow("דוא״ל", user.email)
-                LedgerRow(FIELD_ROLES, roleLabels(user.roles).joinToString(" · "))
-                LedgerRow(FIELD_VOLUNTEER_STATUS, volunteerStatusLabel(user.volunteerStatus))
-                if (hasAvailability(user.active, user.invitePending)) {
-                    LedgerRow("זמינות", availabilityText(user, today))
+            SheetBody(title = null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Avatar(user.fullName, large = true)
+                    Column {
+                        Text(user.fullName.ifEmpty { "משתמש" }, style = TypeScale.title, color = FieldTheme.textPrimary)
+                        Text(roleLabels(user.roles).joinToString(" · "), style = TypeScale.meta, color = FieldTheme.textSecondary)
+                    }
                 }
-                otpUserLabel(user.otpLoginEnabled, user.otpUsersPageEnabled)?.let {
-                    LedgerRow("OTP", it)
+                RecordGroup {
+                    Column(Modifier.padding(horizontal = 4.dp)) {
+                        LedgerRow("או״ק", user.callsign)
+                        LedgerRow("טלפון", user.phone?.let { formatPhone(it) }.orEmpty())
+                        LedgerRow("דוא״ל", user.email)
+                        LedgerRow(FIELD_VOLUNTEER_STATUS, volunteerStatusLabel(user.volunteerStatus))
+                        if (hasAvailability(user.active, user.invitePending)) {
+                            LedgerRow("זמינות", availabilityText(user, today))
+                        }
+                        otpUserLabel(user.otpLoginEnabled, user.otpUsersPageEnabled)?.let {
+                            LedgerRow("OTP", it)
+                        }
+                        LedgerRow(FIELD_VEHICLES, "${user.vehicleCount}")
+                        if (isInvitePending(user.active, user.invitePending)) {
+                            LedgerRow("חשבון", INVITE_PENDING_LABEL)
+                        } else {
+                            LedgerRow("חשבון", if (user.active) "פעיל" else INACTIVE_ACCOUNT_LABEL)
+                        }
+                        user.addresses.filter { it.formattedAddress.isNotBlank() }.forEach { address ->
+                            LedgerRow(
+                                addressKindLabel(address.kind, address.label),
+                                address.formattedAddress,
+                            )
+                        }
+                    }
                 }
-                LedgerRow(FIELD_VEHICLES, "${user.vehicleCount}")
-                if (isInvitePending(user.active, user.invitePending)) {
-                    LedgerRow("חשבון", INVITE_PENDING_LABEL)
-                } else {
-                    LedgerRow("חשבון", if (user.active) "פעיל" else INACTIVE_ACCOUNT_LABEL)
-                }
-                user.addresses.filter { it.formattedAddress.isNotBlank() }.forEach { address ->
-                    LedgerRow(
-                        addressKindLabel(address.kind, address.label),
-                        address.formattedAddress,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
                 if (!canMutate) {
-                    Text(SUPER_ADMIN_LOCK_ERROR, style = TypeScale.caption, color = FieldTheme.textMuted)
+                    NoteBox(SUPER_ADMIN_LOCK_ERROR, icon = YzIcons.Lock)
                 } else {
                     GhostButton(title = OVERFLOW_EDIT, onClick = {
                         formError = null
@@ -427,9 +389,6 @@ fun AdminUsersScreen(app: AppModel, ui: AppUiState, onBack: (() -> Unit)? = null
                             confirm = AdminConfirm.Delete(user)
                         })
                     }
-                }
-                TextButton(onClick = { detail = null }, modifier = Modifier.align(Alignment.End)) {
-                    Text("סגירה", color = FieldTheme.accent)
                 }
             }
         }
@@ -553,25 +512,21 @@ private fun ConfirmSheet(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Column(
-        Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(title, style = TypeScale.section, color = FieldTheme.textPrimary)
+    SheetBody(title) {
         Text(body, style = TypeScale.body, color = FieldTheme.textSecondary)
-        if (danger) {
-            GhostButton(title = action, danger = true, enabled = !saving, onClick = onConfirm)
-        } else {
-            PrimaryButton(title = action, busy = saving, onClick = onConfirm)
-        }
-        TextButton(onClick = onCancel, enabled = !saving, modifier = Modifier.align(Alignment.End)) {
-            Text("ביטול", color = FieldTheme.accent)
-        }
+        YzButton(
+            action,
+            onClick = onConfirm,
+            modifier = Modifier.fillMaxWidth(),
+            look = if (danger) ButtonLook.DANGER else ButtonLook.FILLED,
+            busy = saving,
+        )
+        GhostButton(title = "ביטול", enabled = !saving, onClick = onCancel)
     }
 }
 
 @Composable
-private fun AdminUserForm(
+internal fun AdminUserForm(
     draft: InviteDraft,
     actorUserId: String?,
     addresses: List<AdminAddressItem>,
@@ -586,209 +541,223 @@ private fun AdminUserForm(
     val editing = draft.id != null
     val emailError = if (editing) null else createUserEmailError(draft.email)
     Column(
-        modifier = Modifier
+        Modifier
             .fillMaxSize()
             .background(FieldTheme.page)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            // The list underneath must not get the touches.
+            .pointerInput(Unit) { detectTapGestures {} }
+            .imePadding(),
     ) {
-        ToolsBackRow(if (editing) USER_EDIT_TITLE else INVITE_TITLE, onClose)
-        FormField(FIELD_FULL_NAME, draft.fullName, { onChange(draft.copy(fullName = it)) })
-        FormField(
-            label = FIELD_EMAIL,
-            value = draft.email,
-            onValueChange = { onChange(draft.copy(email = it)) },
-            keyboardType = KeyboardType.Email,
-            ltr = true,
-            enabled = !editing,
-            error = emailError,
-        )
-        Text(
-            if (editing) EMAIL_LOCKED_HINT else EMAIL_INVITE_HINT,
-            style = TypeScale.caption,
-            color = FieldTheme.textMuted,
-        )
-        FormField(FIELD_CALLSIGN, draft.callsign, { onChange(draft.copy(callsign = it)) })
-        FormField(
-            label = FIELD_PHONE,
-            value = draft.phone,
-            onValueChange = { onChange(draft.copy(phone = formatPhone(it))) },
-            keyboardType = KeyboardType.Phone,
-            mono = true,
-            ltr = true,
-        )
-        Text(PHONE_HINT, style = TypeScale.caption, color = FieldTheme.textMuted)
-        OptionRowSelector(
-            label = FIELD_VOLUNTEER_STATUS,
-            options = VolunteerStatus.entries.map { it.raw to volunteerStatusLabel(it.raw) },
-            selected = draft.volunteerStatus.raw,
-            onSelect = { onChange(draft.copy(volunteerStatus = VolunteerStatus.fromRaw(it))) },
-        )
-        Text(FIELD_ROLES, style = TypeScale.label, color = FieldTheme.textSecondary)
-        Text(ROLES_HINT, style = TypeScale.caption, color = FieldTheme.textMuted)
-        FieldCard {
-            INVITABLE_ROLES.forEach { role ->
-                val lockOwnAdmin = editing &&
-                    draft.id == actorUserId &&
-                    role == AppRole.ADMIN &&
-                    draft.roles.contains(AppRole.ADMIN.raw)
-                val implied = isAssignableRoleLocked(draft.roles, role)
-                val enabled = !lockOwnAdmin && !implied
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .clickable(enabled = enabled) {
-                            onChange(
-                                draft.copy(
-                                    roles = toggleAssignableRole(draft.roles, role, !draft.roles.contains(role.raw)),
-                                ),
-                            )
-                        },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        roleLabels(listOf(role.raw)).firstOrNull().orEmpty(),
-                        style = TypeScale.body,
-                        color = if (enabled) FieldTheme.textPrimary else FieldTheme.textMuted,
-                    )
-                    if (draft.roles.contains(role.raw)) {
-                        Text("נבחר", style = TypeScale.caption, color = FieldTheme.accent)
+        ScreenBar(if (editing) USER_EDIT_TITLE else INVITE_TITLE, sub = draft.fullName.takeIf { editing }, onBack = onClose)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            FormField(FIELD_FULL_NAME, draft.fullName, { onChange(draft.copy(fullName = it)) })
+            FormField(
+                label = FIELD_EMAIL,
+                value = draft.email,
+                onValueChange = { onChange(draft.copy(email = it)) },
+                keyboardType = KeyboardType.Email,
+                ltr = true,
+                enabled = !editing,
+                error = emailError,
+                help = if (editing) EMAIL_LOCKED_HINT else EMAIL_INVITE_HINT,
+            )
+            FormField(FIELD_CALLSIGN, draft.callsign, { onChange(draft.copy(callsign = it)) })
+            FormField(
+                label = FIELD_PHONE,
+                value = draft.phone,
+                onValueChange = { onChange(draft.copy(phone = formatPhone(it))) },
+                keyboardType = KeyboardType.Phone,
+                mono = true,
+                ltr = true,
+                help = PHONE_HINT,
+            )
+            val savedStatus = remember(draft.id) { draft.volunteerStatus }
+            OptionRowSelector(
+                label = FIELD_VOLUNTEER_STATUS,
+                options = volunteerStatusOptionsFor(savedStatus).map { it.raw to volunteerStatusLabel(it.raw) },
+                selected = draft.volunteerStatus.raw,
+                onSelect = { onChange(draft.copy(volunteerStatus = VolunteerStatus.fromRaw(it))) },
+            )
+            UserRoles(draft, actorUserId, onChange)
+            UserVehicles(draft, onChange, onRemoveVehicle, onUnarchiveVehicle)
+            val shownAddresses = addresses.filter { editing && it.formattedAddress.isNotBlank() }
+            if (shownAddresses.isNotEmpty()) {
+                RecordGroup {
+                    Column(Modifier.padding(horizontal = 4.dp)) {
+                        shownAddresses.forEach { LedgerRow(addressKindLabel(it.kind, it.label), it.formattedAddress) }
                     }
                 }
             }
         }
-        Text(FIELD_VEHICLES, style = TypeScale.label, color = FieldTheme.textSecondary)
-        draft.vehicles.forEachIndexed { index, vehicle ->
-            FieldCard {
-                FormField(
-                    label = VEHICLE_PLATE_LABEL,
-                    value = vehicle.plateNumber,
-                    onValueChange = {
-                        val vehicles = draft.vehicles.toMutableList()
-                        vehicles[index] = vehicle.copy(plateNumber = formatPlate(it))
-                        onChange(draft.copy(vehicles = vehicles))
-                    },
-                    enabled = !vehicle.archived,
-                    mono = true,
-                    ltr = true,
-                    keyboardType = KeyboardType.Number,
-                )
-                Spacer(Modifier.height(8.dp))
-                FormField(
-                    label = VEHICLE_MODEL_LABEL,
-                    value = vehicle.model,
-                    onValueChange = {
-                        val vehicles = draft.vehicles.toMutableList()
-                        vehicles[index] = vehicle.copy(model = it)
-                        onChange(draft.copy(vehicles = vehicles))
-                    },
-                    enabled = !vehicle.archived,
-                )
-                Spacer(Modifier.height(8.dp))
-                if (vehicle.archived) {
-                    Text(VEHICLE_ARCHIVED_CAPTION, style = TypeScale.caption, color = FieldTheme.textMuted)
-                    GhostButton(title = "שחזור מהארכיון", onClick = { onUnarchiveVehicle(vehicle) })
-                } else {
-                    GhostButton(title = "הסרת רכב", danger = true, onClick = { onRemoveVehicle(vehicle) })
-                }
-            }
-        }
-        GhostButton(
-            title = ADD_VEHICLE,
-            onClick = {
-                onChange(
-                    draft.copy(
-                        vehicles = draft.vehicles + AdminVehicleDraft(key = "new-${System.currentTimeMillis()}"),
-                    ),
-                )
-            },
-        )
-        if (editing) {
-            addresses.filter { it.formattedAddress.isNotBlank() }.forEach { address ->
-                LedgerRow(addressKindLabel(address.kind, address.label), address.formattedAddress)
-            }
-        }
-        formError?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
-        PrimaryButton(title = USER_SAVE_LABEL, busy = saving, onClick = onSave)
-        TextButton(onClick = onClose, enabled = !saving, modifier = Modifier.align(Alignment.End)) {
-            Text("ביטול", color = FieldTheme.accent)
+        ActionDock {
+            formError?.let { NoteBox(it, tone = NoteTone.BAD) }
+            PrimaryButton(title = USER_SAVE_LABEL, busy = saving, large = true, onClick = onSave)
         }
     }
 }
 
 @Composable
-private fun AdminUserRow(user: AdminUserListItem, today: String, onOpen: () -> Unit) {
-    val invitePending = isInvitePending(user.active, user.invitePending)
-    val effective = effectiveAvailability(user.availability, user.availableFrom, today)
-    FieldCard(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clickable(onClick = onOpen),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    user.fullName.ifEmpty { "משתמש" },
-                    style = TypeScale.section,
-                    color = FieldTheme.textPrimary,
+private fun UserRoles(draft: InviteDraft, actorUserId: String?, onChange: (InviteDraft) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHead(FIELD_ROLES)
+        FieldNote(note = ROLES_HINT)
+        RecordGroup {
+            INVITABLE_ROLES.forEach { role ->
+                val lockOwnAdmin = draft.id != null &&
+                    draft.id == actorUserId &&
+                    role == AppRole.ADMIN &&
+                    draft.roles.contains(AppRole.ADMIN.raw)
+                FormCheckbox(
+                    label = roleLabels(listOf(role.raw)).firstOrNull().orEmpty(),
+                    checked = draft.roles.contains(role.raw),
+                    enabled = !lockOwnAdmin && !isAssignableRoleLocked(draft.roles, role),
+                    onCheckedChange = { on -> onChange(draft.copy(roles = toggleAssignableRole(draft.roles, role, on))) },
                 )
-                Text(
-                    listOf(user.callsign, roleLabels(user.roles).firstOrNull().orEmpty())
-                        .filter { it.isNotEmpty() }
-                        .joinToString(" · "),
-                    style = TypeScale.caption,
-                    color = FieldTheme.textMuted,
-                )
-            }
-            if (hasAvailability(user.active, user.invitePending)) {
-                StampChip(
-                    StampDescriptor(
-                        availabilityLabel(effective),
-                        if (effective == AvailabilityStatus.AVAILABLE) StampTone.DONE else StampTone.PENDING,
-                    ),
-                )
-            }
-        }
-        val tags = buildList {
-            add(volunteerStatusLabel(user.volunteerStatus))
-            otpUserLabel(user.otpLoginEnabled, user.otpUsersPageEnabled)?.let { add("OTP · $it") }
-            if (invitePending) add(INVITE_PENDING_LABEL)
-            if (!user.active) add(INACTIVE_ACCOUNT_LABEL)
-        }
-        if (tags.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(tags.joinToString(" · "), style = TypeScale.caption, color = FieldTheme.textMuted)
-        }
-        user.dataGap?.let { gap ->
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(
-                    Icons.Outlined.ErrorOutline,
-                    contentDescription = null,
-                    tint = FieldTheme.alert,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(gap.tip, style = TypeScale.caption, color = FieldTheme.alert)
             }
         }
     }
 }
 
+@Composable
+private fun UserVehicles(
+    draft: InviteDraft,
+    onChange: (InviteDraft) -> Unit,
+    onRemove: (AdminVehicleDraft) -> Unit,
+    onUnarchive: (AdminVehicleDraft) -> Unit,
+) {
+    fun replace(next: AdminVehicleDraft) =
+        onChange(draft.copy(vehicles = draft.vehicles.map { if (it.key == next.key) next else it }))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHead(FIELD_VEHICLES, count = draft.vehicles.size.takeIf { it > 0 })
+        draft.vehicles.forEach { vehicle ->
+            FormFieldRow {
+                FormField(
+                    label = VEHICLE_PLATE_LABEL,
+                    value = vehicle.plateNumber,
+                    onValueChange = { replace(vehicle.copy(plateNumber = plateWhileTyping(it))) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !vehicle.archived,
+                    mono = true,
+                    ltr = true,
+                    keyboardType = KeyboardType.Number,
+                )
+                FormField(
+                    label = VEHICLE_MODEL_LABEL,
+                    value = vehicle.model,
+                    onValueChange = { replace(vehicle.copy(model = it)) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !vehicle.archived,
+                )
+            }
+            if (vehicle.archived) {
+                NoteBox(VEHICLE_ARCHIVED_CAPTION, icon = YzIcons.Archive, actionTitle = "שחזור מהארכיון", onAction = { onUnarchive(vehicle) })
+            } else {
+                YzButton("הסרת רכב", onClick = { onRemove(vehicle) }, look = ButtonLook.DANGER_TEXT, icon = YzIcons.Trash)
+            }
+        }
+        RecordGroup {
+            AddRow(ADD_VEHICLE) {
+                onChange(draft.copy(vehicles = draft.vehicles + AdminVehicleDraft(key = "new-${System.currentTimeMillis()}")))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AdminUsersContent(
+    ui: AppUiState,
+    users: List<AdminUserListItem>,
+    today: String,
+    query: String,
+    onQuery: (String) -> Unit,
+    onOpen: (AdminUserListItem) -> Unit,
+    onInvite: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+    ) {
+        item { SearchField(query, onQuery, USERS_SEARCH_PLACEHOLDER, Modifier.padding(bottom = 16.dp)) }
+        when {
+            ui.adminUsersFailed -> item {
+                EmptyState("טעינת המשתמשים נכשלה. בדקו את החיבור ונסו שוב.", actionTitle = "ניסיון נוסף", onAction = onRetry)
+            }
+            ui.adminUsersLoading && ui.adminUsers.isEmpty() -> item { LoadingBlock("טוען משתמשים…") }
+            users.isEmpty() && query.isBlank() -> item {
+                EmptyState("אין משתמשים להצגה", caption = "משתמש חדש יופיע כאן ברגע שיוזמן.", actionTitle = INVITE_TITLE, onAction = onInvite)
+            }
+            users.isEmpty() -> item {
+                EmptyState("לא נמצאו משתמשים תואמים", actionTitle = "ניקוי חיפוש", onAction = { onQuery("") })
+            }
+            else -> {
+                item { SectionHead("${users.size} משתמשים", Modifier.padding(bottom = 8.dp)) }
+                itemsIndexed(users, key = { _, user -> user.id }) { index, user ->
+                    AdminUserRow(
+                        user = user,
+                        today = today,
+                        query = query,
+                        onOpen = { onOpen(user) },
+                        modifier = Modifier.recordRules(first = index == 0, last = index == users.lastIndex),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminUserRow(user: AdminUserListItem, today: String, query: String, onOpen: () -> Unit, modifier: Modifier) {
+    val available = effectiveAvailability(user.availability, user.availableFrom, today) == AvailabilityStatus.AVAILABLE
+    val tags = listOfNotNull(
+        otpUserLabel(user.otpLoginEnabled, user.otpUsersPageEnabled)?.let { "OTP · $it" },
+        INVITE_PENDING_LABEL.takeIf { isInvitePending(user.active, user.invitePending) },
+        INACTIVE_ACCOUNT_LABEL.takeIf { !user.active },
+    ).filter { it.isNotBlank() }
+    RecordRow(
+        title = user.fullName.ifEmpty { "משתמש" },
+        modifier = modifier,
+        meta = adminUserMeta(user),
+        onClick = onOpen,
+        topAligned = true,
+        highlight = query,
+        leading = { Avatar(user.fullName) },
+        titleEnd = {
+            if (hasAvailability(user.active, user.invitePending) && !available) {
+                Text(awayText(user), style = TypeScale.label, color = FieldTheme.textSecondary)
+            }
+        },
+        below = {
+            if (tags.isNotEmpty()) Text(tags.joinToString(" · "), style = TypeScale.meta, color = FieldTheme.textMuted)
+            user.dataGap?.let { InlineNote(it.tip) }
+        },
+    )
+}
+
+/** The highest role; a volunteer is told apart by status instead. */
+private fun adminUserMeta(user: AdminUserListItem): String {
+    val leads = managesUnit(user.roles)
+    return listOf(
+        if (user.callsign.isEmpty()) "" else "או״ק ${user.callsign}",
+        if (leads) roleLabels(user.roles).firstOrNull().orEmpty() else "",
+        volunteerStatusLabel(user.volunteerStatus).orEmpty().ifEmpty { if (leads) "" else roleLabels(user.roles).firstOrNull().orEmpty() },
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
+}
+
+/** For the row of a person who is not available now: when they are back, if known. */
+private fun awayText(user: AdminUserListItem): String =
+    user.availableFrom?.let { "חזרה ב־${formatDate(it).take(5)}" } ?: availabilityLabel(AvailabilityStatus.UNAVAILABLE)
+
 private fun availabilityText(user: AdminUserListItem, today: String): String {
     val effective = effectiveAvailability(user.availability, user.availableFrom, today)
-    val caption = if (effective == AvailabilityStatus.AVAILABLE) {
-        null
-    } else {
-        availabilityReturnCaption(user.availableFrom)
-    }
+    val caption = if (effective == AvailabilityStatus.AVAILABLE) null else availabilityReturnCaption(user.availableFrom)
     return listOfNotNull(availabilityLabel(effective), caption).joinToString(" · ")
 }
 

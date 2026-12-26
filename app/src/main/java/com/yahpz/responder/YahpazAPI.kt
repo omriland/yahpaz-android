@@ -1,42 +1,11 @@
 package com.yahpz.responder
 
-import com.yahpz.domain.isRecognizedMapAddress
-import com.yahpz.domain.SHIFT_ORIGIN
-import com.yahpz.domain.ShiftBornFillDraft
-import com.yahpz.domain.ShiftBornTreated
-import com.yahpz.domain.mapShiftBornFillError
-import com.yahpz.domain.shiftOdometerError
-import com.yahpz.domain.SHIFT_ODOMETER_NOT_ALLOWED
-import com.yahpz.domain.SHIFT_ODOMETER_SAVE_FAILED
-import com.yahpz.domain.policeEventIdForInput
-import com.yahpz.domain.policeEventIdKey
-import com.yahpz.domain.odometerDelta
-import com.yahpz.domain.mapShiftSaveError
-import com.yahpz.domain.SHIFT_EVENT_CREATE_FAILED
-import com.yahpz.domain.SHIFT_EVENT_DELETE_FAILED
-import com.yahpz.domain.CrewLiveShift
-import com.yahpz.domain.OverlapKnownShift
-import com.yahpz.domain.buildShiftWindow
-import com.yahpz.domain.isShiftOverlapRefusal
-import com.yahpz.domain.mapShiftOverlapError
-import io.github.jan.supabase.postgrest.exception.PostgrestRestException
-import com.yahpz.domain.knownLiveShiftMessage
-import com.yahpz.domain.AssignableProfile
-import com.yahpz.domain.HighwayJunctionCatalogRow
-import com.yahpz.domain.buildLocationPayload
-import com.yahpz.domain.locationOrNull
+import com.yahpz.domain.ASSIGNED_VOLUNTEER_EVENT_EDIT_ERROR
+import com.yahpz.domain.AUTO_MY_ACTIVE_STATUSES
 import com.yahpz.domain.AddressKind
+import com.yahpz.domain.AssignableProfile
 import com.yahpz.domain.AvailabilityStatus
 import com.yahpz.domain.AvailabilityWrite
-import com.yahpz.domain.LiveMapPin
-import com.yahpz.domain.MapPin
-import com.yahpz.domain.UnitMapPinRow
-import com.yahpz.domain.VolunteerStatus
-import com.yahpz.domain.liveEventLine
-import com.yahpz.domain.livePinLabel
-import com.yahpz.domain.livePinTooltip
-import com.yahpz.domain.mapPinsFromUnitRows
-import com.yahpz.domain.formatTime
 import com.yahpz.domain.BROADCAST_SEND_FAILED
 import com.yahpz.domain.BroadcastCandidate
 import com.yahpz.domain.BroadcastDraft
@@ -44,195 +13,241 @@ import com.yahpz.domain.BroadcastLogEntry
 import com.yahpz.domain.BroadcastSendResult
 import com.yahpz.domain.CLOSED_LIST_IN_USE
 import com.yahpz.domain.CLOSED_LIST_IN_USE_CHECK_FAILED
+import com.yahpz.domain.COCKPIT_WINDOW_MS
+import com.yahpz.domain.COPY_INVITE_FAILED
 import com.yahpz.domain.ClosedListItem
 import com.yahpz.domain.ClosedListKey
 import com.yahpz.domain.ClosedListMutationResult
-import com.yahpz.domain.COCKPIT_WINDOW_MS
+import com.yahpz.domain.CrewLiveShift
+import com.yahpz.domain.DELETE_USER_FAILED
+import com.yahpz.domain.DUPLICATE_PLATE_ERROR
 import com.yahpz.domain.EVENT_DELETE_FAILED
 import com.yahpz.domain.EVENT_DELETE_OTHER_LEAD
-import com.yahpz.domain.AUTO_MY_ACTIVE_STATUSES
-import com.yahpz.domain.MY_ACTIVE_PREF_FAILED
 import com.yahpz.domain.EVENT_DRAFT_DATE_ERROR
 import com.yahpz.domain.EVENT_DRAFT_FORM_ERROR
 import com.yahpz.domain.EVENT_DRAFT_SAVE_FAILED
+import com.yahpz.domain.EVENT_EDIT_LOCKED_TOOLTIP
+import com.yahpz.domain.EVENT_MEDIA_CAP_ERROR
 import com.yahpz.domain.EVENT_SELF_ASSIGN_ON_CREATE_ERROR
-import com.yahpz.domain.ASSIGNED_VOLUNTEER_EVENT_EDIT_ERROR
-import com.yahpz.domain.changedPersistColumns
-import com.yahpz.domain.eventPersistColumns
-import com.yahpz.domain.responderLeadPatch
-import com.yahpz.domain.secondaryLeadsUnchanged
-import com.yahpz.domain.shouldRewriteTreatedVehicles
 import com.yahpz.domain.EventDraft
-import com.yahpz.domain.EventWriteOutcome
-import com.yahpz.domain.blocksAssignedVolunteerEdit
+import com.yahpz.domain.EventEnrichment
+import com.yahpz.domain.EventMedia
+import com.yahpz.domain.EventMediaPlateOption
+import com.yahpz.domain.EventMediaTakenWhen
 import com.yahpz.domain.EventResponderDraft
 import com.yahpz.domain.EventStatus
+import com.yahpz.domain.EventWriteOutcome
+import com.yahpz.domain.FEEDBACK_ATTACH_TYPE_ERROR
+import com.yahpz.domain.FEEDBACK_ATTACH_UNAVAILABLE
+import com.yahpz.domain.FEEDBACK_AUDIO_MAX_BYTES
+import com.yahpz.domain.FEEDBACK_AUDIO_SIZE_ERROR
+import com.yahpz.domain.FEEDBACK_NETWORK
+import com.yahpz.domain.FILL_LOCKED_ERROR
+import com.yahpz.domain.FILL_WINDOW_CLOSED_ERROR
+import com.yahpz.domain.FeedbackPickedMeta
 import com.yahpz.domain.FillMode
+import com.yahpz.domain.FillReadyNextRow
+import com.yahpz.domain.FillReadyPreviousRow
+import com.yahpz.domain.FillVehicleRow
 import com.yahpz.domain.FillWriteGate
+import com.yahpz.domain.FuelQuarterParticipationInput
+import com.yahpz.domain.FuelQuarterProfileInput
+import com.yahpz.domain.FuelQuarterSavedDistribution
 import com.yahpz.domain.FuelRefundCreditInput
 import com.yahpz.domain.FuelRefundParticipationInput
 import com.yahpz.domain.FuelRefundProfileInput
 import com.yahpz.domain.FuelRefundRow
-import com.yahpz.domain.COPY_INVITE_FAILED
-import com.yahpz.domain.DELETE_USER_FAILED
-import com.yahpz.domain.DUPLICATE_PLATE_ERROR
+import com.yahpz.domain.HighwayJunctionCatalogRow
+import com.yahpz.domain.IMPERSONATION_ALREADY
+import com.yahpz.domain.IMPERSONATION_NONE
+import com.yahpz.domain.IMPERSONATION_OPEN_FAILED
+import com.yahpz.domain.IMPERSONATION_RESTORE_FAILED
 import com.yahpz.domain.INVITE_IDENTITY_ERROR
 import com.yahpz.domain.INVITE_SAVE_FAILED
-import com.yahpz.domain.IMPERSONATION_ALREADY
-import com.yahpz.domain.IMPERSONATION_OPEN_FAILED
-import com.yahpz.domain.IMPERSONATION_NONE
-import com.yahpz.domain.IMPERSONATION_RESTORE_FAILED
 import com.yahpz.domain.ImpersonationTarget
 import com.yahpz.domain.InviteDraft
+import com.yahpz.domain.KM_DISCREPANCY_ALIGNED
+import com.yahpz.domain.KM_DISCREPANCY_APPLY_FAILED
+import com.yahpz.domain.LeadKmReplacement
+import com.yahpz.domain.LiveMapPin
+import com.yahpz.domain.LookupOption
+import com.yahpz.domain.MY_ACTIVE_PREF_FAILED
+import com.yahpz.domain.MapPin
+import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.OTP_SET_FAILED
+import com.yahpz.domain.OpenDocRow
+import com.yahpz.domain.OverlapKnownShift
+import com.yahpz.domain.PHOTO_QUEUE_REFUSED
+import com.yahpz.domain.POLICE_EVENT_ID_DUPLICATE_ERROR
+import com.yahpz.domain.ParticipationStatus
+import com.yahpz.domain.PendingMediaLink
+import com.yahpz.domain.PhotoCoveragePlate
+import com.yahpz.domain.PhotoUploadOutcome
+import com.yahpz.domain.ProfileKmMonth
+import com.yahpz.domain.ProfileVehicle
+import com.yahpz.domain.QueuedPhoto
 import com.yahpz.domain.RESEND_INVITE_FAILED
+import com.yahpz.domain.ReportKindId
+import com.yahpz.domain.ReportRow
+import com.yahpz.domain.ResponderFillDraft
 import com.yahpz.domain.SAVE_ROLES_FAILED
 import com.yahpz.domain.SAVE_USER_FAILED
 import com.yahpz.domain.SAVE_VEHICLES_FAILED
 import com.yahpz.domain.SET_ACTIVE_FAILED
+import com.yahpz.domain.SHIFT_DRAFT_DATE_ERROR
+import com.yahpz.domain.SHIFT_DRAFT_FORM_ERROR
+import com.yahpz.domain.SHIFT_DRAFT_SAVE_FAILED
+import com.yahpz.domain.SHIFT_EVENT_CREATE_FAILED
+import com.yahpz.domain.SHIFT_EVENT_DELETE_FAILED
+import com.yahpz.domain.SHIFT_ODOMETER_NOT_ALLOWED
+import com.yahpz.domain.SHIFT_ODOMETER_SAVE_FAILED
+import com.yahpz.domain.SHIFT_ORIGIN
+import com.yahpz.domain.SYSTEM_DISTRICT_LOCKED_ERROR
+import com.yahpz.domain.SameDayPoliceEventRow
+import com.yahpz.domain.SecondaryLead
+import com.yahpz.domain.SessionLoadFailure
+import com.yahpz.domain.ShiftBornFillDraft
+import com.yahpz.domain.ShiftBornTreated
+import com.yahpz.domain.ShiftDraft
+import com.yahpz.domain.TreatedPlate
+import com.yahpz.domain.UnitMapPinRow
 import com.yahpz.domain.VEHICLE_ARCHIVE_FAILED
 import com.yahpz.domain.VEHICLE_DELETE_FAILED
 import com.yahpz.domain.VEHICLE_UNARCHIVE_FAILED
-import com.yahpz.domain.KM_DISCREPANCY_ALIGNED
-import com.yahpz.domain.KM_DISCREPANCY_APPLY_FAILED
-import com.yahpz.domain.LeadKmReplacement
-import com.yahpz.domain.LookupOption
-import com.yahpz.domain.OpenDocRow
-import com.yahpz.domain.ParticipationStatus
-import com.yahpz.domain.ReportKindId
-import com.yahpz.domain.ReportRow
-import com.yahpz.domain.ResponderFillDraft
-import com.yahpz.domain.SET_ACTIVE_FAILED
-import com.yahpz.domain.SHIFT_DRAFT_DATE_ERROR
-import com.yahpz.domain.SHIFT_DRAFT_FORM_ERROR
-import com.yahpz.domain.filterCockpitEvents
-import com.yahpz.domain.SHIFT_DRAFT_SAVE_FAILED
-import com.yahpz.domain.SYSTEM_DISTRICT_LOCKED_ERROR
-import com.yahpz.domain.ShiftDraft
+import com.yahpz.domain.VehicleFieldsError
+import com.yahpz.domain.VehicleFieldsOk
+import com.yahpz.domain.VehicleRowInput
+import com.yahpz.domain.VolunteerStatus
+import com.yahpz.domain.addFeedbackAttachments
+import com.yahpz.domain.blocksAssignedVolunteerEdit
 import com.yahpz.domain.buildAvailabilityWrite
-import com.yahpz.domain.canImpersonateTarget
 import com.yahpz.domain.buildDuplicateClusters
 import com.yahpz.domain.buildEventsByResponderRows
 import com.yahpz.domain.buildFuelQuarterRows
 import com.yahpz.domain.buildFuelRefundRows
 import com.yahpz.domain.buildKmDiscrepancyRows
 import com.yahpz.domain.buildKmExceptionRows
+import com.yahpz.domain.buildLocationPayload
 import com.yahpz.domain.buildOpenDocRows
+import com.yahpz.domain.buildShiftWindow
+import com.yahpz.domain.canEditOwnFinalLog
+import com.yahpz.domain.canImpersonateTarget
 import com.yahpz.domain.canToggleEventCancelled
-import com.yahpz.domain.createTimeCreatorSecondary
-import com.yahpz.domain.forPersistCompare
-import com.yahpz.domain.SecondaryLead
+import com.yahpz.domain.captionError
+import com.yahpz.domain.changedPersistColumns
 import com.yahpz.domain.closedListMeta
 import com.yahpz.domain.closedListNameError
-import com.yahpz.domain.deriveEventStatusAfterParticipation
-import com.yahpz.domain.duplicateEventsReportRows
+import com.yahpz.domain.compareAdminUsers
+import com.yahpz.domain.coveredPlateDigits
 import com.yahpz.domain.createIncludesSelfAssign
-import com.yahpz.domain.ownResumableEventId
-import com.yahpz.domain.POLICE_EVENT_ID_DUPLICATE_ERROR
-import com.yahpz.domain.sameDayPoliceEventIdCollides
-import com.yahpz.domain.SameDayPoliceEventRow
+import com.yahpz.domain.createTimeCreatorSecondary
 import com.yahpz.domain.deriveEventStatusFromDraft
-import com.yahpz.domain.eventDraftStatus
+import com.yahpz.domain.duplicateEventsReportRows
+import com.yahpz.domain.enrichmentImageStoragePath
+import com.yahpz.domain.enrichmentSaveError
+import com.yahpz.domain.eventMediaStoragePath
+import com.yahpz.domain.eventPersistColumns
 import com.yahpz.domain.eventPersistFailure
 import com.yahpz.domain.eventStatusForRowWriteBeforeResponders
-import com.yahpz.domain.eventsByResponderReportRows
-import com.yahpz.domain.isOvernightEnd
-import com.yahpz.domain.leadKmForSave
 import com.yahpz.domain.eventTypeDetailForSave
-import com.yahpz.domain.stationForSave
-import com.yahpz.domain.FillReadyNextRow
-import com.yahpz.domain.FillReadyPreviousRow
+import com.yahpz.domain.eventsByResponderReportRows
+import com.yahpz.domain.feedbackAttachmentStoragePath
+import com.yahpz.domain.feedbackStoragePath
+import com.yahpz.domain.feedbackSubmitError
 import com.yahpz.domain.fillReadyNotifyIds
-import com.yahpz.domain.EVENT_EDIT_LOCKED_TOOLTIP
+import com.yahpz.domain.fillVehicleChoices
+import com.yahpz.domain.filterCockpitEvents
+import com.yahpz.domain.findDuplicatePlate
+import com.yahpz.domain.forPersistCompare
 import com.yahpz.domain.formatPatrolCallsign
-import com.yahpz.domain.isEventEditAgeLocked
-import com.yahpz.domain.resolvePatrolCallsign
-import com.yahpz.domain.wallTimestamp
-import com.yahpz.domain.FuelQuarterParticipationInput
-import com.yahpz.domain.FuelQuarterProfileInput
-import com.yahpz.domain.FuelQuarterSavedDistribution
+import com.yahpz.domain.formatTime
 import com.yahpz.domain.fuelRefundReportRows
 import com.yahpz.domain.gateResponderFillWrite
 import com.yahpz.domain.isAdmin
+import com.yahpz.domain.isEventEditAgeLocked
+import com.yahpz.domain.isMissingFeedbackAttachmentsColumn
+import com.yahpz.domain.isOvernightEnd
+import com.yahpz.domain.isRecognizedMapAddress
+import com.yahpz.domain.isShiftOverlapRefusal
 import com.yahpz.domain.isSystemClosedListItem
 import com.yahpz.domain.israelToday
 import com.yahpz.domain.kmDiscrepancyReportRows
 import com.yahpz.domain.kmExceptionReportRows
+import com.yahpz.domain.knownLiveShiftMessage
+import com.yahpz.domain.leadKmForSave
+import com.yahpz.domain.liveEventLine
+import com.yahpz.domain.livePinLabel
+import com.yahpz.domain.livePinTooltip
+import com.yahpz.domain.locationOrNull
+import com.yahpz.domain.managedProfileVehicles
 import com.yahpz.domain.mapClosedListDeleteError
 import com.yahpz.domain.mapClosedListWriteError
-import com.yahpz.domain.EventMedia
-import com.yahpz.domain.EventMediaPlateOption
-import com.yahpz.domain.captionError
-import com.yahpz.domain.eventMediaStoragePath
 import com.yahpz.domain.mapEventMediaError
+import com.yahpz.domain.mapPinsFromUnitRows
+import com.yahpz.domain.mapShiftBornFillError
+import com.yahpz.domain.mapShiftOverlapError
+import com.yahpz.domain.mapShiftSaveError
 import com.yahpz.domain.mapTreatedPlateRows
 import com.yahpz.domain.mergeMediaPlates
-import com.yahpz.domain.parseEventMediaTakenWhen
-import com.yahpz.domain.uniquePlateIds
-import com.yahpz.domain.EVENT_MEDIA_NETWORK
-import com.yahpz.domain.FEEDBACK_ATTACH_TYPE_ERROR
-import com.yahpz.domain.FEEDBACK_ATTACH_UNAVAILABLE
-import com.yahpz.domain.FEEDBACK_AUDIO_MAX_BYTES
-import com.yahpz.domain.FEEDBACK_AUDIO_SIZE_ERROR
-import com.yahpz.domain.FEEDBACK_NETWORK
-import com.yahpz.domain.FeedbackPickedMeta
-import com.yahpz.domain.addFeedbackAttachments
-import com.yahpz.domain.feedbackAttachmentStoragePath
-import com.yahpz.domain.feedbackStoragePath
-import com.yahpz.domain.feedbackSubmitError
-import com.yahpz.domain.isMissingFeedbackAttachmentsColumn
+import com.yahpz.domain.needsBroadcastSubject
 import com.yahpz.domain.normalizeFeedbackAttachmentMime
 import com.yahpz.domain.normalizeFeedbackAudioMime
-import com.yahpz.domain.sanitizeFeedbackAttachmentName
 import com.yahpz.domain.normalizeLoginEmail
 import com.yahpz.domain.normalizeLoginSecret
-import com.yahpz.domain.EventMediaTakenWhen
-import com.yahpz.domain.needsBroadcastSubject
 import com.yahpz.domain.normalizeReturnDate
+import com.yahpz.domain.odometerDelta
+import com.yahpz.domain.onSitePatrolForSave
 import com.yahpz.domain.openDocReportRows
+import com.yahpz.domain.ownResumableEventId
+import com.yahpz.domain.parseEventMediaTakenWhen
+import com.yahpz.domain.parseServerInstant
 import com.yahpz.domain.parsedOdometer
 import com.yahpz.domain.passwordStrengthError
-import com.yahpz.domain.compareAdminUsers
-import com.yahpz.domain.findDuplicatePlate
-import com.yahpz.domain.compareAdminUsers
-import com.yahpz.domain.findDuplicatePlate
-import com.yahpz.domain.syncUserRolesDiff
 import com.yahpz.domain.phoneDigits
-import com.yahpz.domain.ProfileVehicle
 import com.yahpz.domain.plateDigits
 import com.yahpz.domain.plateNumberForSave
-import com.yahpz.domain.syncUserRolesDiff
-import com.yahpz.domain.validateInviteDraft
+import com.yahpz.domain.plateTypeFrom
+import com.yahpz.domain.policeEventIdForInput
+import com.yahpz.domain.policeEventIdKey
 import com.yahpz.domain.quarterLocalDateRange
 import com.yahpz.domain.quarterMonthLabels
 import com.yahpz.domain.resolveLeadKmReplacement
-import com.yahpz.domain.VehicleRowInput
-import com.yahpz.domain.VehicleFieldsError
-import com.yahpz.domain.VehicleFieldsOk
-import com.yahpz.domain.managedProfileVehicles
-import com.yahpz.domain.vehicleFieldsForSave
-import com.yahpz.domain.plateDigits
-import com.yahpz.domain.plateNumberForSave
+import com.yahpz.domain.resolvePatrolCallsign
+import com.yahpz.domain.resolvePlateDigits
+import com.yahpz.domain.responderLeadPatch
+import com.yahpz.domain.sameDayPoliceEventIdCollides
+import com.yahpz.domain.sanitizeFeedbackAttachmentName
+import com.yahpz.domain.secondaryLeadsUnchanged
+import com.yahpz.domain.shiftEventCancelError
+import com.yahpz.domain.shiftLeadIdToSave
+import com.yahpz.domain.shiftOdometerError
+import com.yahpz.domain.shouldRewriteTreatedVehicles
 import com.yahpz.domain.sortByRoadName
+import com.yahpz.domain.sortEnrichmentsOldestFirst
 import com.yahpz.domain.sortLookupsBySortOrder
+import com.yahpz.domain.stationForSave
+import com.yahpz.domain.syncUserRolesDiff
+import com.yahpz.domain.uniquePlateIds
+import com.yahpz.domain.unlinkedOwnPhotoCount
 import com.yahpz.domain.validateBroadcastDraft
 import com.yahpz.domain.validateEventDraft
 import com.yahpz.domain.validateEventDraftPartial
 import com.yahpz.domain.validateInviteDraft
 import com.yahpz.domain.validateResponderFillDraft
 import com.yahpz.domain.validateShiftDraft
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
+import com.yahpz.domain.vehicleFieldsForSave
+import com.yahpz.domain.volunteerStatusToWrite
+import com.yahpz.domain.wallTimestamp
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -241,31 +256,36 @@ import io.github.jan.supabase.postgrest.query.filter.PostgrestFilterBuilder
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
+import io.github.jan.supabase.storage.upload
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
-import com.yahpz.domain.PhotoCoveragePlate
-import com.yahpz.domain.PendingMediaLink
-import com.yahpz.domain.MediaPlateOwner
-import com.yahpz.domain.resolvePlateDigits
-import com.yahpz.domain.unlinkedOwnPhotoCount
-import com.yahpz.domain.coveredPlateDigits
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 class APIException(override val message: String) : Exception(message)
 
 sealed class EventMediaWriteResult {
-    data class Uploaded(val media: EventMedia) : EventMediaWriteResult()
     data object Done : EventMediaWriteResult()
     data class Error(val message: String) : EventMediaWriteResult()
 }
@@ -275,6 +295,25 @@ private val edgeErrorPattern = Regex("\"error\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)
 /** The request never got an answer (offline, timeout), as opposed to a server refusal. */
 internal fun Throwable.isNetworkFailure(): Boolean =
     this is io.github.jan.supabase.exceptions.HttpRequestException || this is java.io.IOException
+
+/** Only a refusal of the person's own sign-in ends the session; a server fault can be retried. */
+internal fun Throwable.sessionLoadFailure(): SessionLoadFailure = when {
+    isNetworkFailure() -> SessionLoadFailure.NETWORK
+    this is RestException && statusCode !in authRefusalCodes -> SessionLoadFailure.SERVER
+    else -> SessionLoadFailure.AUTH
+}
+
+private val authRefusalCodes = setOf(401, 403)
+
+private val passingFaultCodes = setOf(401, 408, 429)
+
+/** No connection, an expired sign-in or a server fault: the same request may work later. */
+internal fun Throwable.isWorthRetrying(): Boolean =
+    isNetworkFailure() || this is RestException && (statusCode >= 500 || statusCode in passingFaultCodes)
+
+/** The file or row of this id arrived in an earlier try whose answer was lost. */
+internal fun RestException.saysAlreadyThere(): Boolean =
+    listOf("already exists", "duplicate key", "Duplicate").any { message.orEmpty().contains(it) }
 
 /** Recover the Hebrew `error` string an edge function returned, if the raw body carries one. */
 internal fun edgeErrorMessage(raw: String?, fallback: String): String {
@@ -317,7 +356,7 @@ object YahpazAPI {
           personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
         ),
         responders:event_responders(id, responder_id, status, fill_completable_at, total_km, started_at, ended_at, profile:profiles(full_name, callsign)),
-        treatment_detail, treatment_notes,
+        treatment_detail, treatment_notes, on_site_patrol,
         shared_treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id)
     """.trimIndent()
 
@@ -348,8 +387,8 @@ object YahpazAPI {
         $EVENT_SECONDARY_LEADS_EMBED,
         responders:event_responders(
           id, responder_id, vehicle_plate, odometer_start, odometer_end, total_km,
-          route, treatment_detail, treatment_notes, status, updated_at, ended_at,
-          treated_plates:event_treated_plates(plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
+          route, treatment_detail, treatment_notes, status, updated_at, ended_at, finalized_at,
+          treated_plates:event_treated_plates(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
         )
     """.trimIndent()
 
@@ -358,12 +397,12 @@ object YahpazAPI {
 
     private val shiftListSelect = """
         id, shift_date, shift_kind, vehicle_type, status, odometer_start, odometer_end,
-        starts_at, ends_at,
+        starts_at, ends_at, crew_reopened_until,
         personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number),
         shift_lead:profiles!shifts_shift_lead_id_fkey(full_name, callsign),
         responders:shift_responders(id, responder_id),
         born_events:events!events_shift_id_fkey(
-          id, event_date, police_event_id, status,
+          id, event_date, police_event_id, status, is_cancelled, on_site_patrol,
           treatment_detail, treatment_notes, road_id, location,
           event_type:event_types(name),
           treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id)
@@ -373,12 +412,12 @@ object YahpazAPI {
     /** One shift with its crew names and each event's opening time, for the live shift screen. */
     private val liveShiftSelect = """
         id, shift_date, shift_kind, vehicle_type, status, odometer_start, odometer_end,
-        starts_at, ends_at,
+        starts_at, ends_at, crew_reopened_until,
         personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number),
         shift_lead:profiles!shifts_shift_lead_id_fkey(full_name, callsign),
         responders:shift_responders(id, responder_id, profile:profiles(full_name, callsign)),
         born_events:events!events_shift_id_fkey(
-          id, event_date, created_at, police_event_id, status,
+          id, event_date, created_at, police_event_id, status, is_cancelled, on_site_patrol,
           treatment_detail, treatment_notes, road_id, location,
           event_type:event_types(name),
           treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id)
@@ -387,9 +426,10 @@ object YahpazAPI {
 
     private val shiftBornFillSelect = """
         id, origin, status, event_date, police_event_id, treatment_detail, treatment_notes,
-        road_id, location, is_cancelled, updated_at,
+        road_id, location, is_cancelled, updated_at, on_site_patrol, shift_lead_id,
         event_type:event_types(name),
-        shift:shifts!events_shift_id_fkey(shift_date, starts_at, ends_at),
+        shift:shifts!events_shift_id_fkey(shift_date, starts_at, ends_at, crew_reopened_until),
+        shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
         last_saved:profiles!events_last_saved_by_fkey(full_name),
         responders:event_responders(responder_id)
     """.trimIndent()
@@ -436,8 +476,9 @@ object YahpazAPI {
         )
     """.trimIndent()
 
-    /** Built on first use, so a test that installs [fakeSignedInSession] never builds a real client. */
+    /** Built on first use, so a test that installs [fakeSignedInSession] never reaches the real system. */
     val client by lazy {
+        check(fakeSignedInSession == null) { "a fake session has no server behind it" }
         createSupabaseClient(
             supabaseUrl = AppConfig.supabaseUrl,
             supabaseKey = AppConfig.supabaseAnonKey,
@@ -445,15 +486,27 @@ object YahpazAPI {
             install(Auth)
             install(Postgrest)
             install(Functions)
-            install(Storage)
+            install(Storage) {
+                // A short video on a weak signal needs longer than the default two minutes.
+                transferTimeout = 5.minutes
+            }
         }
     }
 
     suspend fun sessionUserId(): String? {
         fakeSignedInSession?.let { return it.userId }
         client.auth.awaitInitialization()
-        return client.auth.currentSessionOrNull()?.user?.id
+        client.auth.currentSessionOrNull()?.let { return it.user?.id }
+        // Still signed in: the stored sign-in only waits for a connection to be renewed.
+        return if (isSignInWaitingForConnection()) client.auth.sessionManager.loadSession()?.user?.id else null
     }
+
+    /** An expired sign-in that could not be renewed without a connection. Requests would go out as a stranger. */
+    fun isSignInWaitingForConnection(): Boolean =
+        fakeSignedInSession == null && client.auth.sessionStatus.value is SessionStatus.RefreshFailure
+
+    fun sessionLoadFailure(error: Throwable): SessionLoadFailure =
+        if (isSignInWaitingForConnection()) SessionLoadFailure.NETWORK else error.sessionLoadFailure()
 
     suspend fun signIn(email: String, password: String): String? {
         val loginEmail = normalizeLoginEmail(email)
@@ -713,13 +766,10 @@ object YahpazAPI {
                 road = event?.road?.name,
                 location = event?.location,
             )
-            val clock = runCatching {
-                java.time.Instant.parse(row.recordedAt)
-                    .atZone(java.time.ZoneId.of("Asia/Jerusalem"))
-                    .toLocalTime()
-                    .toString()
-                    .take(5)
-            }.getOrElse { formatTime(row.recordedAt).orEmpty() }
+            val clock = parseServerInstant(row.recordedAt)
+                ?.atZone(java.time.ZoneId.of("Asia/Jerusalem"))
+                ?.toLocalTime()?.toString()?.take(5)
+                ?: formatTime(row.recordedAt).orEmpty()
             LiveMapPin(
                 assignmentId = row.eventResponderId,
                 lat = row.lat,
@@ -829,7 +879,7 @@ object YahpazAPI {
             Columns.raw(
                 """
                 shared_plates:event_treated_plates!event_treated_plates_event_id_fkey(
-                  plate_number, model, color, left_where, manufacturer, logo_slug, sort_order
+                  plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order
                 ),
                 responders:event_responders(
                   id, responder_id, started_at, ended_at, vehicle_plate, total_km,
@@ -837,7 +887,7 @@ object YahpazAPI {
                   emergency_means, status,
                   profile:profiles(full_name, callsign),
                   treated:event_treated_vehicles(quantity, kind:vehicle_kinds(name)),
-                  treated_plates:event_treated_plates(plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
+                  treated_plates:event_treated_plates(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
                 )
                 """.trimIndent(),
             ),
@@ -1149,12 +1199,15 @@ object YahpazAPI {
     suspend fun saveAdminUser(draft: InviteDraft): String? {
         val userId = draft.id ?: return SAVE_USER_FAILED
         return try {
+            val savedStatus = client.from("profiles").select(Columns.raw("volunteer_status")) {
+                filter { eq("id", userId) }
+            }.decodeSingle<VolunteerStatusRef>().volunteerStatus
             client.from("profiles").update(
                 AdminProfileSaveRow(
                     fullName = draft.fullName.trim(),
                     callsign = draft.callsign.trim(),
                     phone = phoneDigits(draft.phone).ifEmpty { null },
-                    volunteerStatus = draft.volunteerStatus.raw,
+                    volunteerStatus = volunteerStatusToWrite(savedStatus, draft.volunteerStatus),
                     updatedAt = Instant.now().toString(),
                 ),
             ) {
@@ -2195,23 +2248,6 @@ object YahpazAPI {
                 null
             }
             val window = if (draft.isLegacy) null else buildShiftWindow(shiftDate, draft.startTime, draft.endTime)
-            val existing = detail.responders
-            val keepIds = draft.responderIds.distinct().toSet()
-            val toRemove = existing.filter { it.responderId !in keepIds }
-            if (toRemove.isNotEmpty()) {
-                client.from("shift_responders").delete {
-                    filter { isIn("id", toRemove.map { it.id }) }
-                }
-            }
-            val existingResponderIds = existing.map { it.responderId }.toSet()
-            val toAdd = keepIds.filter { it !in existingResponderIds }
-            if (toAdd.isNotEmpty()) {
-                client.from("shift_responders").insert(
-                    toAdd.map { responderId ->
-                        ShiftResponderInsert(shiftId = shiftId, responderId = responderId)
-                    },
-                )
-            }
             val updated = client.from("shifts").update(
                 ShiftUpdateWrite(
                     shiftDate = shiftDate,
@@ -2229,6 +2265,23 @@ object YahpazAPI {
                 select(Columns.raw("id"))
             }.decodeList<IdRow>()
             if (updated.isEmpty()) return "אין הרשאה לעדכן את המשמרת."
+            val existing = detail.responders
+            val keepIds = draft.responderIds.distinct().toSet()
+            val toRemove = existing.filter { it.responderId !in keepIds }
+            if (toRemove.isNotEmpty()) {
+                client.from("shift_responders").delete {
+                    filter { isIn("id", toRemove.map { it.id }) }
+                }
+            }
+            val existingResponderIds = existing.map { it.responderId }.toSet()
+            val toAdd = keepIds.filter { it !in existingResponderIds }
+            if (toAdd.isNotEmpty()) {
+                client.from("shift_responders").insert(
+                    toAdd.map { responderId ->
+                        ShiftResponderInsert(shiftId = shiftId, responderId = responderId)
+                    },
+                )
+            }
             // Crew changes reach the shift-born events only through this sync; a failure is not a save.
             try {
                 client.postgrest.rpc("sync_shift_born_events", mapOf("p_shift_id" to shiftId))
@@ -2300,6 +2353,16 @@ object YahpazAPI {
         throw error
     } catch (error: Exception) {
         Result.failure(Exception(knownLiveShiftMessage(error.message) ?: SHIFT_EVENT_CREATE_FAILED))
+    }
+
+    /** Marks a shift event as cancelled. The failure message says why in words the crew can act on. */
+    suspend fun cancelShiftEvent(eventId: String): Result<Unit> = try {
+        client.postgrest.rpc("cancel_shift_event", mapOf("p_event_id" to eventId))
+        Result.success(Unit)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Result.failure(Exception(shiftEventCancelError(error.message)))
     }
 
     /** Removes an event nobody has filled in yet. The failure message is the server's Hebrew refusal. */
@@ -2526,27 +2589,12 @@ object YahpazAPI {
         }.decodeList<FillEventRow>().firstOrNull() ?: return FillLoad.NotAssigned
         // Shift-born events are documented once for the crew; never load a per-responder fill.
         if (event.origin == SHIFT_ORIGIN) return FillLoad.ShiftBorn
-        val vehicles = client.from("vehicles").select(Columns.raw("plate_number, model, archived")) {
-            filter { eq("user_id", userId) }
-        }.decodeList<VehicleOption>()
         val mine = event.responders.firstOrNull { it.responderId.equals(userId, ignoreCase = true) }
             ?: return FillLoad.NotAssigned
-        val existingPlate = plateDigits(mine.vehiclePlate.orEmpty())
-        val options = vehicles.map {
-            ResponderVehicle(
-                plate = plateDigits(it.plateNumber),
-                model = it.model?.trim().orEmpty(),
-            )
-        }.filter { it.plate.isNotEmpty() }.filter { vehicle ->
-            val archived = vehicles.firstOrNull { plateDigits(it.plateNumber) == vehicle.plate }?.archived ?: false
-            !archived || vehicle.plate == existingPlate
-        }
-        val allowed = options.map { it.plate }.toSet()
-        val selected = when {
-            existingPlate.isNotEmpty() && existingPlate in allowed -> existingPlate
-            options.size == 1 -> options[0].plate
-            else -> ""
-        }
+        val vehicles = client.from("vehicles").select(Columns.raw("plate_number, model, archived, is_default")) {
+            filter { eq("user_id", userId) }
+        }.decodeList<VehicleOption>()
+        val choices = fillVehicleChoices(vehicles.map { it.asFillRow() }, mine.vehiclePlate)
         return FillLoad.Ready(FillContext(
             eventId = event.id,
             assignmentId = mine.id,
@@ -2563,7 +2611,7 @@ object YahpazAPI {
             participationStatus = mine.status,
             updatedAt = mine.updatedAt,
             draft = ResponderFillDraft(
-                vehiclePlate = selected,
+                vehiclePlate = choices.selectedPlate,
                 odometerStart = mine.odometerStart?.toInt()?.toString() ?: "",
                 odometerEnd = mine.odometerEnd?.toInt()?.toString() ?: "",
                 route = mine.route.orEmpty(),
@@ -2572,8 +2620,9 @@ object YahpazAPI {
                 treatedPlates = mapTreatedPlateRows(mine.treatedPlates.map { it.asInput }),
                 treatedPlatePending = "",
             ),
-            vehicles = options,
+            vehicles = choices.options.map { ResponderVehicle(it.plate, it.model) },
             endedAt = mine.endedAt,
+            finalizedAt = mine.finalizedAt,
         ))
     }
 
@@ -2588,7 +2637,7 @@ object YahpazAPI {
             filter { eq("event_id", eventId) }
         }.decodeList<ShiftBornTreatedRow>()
         val plates = client.from("event_treated_plates").select(
-            Columns.raw("plate_number, model, color, left_where, manufacturer, logo_slug, sort_order"),
+            Columns.raw("plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order"),
         ) {
             filter { eq("event_id", eventId) }
             order("sort_order", Order.ASCENDING)
@@ -2597,8 +2646,7 @@ object YahpazAPI {
             eventId = event.id,
             status = event.status,
             eventDate = event.eventDate,
-            shiftDate = event.shift?.shiftDate ?: event.eventDate,
-            shiftWindow = event.shift?.toShiftWindow(),
+            crewWindow = event.shift.crewWindow(event.eventDate),
             eventTypeName = event.eventType?.name,
             isCancelled = event.isCancelled,
             lastSavedName = event.lastSaved?.fullName,
@@ -2618,7 +2666,10 @@ object YahpazAPI {
                     if (quantity <= 0) null else ShiftBornTreated(kind, quantity)
                 },
                 treatedPlates = mapTreatedPlateRows(plates.map { it.asInput }),
+                onSitePatrol = event.onSitePatrol.orEmpty(),
+                shiftLeadId = event.shiftLeadId.orEmpty(),
             ),
+            shiftLeadLabel = event.shiftLead?.display.orEmpty(),
         )
     }
 
@@ -2629,6 +2680,7 @@ object YahpazAPI {
         draft: ShiftBornFillDraft,
         complete: Boolean,
         reopen: Boolean = false,
+        savedShiftLeadId: String? = null,
     ): ShiftBornSave = try {
         val updatedAt = client.postgrest.rpc(
             "save_shift_born_event_fill",
@@ -2644,8 +2696,11 @@ object YahpazAPI {
                 treated = draft.treated.map { ShiftBornTreatedCall(it.vehicleKindId, it.quantity) },
                 complete = complete,
                 reopen = reopen,
+                onSitePatrol = onSitePatrolForSave(draft.onSitePatrol),
+                shiftLeadId = shiftLeadIdToSave(draft.shiftLeadId, savedShiftLeadId),
                 plates = draft.treatedPlates.map {
                     ShiftBornPlateCall(
+                        plateType = it.plateType.raw,
                         plateNumber = it.plateNumber,
                         model = it.model,
                         color = it.color,
@@ -2688,10 +2743,15 @@ object YahpazAPI {
         }
     }
 
+    /**
+     * [writePlates] is false when the vehicles on the server are already these: rewriting them
+     * replaces their rows, and a photo linked to a replaced row loses its vehicle.
+     */
     suspend fun saveFill(
         context: FillContext,
         draft: ResponderFillDraft,
         complete: Boolean,
+        writePlates: Boolean = true,
         unfinishedMediaDraftCount: Int = 0,
     ): String? {
         val errors = validateResponderFillDraft(
@@ -2711,11 +2771,10 @@ object YahpazAPI {
         }
         val start = parsedOdometer(draft.odometerStart)
         val end = parsedOdometer(draft.odometerEnd)
-        val lockError = "לא ניתן לערוך דיווח שהושלם. רק אחמ״ש יכול לערוך."
         val saveError = "שמירת הדיווח נכשלה. בדקו את החיבור ונסו שוב."
         return try {
             val current = client.from("event_responders").select(
-                Columns.raw("status, event:events!inner(status)"),
+                Columns.raw("status, finalized_at, event:events!inner(status, is_cancelled)"),
             ) {
                 filter { eq("id", context.assignmentId) }
             }.decodeSingle<FillLockRow>()
@@ -2724,22 +2783,27 @@ object YahpazAPI {
                     complete = complete,
                     participationStatus = current.status,
                     eventStatus = current.eventStatus,
+                    finishedLogEditable = current.isFinishedLogEditable(),
                 )
             ) {
-                FillWriteGate.ALREADY_COMPLETE -> return null
-                FillWriteGate.LOCKED -> return lockError
+                // Finishing twice is fine; a correction that came too late was not saved, and must say so.
+                FillWriteGate.ALREADY_COMPLETE ->
+                    return current.lockError.takeIf { context.participationStatus == ParticipationStatus.DONE }
+                FillWriteGate.LOCKED -> return current.lockError
                 FillWriteGate.PROCEED -> Unit
             }
-            // Keep status writable until plates are saved — RLS blocks plate writes after done.
+            // A first finish stays in progress until its vehicles are saved: the database closes
+            // vehicle writes once it is done. A finished report being corrected stays done.
+            val editingFinished = current.status == ParticipationStatus.DONE
             val fieldsUpdated = client.from("event_responders").update(
                 FillWrite(
                     vehiclePlate = plateNumberForSave(draft.vehiclePlate),
                     odometerStart = start,
                     odometerEnd = end,
-                    route = draft.route.nilIfEmpty(),
-                    treatmentDetail = draft.treatmentDetail.nilIfEmpty(),
-                    treatmentNotes = draft.treatmentNotes.nilIfEmpty(),
-                    status = ParticipationStatus.IN_PROGRESS.raw,
+                    route = draft.route.trim().nilIfEmpty(),
+                    treatmentDetail = draft.treatmentDetail.trim().nilIfEmpty(),
+                    treatmentNotes = draft.treatmentNotes.trim().nilIfEmpty(),
+                    status = (if (editingFinished) ParticipationStatus.DONE else ParticipationStatus.IN_PROGRESS).raw,
                     updatedAt = Instant.now().toString(),
                 ),
             ) {
@@ -2747,28 +2811,11 @@ object YahpazAPI {
                 select(Columns.raw("id"))
             }.decodeList<IdRow>()
             if (fieldsUpdated.isEmpty()) {
-                return if (complete && participationIsDone(context.assignmentId)) null else lockError
+                if (editingFinished) return FILL_WINDOW_CLOSED_ERROR
+                return if (complete && participationIsDone(context.assignmentId)) null else FILL_LOCKED_ERROR
             }
-            client.from("event_treated_plates").delete {
-                filter { eq("event_responder_id", context.assignmentId) }
-            }
-            if (draft.treatedPlates.isNotEmpty()) {
-                client.from("event_treated_plates").insert(
-                    draft.treatedPlates.mapIndexed { index, row ->
-                        TreatedPlateWrite(
-                            eventResponderId = context.assignmentId,
-                            plateNumber = row.plateNumber,
-                            model = row.model,
-                            color = row.color,
-                            leftWhere = row.leftWhere?.trim()?.takeIf { it.isNotEmpty() },
-                            manufacturer = row.manufacturer?.trim()?.takeIf { it.isNotEmpty() },
-                            logoSlug = row.logoSlug?.trim()?.takeIf { it.isNotEmpty() },
-                            sortOrder = index,
-                        )
-                    },
-                )
-            }
-            if (complete) {
+            if (writePlates) replaceTreatedPlates(context.assignmentId, draft.treatedPlates)
+            if (complete && !editingFinished) {
                 val completed = client.from("event_responders").update(
                     FillStatusWrite(
                         status = ParticipationStatus.DONE.raw,
@@ -2779,7 +2826,7 @@ object YahpazAPI {
                     select(Columns.raw("id"))
                 }.decodeList<IdRow>()
                 if (completed.isEmpty() && !participationIsDone(context.assignmentId)) {
-                    return lockError
+                    return FILL_LOCKED_ERROR
                 }
             }
             runCatching {
@@ -2789,10 +2836,47 @@ object YahpazAPI {
                 )
             }
             null
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Exception) {
-            if (complete && participationIsDone(context.assignmentId)) null else saveError
+            val finishedNow = complete && context.participationStatus != ParticipationStatus.DONE &&
+                participationIsDone(context.assignmentId)
+            if (finishedNow) null else saveError
         }
     }
+
+    private suspend fun replaceTreatedPlates(assignmentId: String, plates: List<TreatedPlate>) {
+        client.from("event_treated_plates").delete {
+            filter { eq("event_responder_id", assignmentId) }
+        }
+        if (plates.isEmpty()) return
+        client.from("event_treated_plates").insert(
+            plates.mapIndexed { index, row ->
+                TreatedPlateWrite(
+                    eventResponderId = assignmentId,
+                    plateType = row.plateType.raw,
+                    plateNumber = row.plateNumber,
+                    model = row.model,
+                    color = row.color,
+                    leftWhere = row.leftWhere?.trim()?.takeIf { it.isNotEmpty() },
+                    manufacturer = row.manufacturer?.trim()?.takeIf { it.isNotEmpty() },
+                    logoSlug = row.logoSlug?.trim()?.takeIf { it.isNotEmpty() },
+                    sortOrder = index,
+                )
+            },
+        )
+    }
+
+    private fun FillLockRow.isFinishedLogEditable(): Boolean =
+        status == ParticipationStatus.DONE &&
+            canEditOwnFinalLog(status, finalizedAt, event?.isCancelled ?: false, Instant.now())
+
+    private val FillLockRow.lockError: String
+        get() = if (status == ParticipationStatus.DONE && finalizedAt != null && event?.isCancelled != true) {
+            FILL_WINDOW_CLOSED_ERROR
+        } else {
+            FILL_LOCKED_ERROR
+        }
 
     private suspend fun participationIsDone(assignmentId: String): Boolean =
         runCatching {
@@ -2823,95 +2907,94 @@ object YahpazAPI {
     private val eventMediaSelect =
         "id, event_id, uploaded_by, caption, taken_when, storage_path, mime_type, byte_size, width, height, created_at, uploader:profiles!event_media_uploaded_by_fkey(full_name), plates:event_media_plates(treated_plate_id)"
 
+    /** Throws when the photos could not be read, so a failure never looks like an event without photos. */
     suspend fun listEventMedia(eventId: String): List<EventMedia> {
-        return try {
-            val rows = client.from("event_media").select(Columns.raw(eventMediaSelect)) {
-                filter { eq("event_id", eventId) }
-                order("created_at", Order.ASCENDING)
-            }.decodeList<EventMediaRow>()
-            rows.map { it.toDomain(signedUrl = signedUrlFor(it.storagePath)) }
-        } catch (_: Exception) {
-            emptyList()
+        val rows = client.from("event_media").select(Columns.raw(eventMediaSelect)) {
+            filter { eq("event_id", eventId) }
+            order("created_at", Order.ASCENDING)
+        }.decodeList<EventMediaRow>()
+        return coroutineScope {
+            rows.map { row -> async { row.toDomain(signedUrl = signedUrlFor(row.storagePath)) } }.awaitAll()
         }
     }
 
+    /** Throws when the vehicles could not be read. */
     suspend fun listEventMediaPlates(eventId: String): List<EventMediaPlateOption> {
-        val plateSelect = "id, plate_number, model, color, logo_slug, event_responder_id, event_id"
-        val eventKeyed = runCatching {
-            client.from("event_treated_plates").select(Columns.raw(plateSelect)) {
-                filter { eq("event_id", eventId) }
-            }.decodeList<EventMediaPlateOptionRow>()
-        }.getOrDefault(emptyList())
-        val responderKeyed = runCatching {
-            client.from("event_treated_plates").select(
-                Columns.raw("$plateSelect, event_responders!event_treated_plates_event_responder_id_fkey!inner(event_id)"),
-            ) {
-                filter { eq("event_responders.event_id", eventId) }
-            }.decodeList<EventMediaPlateOptionRow>()
-        }.getOrDefault(emptyList())
+        val plateSelect = "id, plate_type, plate_number, model, color, logo_slug, event_responder_id, event_id"
+        val eventKeyed = client.from("event_treated_plates").select(Columns.raw(plateSelect)) {
+            filter { eq("event_id", eventId) }
+        }.decodeList<EventMediaPlateOptionRow>()
+        val responderKeyed = client.from("event_treated_plates").select(
+            Columns.raw("$plateSelect, event_responders!event_treated_plates_event_responder_id_fkey!inner(event_id)"),
+        ) {
+            filter { eq("event_responders.event_id", eventId) }
+        }.decodeList<EventMediaPlateOptionRow>()
         return mergeMediaPlates(responderKeyed.mapNotNull { it.toOption() }, eventKeyed.mapNotNull { it.toOption() })
     }
 
-    /** A compressed JPEG photo, or an MP4 / QuickTime / WebM video stored as picked. */
-    suspend fun uploadEventMedia(
-        eventId: String,
-        bytes: ByteArray,
-        mimeType: String,
-        width: Int?,
-        height: Int?,
-        takenWhen: EventMediaTakenWhen,
-        treatedPlateIds: List<String>,
-        caption: String?,
-    ): EventMediaWriteResult {
-        val userId = sessionUserId() ?: return EventMediaWriteResult.Error(EVENT_MEDIA_NETWORK)
-        val trimmed = caption?.trim()?.ifEmpty { null }
-        captionError(trimmed.orEmpty())?.let { return EventMediaWriteResult.Error(it) }
-        val id = UUID.randomUUID().toString()
-        val storagePath = eventMediaStoragePath(eventId, id, mimeType)
-        try {
-            client.storage.from("event-media").upload(storagePath, bytes) {
-                upsert = false
-                contentType = ContentType.parse(mimeType)
-            }
-        } catch (error: Exception) {
-            return EventMediaWriteResult.Error(mapEventMediaError(error.message))
+    /**
+     * Sends one photo or video from the phone's queue. Safe to repeat after a cut connection:
+     * the id is fixed, so a file or row that already arrived counts as sent.
+     */
+    suspend fun sendQueuedPhoto(photo: QueuedPhoto): PhotoUploadOutcome = try {
+        val vehicles = resolvePlateDigits(listEventMediaPlates(photo.eventId), photo.vehicleDigits, photo.owner)
+        if (!photo.isUploaded) {
+            val storagePath = eventMediaStoragePath(photo.eventId, photo.id, photo.mimeType)
+            uploadPhotoFile(photo, storagePath)
+            insertPhotoRow(photo, storagePath)
         }
-        val inserted = try {
+        linkVehicles(photo.id, vehicles.ids)
+        PhotoUploadOutcome.Saved(vehicles.missing)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        if (error.isWorthRetrying()) PhotoUploadOutcome.TryLater else PhotoUploadOutcome.Refused(photoRefusalText(error))
+    }
+
+    private suspend fun uploadPhotoFile(photo: QueuedPhoto, storagePath: String) {
+        try {
+            client.storage.from("event-media").upload(storagePath, File(photo.filePath)) {
+                upsert = false
+                contentType = ContentType.parse(photo.mimeType)
+            }
+        } catch (error: RestException) {
+            if (!error.saysAlreadyThere()) throw error
+        }
+    }
+
+    private suspend fun insertPhotoRow(photo: QueuedPhoto, storagePath: String) {
+        try {
             client.from("event_media").insert(
                 EventMediaInsert(
-                    id = id,
-                    eventId = eventId,
-                    uploadedBy = userId,
-                    caption = trimmed,
-                    takenWhen = takenWhen.raw,
+                    id = photo.id,
+                    eventId = photo.eventId,
+                    uploadedBy = photo.userId,
+                    caption = photo.caption,
+                    takenWhen = photo.takenWhen.raw,
                     storagePath = storagePath,
-                    mimeType = mimeType,
-                    byteSize = bytes.size,
-                    width = width,
-                    height = height,
+                    mimeType = photo.mimeType,
+                    byteSize = File(photo.filePath).length().toInt(),
+                    width = photo.width,
+                    height = photo.height,
                 ),
-            ) {
-                select(Columns.raw(eventMediaSelect))
-            }.decodeSingle<EventMediaRow>()
-        } catch (error: Exception) {
-            runCatching { client.storage.from("event-media").delete(storagePath) }
-            return EventMediaWriteResult.Error(mapEventMediaError(error.message))
+            )
+        } catch (error: RestException) {
+            if (error.saysAlreadyThere()) return
+            if (!error.isWorthRetrying()) runCatching { client.storage.from("event-media").delete(storagePath) }
+            throw error
         }
-        when (val plates = replaceMediaPlates(id, treatedPlateIds)) {
-            is EventMediaWriteResult.Error -> {
-                runCatching { client.from("event_media").delete { filter { eq("id", id) } } }
-                runCatching { client.storage.from("event-media").delete(storagePath) }
-                return plates
-            }
-            else -> Unit
-        }
-        return EventMediaWriteResult.Uploaded(
-            inserted.toDomain(
-                signedUrl = signedUrlFor(storagePath),
-                treatedPlateIds = uniquePlateIds(treatedPlateIds),
-            ),
-        )
     }
+
+    private suspend fun linkVehicles(mediaId: String, plateIds: List<String>) {
+        if (plateIds.isEmpty()) return
+        client.from("event_media_plates").upsert(plateIds.map { EventMediaPlateWrite(mediaId, it) }) {
+            onConflict = "media_id,treated_plate_id"
+            ignoreDuplicates = true
+        }
+    }
+
+    private fun photoRefusalText(error: Exception): String =
+        if (error.message?.contains("event_media_cap") == true) EVENT_MEDIA_CAP_ERROR else PHOTO_QUEUE_REFUSED
 
     suspend fun updateEventMedia(
         id: String,
@@ -2953,7 +3036,13 @@ object YahpazAPI {
         owner: MediaPlateOwner?,
     ): List<PendingMediaLink> {
         if (links.isEmpty()) return emptyList()
-        val plates = listEventMediaPlates(eventId)
+        val plates = try {
+            listEventMediaPlates(eventId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return links
+        }
         val waiting = mutableListOf<PendingMediaLink>()
         val rows = mutableListOf<EventMediaPlateWrite>()
         for (link in links) {
@@ -3042,6 +3131,67 @@ object YahpazAPI {
         return runCatching {
             client.storage.from("event-media").createSignedUrl(storagePath, 3600.seconds)
         }.getOrNull()
+    }
+
+    /** The העשרות of an event, oldest first. Throws when they could not be read. */
+    suspend fun listEventEnrichments(eventId: String): List<EventEnrichment> =
+        sortEnrichmentsOldestFirst(
+            client.postgrest.rpc("list_event_enrichments", buildJsonObject { put("p_event_id", eventId) })
+                .decodeList<EventEnrichmentRow>()
+                .map { it.toDomain() },
+        )
+
+    suspend fun setEnrichmentGold(enrichmentId: String, isGold: Boolean) {
+        client.postgrest.rpc(
+            "set_event_enrichment_gold",
+            buildJsonObject {
+                put("p_enrichment_id", enrichmentId)
+                put("p_gold", isGold)
+            },
+        )
+    }
+
+    /** Photos go up one at a time; when anything fails, the ones already sent are removed. Returns what went wrong, or null. */
+    suspend fun addEventEnrichment(eventId: String, body: String, images: List<File>): String? {
+        val sentPaths = mutableListOf<String>()
+        return try {
+            images.forEach { image ->
+                val path = enrichmentImageStoragePath(eventId, UUID.randomUUID().toString())
+                enrichmentImages.upload(path, image) {
+                    upsert = false
+                    contentType = ContentType.Image.JPEG
+                }
+                sentPaths += path
+            }
+            client.postgrest.rpc(
+                "add_event_enrichment",
+                buildJsonObject {
+                    put("p_event_id", eventId)
+                    put("p_body", body)
+                    putJsonArray("p_image_paths") { sentPaths.forEach { add(it) } }
+                },
+            )
+            null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // A lost answer may still have saved the text; its photos must not be deleted from under it.
+            if (sentPaths.isNotEmpty() && !error.isNetworkFailure()) runCatching { enrichmentImages.delete(sentPaths) }
+            enrichmentSaveError(error.message)
+        }
+    }
+
+    suspend fun enrichmentImageUrl(path: String): String? =
+        runCatching { enrichmentImages.createSignedUrl(path, 3600.seconds) }.getOrNull()
+
+    private val enrichmentImages get() = client.storage.from("event-enrichment-images")
+
+    /** The person's own kilometres, a row per month. Throws when they could not be read. */
+    suspend fun fetchOwnKmByMonth(userId: String): List<ProfileKmMonth> {
+        if (fakeSignedInSession != null) return emptyList()
+        return client.from("profile_km_monthly").select(Columns.raw("month, km")) {
+            filter { eq("profile_id", userId) }
+        }.decodeList<ProfileKmMonthRow>().map { ProfileKmMonth(it.month, it.km) }
     }
 
     suspend fun loadTrack(token: String): TrackLoadResponse =
@@ -3200,8 +3350,16 @@ private fun EventMediaPlateOptionRow.toOption(): EventMediaPlateOption? {
         logoSlug = logoSlug,
         eventResponderId = eventResponderId,
         eventId = eventId,
+        plateType = plateTypeFrom(plateType, plate),
     )
 }
+
+private fun VehicleOption.asFillRow() = FillVehicleRow(
+    plate = plateNumber,
+    model = model.orEmpty(),
+    archived = archived ?: false,
+    isDefault = isDefault ?: false,
+)
 
 @Serializable
 data class UnitEventDetailRespondersWrap(
@@ -3265,11 +3423,17 @@ private data class AvailabilityWriteRow(
 )
 
 @Serializable
+private data class VolunteerStatusRef(
+    @SerialName("volunteer_status") val volunteerStatus: String? = null,
+)
+
+@Serializable
 private data class FillLockRow(
     @Serializable(with = ParticipationStatusSerializer::class)
     val status: ParticipationStatus,
     @Serializable(with = OptionalEventHolderSerializer::class)
     val event: EventStatusHolder? = null,
+    @SerialName("finalized_at") val finalizedAt: String? = null,
 ) {
     val eventStatus: EventStatus? get() = event?.status
 }
@@ -3278,6 +3442,7 @@ private data class FillLockRow(
 private data class EventStatusHolder(
     @Serializable(with = EventStatusSerializer::class)
     val status: EventStatus,
+    @SerialName("is_cancelled") val isCancelled: Boolean = false,
 )
 
 private object OptionalEventHolderSerializer : OneOrNullSerializer<EventStatusHolder>(EventStatusHolder.serializer())

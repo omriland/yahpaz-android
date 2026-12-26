@@ -49,4 +49,11 @@ class FormatNumbersTest {
         assertTrue(compareRoadNames("עירוני", "70") < 0)
         assertTrue(compareRoadNames("עירוני", "מנהרות") < 0)
     }
+
+    @Test
+    fun aPlateKeepsItsDigitsInPlaceWhileItIsTyped() {
+        assertEquals("12345", plateWhileTyping("12345"))
+        assertEquals("12-345-67", plateWhileTyping("12-345-67 א"))
+        assertEquals("12-345-67", plateNumberForSave(plateWhileTyping("1234567")))
+    }
 }

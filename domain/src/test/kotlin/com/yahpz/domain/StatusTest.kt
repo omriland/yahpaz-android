@@ -7,7 +7,7 @@ class StatusTest {
     @Test
     fun `done with missing KM is חסר ק״מ for lead reporting`() {
         assertEquals(
-            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.ALERT),
+            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.PARTIAL),
             reportingDocumentationStamp(EventStatus.DONE, missingKm = true),
         )
     }
@@ -29,9 +29,29 @@ class StatusTest {
     }
 
     @Test
+    fun `cancelled event that still needs documentation says so`() {
+        assertEquals(
+            StampDescriptor(CANCELLED_AWAITING_DOCUMENTATION_LABEL, StampTone.DRAFT),
+            cancelledEventStamp(eventStamp(EventStatus.IN_PROGRESS), isCancelled = true),
+        )
+    }
+
+    @Test
+    fun `cancelled event that is no longer waiting stays בוטל`() {
+        assertEquals(
+            StampDescriptor("בוטל", StampTone.DRAFT),
+            cancelledEventStamp(eventStamp(EventStatus.DONE), isCancelled = true),
+        )
+        assertEquals(
+            eventStamp(EventStatus.IN_PROGRESS),
+            cancelledEventStamp(eventStamp(EventStatus.IN_PROGRESS), isCancelled = false),
+        )
+    }
+
+    @Test
     fun `overlays only a green הושלם stamp`() {
         assertEquals(
-            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.ALERT),
+            StampDescriptor(MISSING_KM_STAMP_LABEL, StampTone.PARTIAL),
             overlayMissingKmOnDoneStamp(StampDescriptor("הושלם", StampTone.DONE), true),
         )
         assertEquals(

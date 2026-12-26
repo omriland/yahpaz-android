@@ -1,7 +1,13 @@
 package com.yahpz.responder
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,13 +31,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,12 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -64,14 +61,15 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.yahpz.domain.CameraPermissionAction
 import com.yahpz.domain.OPEN_SETTINGS_LABEL
 import com.yahpz.domain.PlateScanConfirmState
-import com.yahpz.domain.cameraPermissionAction
 import com.yahpz.domain.advancePlateScanConfirm
+import com.yahpz.domain.cameraPermissionAction
 import com.yahpz.domain.extractIsraeliPlateCandidates
 import com.yahpz.domain.formatPlate
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -260,77 +258,88 @@ fun ExperimentalPlateScanScreen(
             )
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "סריקה ניסיונית",
-                    style = TypeScale.label,
-                    color = Color.White,
-                    modifier = Modifier
-                        .background(Color(0x99000000), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.background(Color(0x99000000), RoundedCornerShape(4.dp)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "סגירה",
-                        tint = Color.White,
-                    )
-                }
-            }
+        PlateScanFrame(
+            status = statusText,
+            plate = previewHint,
+            cameraAction = if (hasCameraPermission) null else currentCameraAction(),
+            onCamera = ::onCameraButton,
+            onClose = onClose,
+        )
+    }
+}
 
+/** What lies over the camera picture: what is read now, and the way out to typing. */
+@Composable
+internal fun PlateScanFrame(
+    status: String,
+    plate: String?,
+    cameraAction: CameraPermissionAction?,
+    onCamera: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().systemBarsPadding(),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SCAN_SHADE)
+                .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            YzIconButton(YzIcons.Close, "סגירה", onClick = onClose, tint = Color.White)
+            Column(Modifier.weight(1f)) {
+                Text("סריקת לוחית", style = TypeScale.title, color = Color.White)
+                Text("בניסוי. תמיד אפשר להקליד.", style = TypeScale.label, color = Color.White)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
                 modifier = Modifier
+                    .padding(horizontal = 40.dp)
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    .height(120.dp)
-                    .border(2.dp, FieldTheme.accent, RoundedCornerShape(8.dp)),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xCC000000), RoundedCornerShape(8.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .height(112.dp)
+                    .border(3.dp, Color.White, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(statusText, style = TypeScale.bodyStrong, color = Color.White)
-                previewHint?.let {
-                    Text(
-                        text = it,
-                        style = TypeScale.numeric,
-                        color = FieldTheme.accent,
-                    )
-                }
-                if (!hasCameraPermission) {
-                    val cameraButtonLabel = if (currentCameraAction() == CameraPermissionAction.OPEN_SETTINGS) {
-                        OPEN_SETTINGS_LABEL
-                    } else {
-                        "אפשרו מצלמה"
-                    }
-                    TextButton(onClick = ::onCameraButton) {
-                        Text(cameraButtonLabel, color = FieldTheme.accent, style = TypeScale.bodyStrong)
-                    }
-                } else {
-                    TextButton(onClick = onClose) {
-                        Text("הקלדה ידנית", color = Color.White, style = TypeScale.body)
-                    }
-                }
+                if (plate != null) LicensePlate(plate)
             }
+            Text(
+                status,
+                style = TypeScale.bodyStrong,
+                color = Color.White,
+                modifier = Modifier.background(SCAN_SHADE, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().background(SCAN_SHADE).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (cameraAction != null) {
+                YzButton(
+                    if (cameraAction == CameraPermissionAction.OPEN_SETTINGS) OPEN_SETTINGS_LABEL else "אפשרו מצלמה",
+                    onClick = onCamera,
+                    modifier = Modifier.fillMaxWidth(),
+                    look = ButtonLook.ON_NAVY,
+                    icon = YzIcons.Camera,
+                )
+            }
+            YzButton(
+                "הקלדה ידנית",
+                onClick = onClose,
+                modifier = Modifier.fillMaxWidth(),
+                look = ButtonLook.ON_NAVY_OUTLINE,
+                icon = YzIcons.Edit,
+            )
         }
     }
 }
+
+private val SCAN_SHADE = Color(0xB3070B14)
 
 private const val SCAN_READY_TEXT = "כוונו את המצלמה ללוחית"
 

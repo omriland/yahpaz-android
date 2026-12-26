@@ -24,7 +24,7 @@ data class SecondaryLead(
 
 fun canManageSecondaryLeads(roles: List<String>): Boolean {
     val s = roleSet(roles)
-    return AppRole.SHIFT_LEAD in s || AppRole.ADMIN in s || AppRole.SUPER_ADMIN in s
+    return AppRole.SHIFT_LEAD in s || AppRole.SHIFT_MANAGER in s || AppRole.ADMIN in s || AppRole.SUPER_ADMIN in s
 }
 
 fun canChangeEventMainLead(

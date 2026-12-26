@@ -2,38 +2,17 @@ package com.yahpz.responder
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,84 +23,74 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import com.yahpz.domain.NO_LINKED_VEHICLE_FILL_HINT
-import com.yahpz.domain.FillSaveGate
-import com.yahpz.domain.FillSaveKind
-import com.yahpz.domain.shouldAutosaveFill
-import com.yahpz.domain.odometerDelta
-import com.yahpz.domain.odometerRangeError
-import com.yahpz.domain.formatNumber
-import com.yahpz.domain.loadFailedMessage
-import com.yahpz.domain.treatmentDetailCounter
-import com.yahpz.domain.EVENT_MEDIA_DOCS_TAB_LABEL
-import com.yahpz.domain.EVENT_MEDIA_TAB_LABEL
 import com.yahpz.domain.CommitTreatedPlateResult
-import com.yahpz.domain.EventStatus
 import com.yahpz.domain.FILL_CANCELLED_NOTE
 import com.yahpz.domain.FillBackAction
 import com.yahpz.domain.FillMode
+import com.yahpz.domain.MediaPlateOwner
+import com.yahpz.domain.NO_LINKED_VEHICLE_FILL_HINT
 import com.yahpz.domain.ParticipationStatus
+import com.yahpz.domain.PendingMediaLink
+import com.yahpz.domain.PlateType
 import com.yahpz.domain.ResponderFillDraft
 import com.yahpz.domain.ResponderFillErrors
+import com.yahpz.domain.SettledPendingPlate
+import com.yahpz.domain.StampTone
 import com.yahpz.domain.TreatedPlate
-import com.yahpz.domain.decideFillBack
-import com.yahpz.domain.fillDraftSavedLabel
-import com.yahpz.domain.shouldKeepLiveFormBoot
-import com.yahpz.domain.shouldPreferStashedFillDraft
 import com.yahpz.domain.applyTreatedPlateLookup
+import com.yahpz.domain.cleanPlateInput
 import com.yahpz.domain.commitTreatedPlate
+import com.yahpz.domain.decideFillBack
 import com.yahpz.domain.digitsOnly
+import com.yahpz.domain.fillDraftSavedLabel
 import com.yahpz.domain.formatDate
 import com.yahpz.domain.formatDateTime
-import com.yahpz.domain.lookupPlate
+import com.yahpz.domain.formatNumber
+import com.yahpz.domain.isFillReadOnly
 import com.yahpz.domain.leadKmPendingNote
+import com.yahpz.domain.loadFailedMessage
+import com.yahpz.domain.logEditDeadline
 import com.yahpz.domain.mineParticipationStamp
+import com.yahpz.domain.odometerDelta
+import com.yahpz.domain.odometerRangeError
 import com.yahpz.domain.plateDigits
 import com.yahpz.domain.removeTreatedPlate
 import com.yahpz.domain.setTreatedPlateLeftWhere
-import com.yahpz.domain.treatedPlateCaption
-import com.yahpz.domain.validateResponderFillDraft
+import com.yahpz.domain.settleTreatedPlatePending
+import com.yahpz.domain.shouldPreferStashedFillDraft
 import com.yahpz.domain.skippedPhotoDigits
-import com.yahpz.domain.vehiclePhotosPrompt
-import com.yahpz.domain.MediaPlateOwner
-import com.yahpz.domain.PendingMediaLink
-import com.yahpz.domain.withPendingPhotoLinks
-import com.yahpz.domain.VEHICLE_PHOTOS_BACK
-import com.yahpz.domain.VEHICLE_PHOTOS_PROCEED
-import com.yahpz.domain.VEHICLE_PHOTOS_TITLE
+import com.yahpz.domain.treatmentDetailCounter
 import com.yahpz.domain.unlinkedPhotosNote
+import com.yahpz.domain.validateResponderFillDraft
+import com.yahpz.domain.vehiclePhotosPrompt
+import com.yahpz.domain.withPendingPhotoLinks
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private enum class FillPane { DOCS, MEDIA }
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The event is gone or the viewer is not on it; nothing a retry would fix. */
 internal const val FILL_NOT_FOUND_TITLE = "אין לך הרשאה לצפות באירוע זה או שהאירוע אינו קיים."
 
-/** Long enough to not thrash on every keystroke, short enough to survive a kill. */
-private const val FILL_STASH_DEBOUNCE_MS = 600L
-private const val SAVE_GATE_RETRY_MS = 50L
+/** Long enough to not save on every keystroke, short enough to survive a kill. */
+private const val FILL_SAVE_DEBOUNCE_MS = 600L
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The plate registry can be slow; a report being finished does not wait for it longer than this. */
+private const val LOOKUP_BEFORE_FINISH_MS = 3_000L
+private const val EDIT_WINDOW_CHECK_MS = 30_000L
+
 @Composable
 fun FillScreen(eventId: String, app: AppModel) {
     val ui by app.state.collectAsState()
@@ -136,25 +105,12 @@ fun FillScreen(eventId: String, app: AppModel) {
     var loadError by remember { mutableStateOf("") }
     var savingDraft by remember { mutableStateOf(false) }
     var completing by remember { mutableStateOf(false) }
-    val saveGate = remember { FillSaveGate() }
-    var lastSavedOrLoadedDraft by remember { mutableStateOf<ResponderFillDraft?>(null) }
-    var plateLookupGeneration by remember { mutableIntStateOf(0) }
-    var pane by remember { mutableStateOf(FillPane.DOCS) }
+    var pane by rememberSaveable { mutableStateOf(ReportPane.DOCS) }
     var unfinishedMediaDrafts by remember { mutableIntStateOf(0) }
     var dropUnfinishedTick by remember { mutableIntStateOf(0) }
     // Photos linked to form vehicles with no saved row yet; linked once the report saves them.
     var pendingMediaLinks by remember { mutableStateOf<List<PendingMediaLink>>(emptyList()) }
     var vehiclesSavedTick by remember { mutableIntStateOf(0) }
-
-    /** After a save wrote the vehicles: links the photos waiting on them, then lets the media tab re-read. */
-    suspend fun linkPendingPhotos(fill: FillContext) {
-        if (pendingMediaLinks.isNotEmpty()) {
-            withContext(Dispatchers.IO) {
-                YahpazAPI.linkPendingMedia(fill.eventId, pendingMediaLinks, MediaPlateOwner.Responder(fill.assignmentId))
-            }
-        }
-        vehiclesSavedTick += 1
-    }
     var plateScanOpen by remember { mutableStateOf(false) }
     var localSavedAt by remember { mutableLongStateOf(0L) }
     var restoredFromDevice by remember { mutableStateOf(false) }
@@ -163,34 +119,52 @@ fun FillScreen(eventId: String, app: AppModel) {
     var missingPhotoPlates by remember { mutableStateOf<List<TreatedPlate>>(emptyList()) }
     var unlinkedPhotoNote by remember { mutableStateOf<String?>(null) }
     var pendingPhotoSaveComplete by remember { mutableStateOf<Boolean?>(null) }
+    var now by remember { mutableStateOf(Instant.now()) }
 
-    fun commitPendingPlate(pendingOverride: String? = null) {
+    fun isReadOnly(fill: FillContext): Boolean =
+        isFillReadOnly(fill.participationStatus, fill.eventStatus, fill.finalizedAt, fill.isCancelled, now)
+
+    /** A finished report still inside its 12 hours. It changes only when the person presses save. */
+    fun isCorrectingFinished(fill: FillContext): Boolean =
+        fill.participationStatus == ParticipationStatus.DONE && !isReadOnly(fill)
+
+    suspend fun applyVehicleLookup(plate: TreatedPlate) {
+        val hit = lookUpTreatedPlate(plate) ?: return
+        draft = draft.copy(
+            treatedPlates = applyTreatedPlateLookup(draft.treatedPlates, plateDigits(plate.plateNumber), hit),
+        )
+    }
+
+    fun addPlate(number: String, type: PlateType) {
+        when (val result = commitTreatedPlate(number, draft.treatedPlates, type)) {
+            is CommitTreatedPlateResult.Error -> errors = errors.copy(treatedPlates = result.message)
+            is CommitTreatedPlateResult.Ok -> {
+                draft = draft.copy(treatedPlates = result.plates, treatedPlatePending = "")
+                errors = errors.copy(treatedPlates = null)
+                scope.launch { applyVehicleLookup(result.plate) }
+            }
+        }
+    }
+
+    /** A full number left in the field when finishing is added; a partial one stops the save. */
+    suspend fun settlePendingPlate(): Boolean {
         when (
-            val result = commitTreatedPlate(
-                pending = pendingOverride ?: draft.treatedPlatePending,
-                plates = draft.treatedPlates,
+            val settled = settleTreatedPlatePending(
+                draft.treatedPlatePending,
+                draft.treatedPlates,
+                draft.treatedPlatePendingType,
             )
         ) {
-            is CommitTreatedPlateResult.Error -> {
-                errors = errors.copy(treatedPlates = result.message)
+            is SettledPendingPlate.Error -> {
+                errors = errors.copy(treatedPlates = settled.message)
+                return false
             }
-            is CommitTreatedPlateResult.Ok -> {
-                draft = draft.copy(
-                    treatedPlates = result.plates,
-                    treatedPlatePending = "",
-                )
-                errors = errors.copy(treatedPlates = null)
-                plateLookupGeneration += 1
-                val generation = plateLookupGeneration
-                val plateNumber = result.plate.plateNumber
-                scope.launch {
-                    val hit = withContext(Dispatchers.IO) { lookupPlate(plateNumber) } ?: return@launch
-                    if (generation > plateLookupGeneration) return@launch
-                    val key = plateDigits(plateNumber)
-                    draft = draft.copy(
-                        treatedPlates = applyTreatedPlateLookup(draft.treatedPlates, key, hit),
-                    )
+            is SettledPendingPlate.Ok -> {
+                draft = draft.copy(treatedPlates = settled.plates, treatedPlatePending = "")
+                settled.committed?.let { added ->
+                    withTimeoutOrNull(LOOKUP_BEFORE_FINISH_MS) { applyVehicleLookup(added) }
                 }
+                return true
             }
         }
     }
@@ -198,20 +172,54 @@ fun FillScreen(eventId: String, app: AppModel) {
     val latestDraft by rememberUpdatedState(draft)
     val latestContext by rememberUpdatedState(context)
 
-    fun isReadOnly(fill: FillContext): Boolean =
-        fill.participationStatus == ParticipationStatus.DONE ||
-            fill.eventStatus == EventStatus.DONE
+    fun saveRequest(fill: FillContext, complete: Boolean) = FillSaveRequest(
+        fill = fill,
+        draft = latestDraft,
+        complete = complete,
+        unfinishedMediaCount = unfinishedMediaDrafts,
+        photoLinks = pendingMediaLinks,
+    )
 
     fun persistLocalDraft() {
         val fill = latestContext ?: return
         if (isReadOnly(fill)) return
-        val now = System.currentTimeMillis()
-        FillDraftStore.stash(fill.assignmentId, latestDraft, now)
-        localSavedAt = now
+        // A copy of text the server already has would come back later, on top of someone's newer edit.
+        if (app.isFillOnServer(fill.assignmentId, latestDraft)) {
+            FillDraftStore.clear(fill.assignmentId)
+            return
+        }
+        localSavedAt = System.currentTimeMillis()
+        FillDraftStore.stash(fill.assignmentId, latestDraft, localSavedAt)
     }
 
-    suspend fun persistFillBody(fill: FillContext, complete: Boolean) {
+    /** Keeps the text on the phone, and sends it when it differs from what the server has. */
+    fun keepText() {
+        persistLocalDraft()
+        val fill = latestContext ?: return
+        if (!isReadOnly(fill) && !isCorrectingFinished(fill)) {
+            app.flushFillDraft(saveRequest(fill, complete = false))
+        }
+    }
+
+    /** Opens the "no photo for these vehicles" question when one is due. */
+    suspend fun asksAboutPhotos(fill: FillContext, complete: Boolean): Boolean {
+        val covered = withPendingPhotoLinks(
+            withContext(Dispatchers.IO) { YahpazAPI.fetchEventPhotoCoverage(fill.eventId) },
+            pendingMediaLinks,
+        )
+        val missing = vehiclePhotosPrompt(draft.treatedPlates, covered, photoSkippedDigits)
+        if (missing.isEmpty()) return false
+        unlinkedPhotoNote = unlinkedPhotosNote(
+            withContext(Dispatchers.IO) { YahpazAPI.fetchUnlinkedOwnPhotoCount(fill.eventId, ui.userId) },
+        )
+        missingPhotoPlates = missing
+        pendingPhotoSaveComplete = complete
+        return true
+    }
+
+    suspend fun save(fill: FillContext, complete: Boolean) {
         formError = null
+        if (complete && !settlePendingPlate()) return
         errors = validateResponderFillDraft(
             draft,
             if (complete) FillMode.COMPLETE else FillMode.DRAFT,
@@ -221,119 +229,75 @@ fun FillScreen(eventId: String, app: AppModel) {
             fill.isCancelled,
         )
         if (!errors.isEmpty) {
-            if (errors.eventMedia != null) pane = FillPane.MEDIA
+            pane = if (errors.eventMedia != null) ReportPane.MEDIA else ReportPane.DOCS
+            errors.firstMessage?.let { app.showToast(it, StampTone.PENDING) }
             return
         }
-        val covered = withPendingPhotoLinks(
-            withContext(Dispatchers.IO) { YahpazAPI.fetchEventPhotoCoverage(fill.eventId) },
-            pendingMediaLinks,
-        )
-        val missing = vehiclePhotosPrompt(draft.treatedPlates, covered, photoSkippedDigits)
-        if (missing.isNotEmpty()) {
-            unlinkedPhotoNote = unlinkedPhotosNote(
-                withContext(Dispatchers.IO) { YahpazAPI.fetchUnlinkedOwnPhotoCount(fill.eventId, ui.userId) },
-            )
-            missingPhotoPlates = missing
-            pendingPhotoSaveComplete = complete
-            return
-        }
-        val error = YahpazAPI.saveFill(fill, draft, complete, unfinishedMediaDrafts)
+        if (asksAboutPhotos(fill, complete)) return
+        val correctedFinished = isCorrectingFinished(fill)
+        val error = app.saveFill(saveRequest(fill, complete))
         if (error != null) {
-            if (error == errors.eventMedia) pane = FillPane.MEDIA
-            if (error != errors.treatedPlates) {
-                formError = error
-                app.showToast(error, com.yahpz.domain.StampTone.PENDING)
-            }
-        } else {
-            linkPendingPhotos(fill)
-            if (complete) FillDraftStore.clear(fill.assignmentId)
-            app.showToast(if (complete) "הדיווח הושלם" else "הטיוטה נשמרה")
-            app.reloadEvents()
-            app.closeFill()
+            formError = error
+            app.showToast(error, StampTone.PENDING)
+            return
         }
-    }
-
-    /** Waits for an autosave in flight, so a tap right after an edit is carried out, not dropped. */
-    suspend fun awaitSaveGate() {
-        while (!saveGate.tryBegin(FillSaveKind.EXPLICIT)) {
-            delay(SAVE_GATE_RETRY_MS)
-        }
-    }
-
-    suspend fun persistFill(fill: FillContext, complete: Boolean) {
-        if (completing || savingDraft) return
-        if (complete) completing = true else savingDraft = true
-        try {
-            awaitSaveGate()
-            try {
-                persistFillBody(fill, complete)
-            } finally {
-                saveGate.finish()
-            }
-        } finally {
-            if (complete) completing = false else savingDraft = false
-        }
-    }
-
-    fun leaveFill() {
-        persistLocalDraft()
-        val fill = latestContext
-        if (fill != null && !isReadOnly(fill)) {
-            app.flushFillDraft(fill, latestDraft)
-        }
+        app.showToast(
+            when {
+                correctedFinished -> "העדכון נשמר"
+                complete -> "הדיווח הושלם"
+                else -> "הטיוטה נשמרה"
+            },
+        )
         app.closeFill()
     }
 
-    fun onFillBack() {
-        when (decideFillBack(pane == FillPane.MEDIA, unfinishedMediaDrafts)) {
-            FillBackAction.DROP_UNFINISHED_PHOTO -> dropUnfinishedTick += 1
-            FillBackAction.SHOW_DOCS -> pane = FillPane.DOCS
-            FillBackAction.LEAVE -> leaveFill()
+    fun startSave(fill: FillContext, complete: Boolean) {
+        if (completing || savingDraft) return
+        if (complete) completing = true else savingDraft = true
+        scope.launch {
+            try {
+                save(fill, complete)
+            } finally {
+                completing = false
+                savingDraft = false
+            }
         }
+    }
+
+    fun onFillBack() {
+        when (decideFillBack(pane == ReportPane.MEDIA, unfinishedMediaDrafts)) {
+            FillBackAction.DROP_UNFINISHED_PHOTO -> dropUnfinishedTick += 1
+            FillBackAction.SHOW_DOCS -> pane = ReportPane.DOCS
+            FillBackAction.LEAVE -> app.closeFill()
+        }
+    }
+
+    fun showLoaded(next: FillContext) {
+        context = next
+        val openedAt = System.currentTimeMillis()
+        val live = FillDraftStore.live(next.assignmentId)
+        val stashed = FillDraftStore.read(next.assignmentId, openedAt)
+        val kept = live ?: stashed?.draft?.takeIf {
+            shouldPreferStashedFillDraft(it, stashed.savedAt, next.draft, openedAt)
+        }
+        restoredFromDevice = kept != null && kept != next.draft
+        draft = kept ?: next.draft
+        localSavedAt = stashed?.savedAt ?: 0L
     }
 
     suspend fun load() {
         loading = true
         failed = false
         notAssigned = false
-        restoredFromDevice = false
         try {
-            val load = YahpazAPI.fetchFillContext(eventId)
-            if (load is FillLoad.ShiftBorn) {
+            when (val load = app.loadFill(eventId)) {
                 // Safety net behind AppModel.openFill: never a per-responder fill for a shift-born event.
-                app.openShiftBornFill(eventId)
-                return
-            }
-            val next = (load as? FillLoad.Ready)?.context
-            context = next
-            if (next == null) {
-                notAssigned = true
-            } else {
-                lastSavedOrLoadedDraft = next.draft
-                val now = System.currentTimeMillis()
-                val live = FillDraftStore.live(next.assignmentId)
-                val stashed = FillDraftStore.read(next.assignmentId, now)
-                when {
-                    live != null && live != next.draft -> {
-                        draft = live
-                        restoredFromDevice = true
-                        localSavedAt = stashed?.savedAt ?: now
-                    }
-                    shouldPreferStashedFillDraft(
-                        stashed = stashed?.draft,
-                        savedAt = stashed?.savedAt,
-                        server = next.draft,
-                        now = now,
-                    ) -> {
-                        draft = stashed!!.draft
-                        restoredFromDevice = true
-                        localSavedAt = stashed.savedAt
-                    }
-                    else -> {
-                        draft = next.draft
-                        localSavedAt = stashed?.savedAt ?: 0L
-                    }
+                FillLoad.ShiftBorn -> {
+                    app.openShiftBornFill(eventId)
+                    return
                 }
+                FillLoad.NotAssigned -> notAssigned = true
+                is FillLoad.Ready -> showLoaded(load.context)
             }
         } catch (error: CancellationException) {
             throw error
@@ -344,61 +308,36 @@ fun FillScreen(eventId: String, app: AppModel) {
         loading = false
     }
 
-    LaunchedEffect(eventId) {
-        if (
-            shouldKeepLiveFormBoot(
-                loadState = if (context != null && context?.eventId == eventId && !failed) "ready" else "loading",
-                hasTypedDraft = context != null && context?.eventId == eventId,
-            )
-        ) {
-            return@LaunchedEffect
+    LaunchedEffect(eventId) { load() }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(EDIT_WINDOW_CHECK_MS)
+            now = Instant.now()
         }
-        load()
     }
 
     LaunchedEffect(draft, context?.assignmentId) {
         val fill = context ?: return@LaunchedEffect
         if (isReadOnly(fill)) return@LaunchedEffect
-        FillDraftStore.rememberLive(fill.assignmentId, draft)
-        delay(FILL_STASH_DEBOUNCE_MS)
+        if (!app.isFillOnServer(fill.assignmentId, draft)) FillDraftStore.rememberLive(fill.assignmentId, draft)
+        delay(FILL_SAVE_DEBOUNCE_MS)
         persistLocalDraft()
-        val errors = validateResponderFillDraft(draft, FillMode.DRAFT)
-        val baseline = lastSavedOrLoadedDraft ?: return@LaunchedEffect
-        if (errors.isEmpty && shouldAutosaveFill(draft, baseline)) {
-            if (saveGate.tryBegin(FillSaveKind.AUTOSAVE)) {
-                try {
-                    val saved = runCatching {
-                        YahpazAPI.saveFill(fill, draft, complete = false, unfinishedMediaDrafts)
-                    }
-                    if (saved.isSuccess && saved.getOrNull() == null) {
-                        lastSavedOrLoadedDraft = draft
-                        linkPendingPhotos(fill)
-                    }
-                } finally {
-                    saveGate.finish()
-                }
-            }
+        if (isCorrectingFinished(fill)) return@LaunchedEffect
+        // Runs apart from this effect, so the next keystroke cannot stop a save halfway.
+        scope.launch {
+            if (app.autosaveFill(saveRequest(fill, complete = false))) vehiclesSavedTick += 1
         }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context?.assignmentId) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                persistLocalDraft()
-                val fill = latestContext
-                if (fill != null && !isReadOnly(fill)) {
-                    app.flushFillDraft(fill, latestDraft)
-                }
-            }
+            if (event == Lifecycle.Event.ON_STOP) keepText()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            persistLocalDraft()
-            val fill = latestContext
-            if (fill != null && !isReadOnly(fill)) {
-                app.flushFillDraft(fill, latestDraft)
-            }
+            keepText()
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
@@ -410,230 +349,64 @@ fun FillScreen(eventId: String, app: AppModel) {
             .fillMaxSize()
             .background(FieldTheme.page),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = { onFillBack() },
-                modifier = Modifier.heightIn(min = 44.dp),
-            ) {
-                Text("חזרה", color = FieldTheme.accent, style = TypeScale.body)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("השלמת התיעוד שלי", style = TypeScale.section, color = FieldTheme.textPrimary)
-                val fill = context
-                if (fill != null && !isReadOnly(fill)) {
-                    Text(
-                        if (localSavedAt > 0L) {
-                            "נשמר אוטומטית במכשיר ${fillDraftSavedLabel(localSavedAt)}"
-                        } else {
-                            "הפרטים נשמרים אוטומטית במכשיר ובענן עד לשליחה."
-                        },
-                        style = TypeScale.caption,
-                        color = FieldTheme.textMuted,
-                    )
-                }
-            }
-        }
+        val fill = context
+        ScreenBar(title = "השלמת התיעוד שלי", sub = fill?.let(::fillSubtitle), onBack = { onFillBack() })
         when {
-            loading -> Column(
-                Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CircularProgressIndicator(color = FieldTheme.accent)
-                Spacer(Modifier.height(12.dp))
-                Text("טוען את הדיווח…", style = TypeScale.body, color = FieldTheme.textSecondary)
-            }
+            loading -> LoadingBlock("טוען את הדיווח…", Modifier.padding(16.dp))
             notAssigned -> EmptyState(
                 title = FILL_NOT_FOUND_TITLE,
+                modifier = Modifier.padding(16.dp),
                 actionTitle = "חזרה",
                 onAction = { app.closeFill() },
             )
-            failed || context == null -> EmptyState(
+            failed || fill == null -> EmptyState(
                 title = loadError.ifEmpty { loadFailedMessage("הדיווח", network = true) },
-                actionTitle = "רענון",
+                modifier = Modifier.padding(16.dp),
+                actionTitle = "ניסיון נוסף",
                 onAction = { scope.launch { load() } },
             )
-            else -> {
-                val fill = context!!
-                val readOnly = fill.participationStatus == ParticipationStatus.DONE ||
-                    fill.eventStatus == EventStatus.DONE
-                val mediaWritable = !fill.isCancelled
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FillPaneTab(
-                            label = EVENT_MEDIA_DOCS_TAB_LABEL,
-                            selected = pane == FillPane.DOCS,
-                            modifier = Modifier.weight(1f),
-                            onClick = { pane = FillPane.DOCS },
-                        )
-                        FillPaneTab(
-                            label = EVENT_MEDIA_TAB_LABEL,
-                            selected = pane == FillPane.MEDIA,
-                            modifier = Modifier.weight(1f),
-                            onClick = { pane = FillPane.MEDIA },
-                        )
-                    }
-                    Box(Modifier.weight(1f)) {
-                        if (pane == FillPane.DOCS) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .imePadding()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        FieldCard {
-                            LedgerRow("תאריך", formatDate(fill.eventDate))
-                            LedgerRow("מספר אירוע", fill.policeEventId.orEmpty())
-                            LedgerRow("סוג אירוע", fill.eventTypeName.orEmpty())
-                            LedgerRow("כביש", fill.roadName.orEmpty())
-                            LedgerRow("מיקום", fill.location.orEmpty())
-                            LedgerRow("אחמ״ש", fill.shiftLeadName.orEmpty())
-                        }
-                        if (restoredFromDevice && !readOnly) {
-                            Text(
-                                "שוחזרו פרטים שנשמרו במכשיר ולא נשלחו. בדקו אותם ולחצו על סיום דיווח.",
-                                style = TypeScale.body,
-                                color = FieldTheme.textPrimary,
-                                modifier = Modifier
-                                    .background(FieldTheme.accentSubtle, RoundedCornerShape(4.dp))
-                                    .padding(12.dp)
-                                    .fillMaxWidth(),
-                            )
-                        }
-                        if (fill.isCancelled) {
-                            Text(
-                                FILL_CANCELLED_NOTE,
-                                style = TypeScale.body,
-                                color = FieldTheme.textPrimary,
-                                modifier = Modifier
-                                    .background(FieldTheme.accentSubtle, RoundedCornerShape(4.dp))
-                                    .padding(12.dp)
-                                    .fillMaxWidth(),
-                            )
-                        }
-                        if (readOnly) {
-                            StampWithNote(
-                                mineParticipationStamp(fill.participationStatus, fill.totalKm),
-                                note = leadKmPendingNote(fill.participationStatus, fill.totalKm),
-                            )
-                            fill.updatedAt?.let {
-                                Text(
-                                    buildString {
-                                        append("הדיווח הושלם ב־${formatDateTime(it)}. ")
-                                        leadKmPendingNote(fill.participationStatus, fill.totalKm)?.let { note ->
-                                            append("$note. ")
-                                        }
-                                        append("רק אחמ״ש יכול לערוך לאחר סיום.")
-                                    },
-                                    style = TypeScale.caption,
-                                    color = FieldTheme.textMuted,
-                                )
-                            }
-                        }
-                        Text("הפרטים שלי", style = TypeScale.section, color = FieldTheme.textPrimary)
-                        if (fill.vehicles.isEmpty()) {
-                            Text(NO_LINKED_VEHICLE_FILL_HINT, style = TypeScale.caption, color = FieldTheme.textSecondary)
-                        } else {
-                            val selectedLabel = fill.vehicles.firstOrNull { it.plate == draft.vehiclePlate }?.label ?: "בחירת רכב"
-                            FormField(
-                                label = "לוחית רישוי",
-                                value = selectedLabel,
-                                onValueChange = {},
-                                enabled = false,
-                                error = errors.vehiclePlate,
-                            )
-                        }
-                        FormField("מד אוץ התחלה", draft.odometerStart, { draft = draft.copy(odometerStart = it) }, keyboardType = KeyboardType.Number, mono = true, error = errors.odometerStart, enabled = !readOnly)
-                        FormField("מד אוץ סיום", draft.odometerEnd, { draft = draft.copy(odometerEnd = it) }, keyboardType = KeyboardType.Number, mono = true, error = errors.odometerEnd, enabled = !readOnly)
-                        OdometerTotal(draft.odometerStart, draft.odometerEnd, fieldError = errors.odometerEnd)
-                        FormArea("נתיב נסיעה", draft.route, { draft = draft.copy(route = it) }, error = errors.route, enabled = !readOnly)
-                        val detailCounter = treatmentDetailCounter(draft.treatmentDetail)
-                        FormArea(
-                            "פירוט הטיפול",
-                            draft.treatmentDetail,
-                            { draft = draft.copy(treatmentDetail = it) },
-                            error = errors.treatmentDetail,
-                            enabled = !readOnly,
-                            counter = detailCounter.text.takeIf { !readOnly && !fill.isCancelled },
-                            counterMet = detailCounter.met,
-                        )
-                        TreatedPlatesSection(
-                            plates = draft.treatedPlates,
-                            pending = draft.treatedPlatePending,
-                            error = errors.treatedPlates,
-                            readOnly = readOnly,
-                            onPendingChange = { draft = draft.copy(treatedPlatePending = digitsOnly(it)) },
-                            onCommit = { commitPendingPlate() },
-                            onScanClick = { plateScanOpen = true },
-                            onRemove = { key ->
-                                draft = draft.copy(
-                                    treatedPlates = removeTreatedPlate(draft.treatedPlates, plateDigitsKey = key),
-                                )
-                            },
-                            onLeftWhereChange = { key, value ->
-                                draft = draft.copy(
-                                    treatedPlates = setTreatedPlateLeftWhere(
-                                        draft.treatedPlates,
-                                        plateDigitsKey = key,
-                                        leftWhere = value,
-                                    ),
-                                )
-                            },
-                        )
-                        FormArea("הערות לטיפול", draft.treatmentNotes, { draft = draft.copy(treatmentNotes = it) }, minHeight = 80, enabled = !readOnly)
-                        formError?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
-                        Spacer(Modifier.height(80.dp))
-                    }
-                        }
-                        FillMediaTab(
-                            eventId = fill.eventId,
-                            viewerId = ui.userId,
-                            canWrite = mediaWritable,
-                            leftoverError = errors.eventMedia,
-                            modifier = if (pane == FillPane.MEDIA) Modifier.fillMaxSize() else Modifier.size(0.dp),
-                            dropUnfinishedTick = dropUnfinishedTick,
-                            formVehicles = draft.treatedPlates,
-                            plateOwner = MediaPlateOwner.Responder(fill.assignmentId),
-                            vehiclesSavedTick = vehiclesSavedTick,
-                            onPendingLinksChange = { pendingMediaLinks = it },
-                            onUnfinishedChange = { unfinishedMediaDrafts = it },
-                            onToast = { text, tone -> app.showToast(text, tone) },
-                        )
-                    }
-                    if (!readOnly && pane == FillPane.DOCS) {
-                        Column(
-                            modifier = Modifier
-                                .background(FieldTheme.raised)
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PrimaryButton(title = "סיום דיווח", busy = completing, onClick = {
-                                scope.launch { persistFill(fill, complete = true) }
-                            })
-                            GhostButton(
-                                title = "שמירת טיוטה",
-                                enabled = !savingDraft && !completing,
-                                onClick = {
-                                    scope.launch { persistFill(fill, complete = false) }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            else -> ReportPanes(
+                sideBySide = currentAdaptiveLayout().reportSideBySide,
+                pane = pane,
+                onPaneChange = { pane = it },
+                docs = {
+                    FillDocs(
+                        state = FillDocsState(
+                            fill = fill,
+                            draft = draft,
+                            errors = errors,
+                            formError = formError,
+                            readOnly = isReadOnly(fill),
+                            correctingFinished = isCorrectingFinished(fill),
+                            restoredFromDevice = restoredFromDevice,
+                            savedLine = savedCaption(localSavedAt, isCorrectingFinished(fill)),
+                            completing = completing,
+                            savingDraft = savingDraft,
+                        ),
+                        onDraftChange = { draft = it },
+                        onAddPlate = { addPlate(draft.treatedPlatePending, draft.treatedPlatePendingType) },
+                        onScanPlate = { plateScanOpen = true },
+                        onSave = { complete -> startSave(fill, complete) },
+                        footer = { EnrichmentsButton(fill.eventId, ui.userId, onToast = { text, tone -> app.showToast(text, tone) }) },
+                    )
+                },
+                media = {
+                    FillMediaTab(
+                        eventId = fill.eventId,
+                        viewerId = ui.userId,
+                        canWrite = !fill.isCancelled,
+                        leftoverError = errors.eventMedia,
+                        modifier = Modifier.fillMaxSize(),
+                        dropUnfinishedTick = dropUnfinishedTick,
+                        formVehicles = draft.treatedPlates,
+                        plateOwner = MediaPlateOwner.Responder(fill.assignmentId),
+                        vehiclesSavedTick = vehiclesSavedTick,
+                        onPendingLinksChange = { pendingMediaLinks = it },
+                        onUnfinishedChange = { unfinishedMediaDrafts = it },
+                        onToast = { text, tone -> app.showToast(text, tone) },
+                    )
+                },
+            )
         }
     }
 
@@ -651,9 +424,7 @@ fun FillScreen(eventId: String, app: AppModel) {
                 photoSkippedDigits = photoSkippedDigits + skippedPhotoDigits(missingPhotoPlates)
                 missingPhotoPlates = emptyList()
                 pendingPhotoSaveComplete = null
-                if (fill != null && complete != null) {
-                    scope.launch { persistFill(fill, complete) }
-                }
+                if (fill != null && complete != null) startSave(fill, complete)
             },
         )
     }
@@ -663,277 +434,293 @@ fun FillScreen(eventId: String, app: AppModel) {
             onDismiss = { plateScanOpen = false },
             onPlateScanned = { digits ->
                 plateScanOpen = false
-                commitPendingPlate(pendingOverride = digits)
+                addPlate(digits, PlateType.YELLOW)
             },
         )
     }
 }
 
-@Composable
-internal fun FillPaneTab(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .heightIn(min = 44.dp)
-            .background(if (selected) FieldTheme.accentSubtle else FieldTheme.raised, RoundedCornerShape(4.dp))
-            .border(1.dp, if (selected) FieldTheme.accent else FieldTheme.strong, RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = label,
-            style = if (selected) TypeScale.bodyStrong else TypeScale.body,
-            color = if (selected) FieldTheme.accent else FieldTheme.textSecondary,
-            textAlign = TextAlign.Center,
-        )
-    }
+private fun fillSubtitle(fill: FillContext): String =
+    listOfNotNull(fill.eventTypeName, fill.roadName?.let(::roadLabel), fill.location).filter { it.isNotBlank() }.joinToString(" · ")
+
+private fun savedCaption(localSavedAt: Long, correctingFinished: Boolean): String = when {
+    correctingFinished -> "השינויים יישלחו רק בלחיצה על שמירת עדכון."
+    localSavedAt > 0L -> "נשמר אוטומטית במכשיר ${fillDraftSavedLabel(localSavedAt)}"
+    else -> "הפרטים נשמרים אוטומטית במכשיר ובענן עד לשליחה."
 }
 
-@Composable
-internal fun TreatedPlatesSection(
-    plates: List<TreatedPlate>,
-    pending: String,
-    error: String?,
-    readOnly: Boolean,
-    onPendingChange: (String) -> Unit,
-    onCommit: () -> Unit,
-    onScanClick: () -> Unit,
-    onRemove: (String) -> Unit,
-    onLeftWhereChange: (String, String) -> Unit,
-) {
-    if (readOnly && plates.isEmpty()) return
+internal data class FillDocsState(
+    val fill: FillContext,
+    val draft: ResponderFillDraft,
+    val errors: ResponderFillErrors = ResponderFillErrors(),
+    val formError: String? = null,
+    val readOnly: Boolean = false,
+    val correctingFinished: Boolean = false,
+    val restoredFromDevice: Boolean = false,
+    /** Where the text is kept until it is sent. */
+    val savedLine: String? = null,
+    val completing: Boolean = false,
+    val savingDraft: Boolean = false,
+)
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("מספרי כלי רכב", style = TypeScale.label, color = FieldTheme.textSecondary)
-        plates.forEach { row ->
-            TreatedPlateCard(
-                row = row,
-                removable = !readOnly,
-                onRemove = onRemove,
-                onLeftWhereChange = onLeftWhereChange,
-            )
-        }
-        if (!readOnly) {
-            TreatedPlateAddRow(
-                pending = pending,
-                error = error,
-                onPendingChange = onPendingChange,
-                onCommit = onCommit,
-                onScanClick = onScanClick,
-            )
-        }
-    }
-}
-
+/** The text side of the report, with its save buttons. */
 @Composable
-private fun TreatedPlateAddRow(
-    pending: String,
-    error: String?,
-    onPendingChange: (String) -> Unit,
-    onCommit: () -> Unit,
-    onScanClick: () -> Unit,
+internal fun FillDocs(
+    state: FillDocsState,
+    onDraftChange: (ResponderFillDraft) -> Unit,
+    onAddPlate: () -> Unit,
+    onScanPlate: () -> Unit,
+    onSave: (complete: Boolean) -> Unit,
+    /** Shown under the report's fields. */
+    footer: @Composable () -> Unit = {},
 ) {
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    fun commitFromKeyboard() {
-        focusManager.clearFocus()
-        keyboard?.hide()
-        onCommit()
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                TextField(
-                    value = pending,
-                    onValueChange = onPendingChange,
-                    singleLine = true,
-                    textStyle = TypeScale.numeric,
-                    placeholder = {
-                        Text("xx-xxx-xx", style = TypeScale.numeric, color = FieldTheme.textMuted)
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { commitFromKeyboard() }),
-                    colors = treatedPlateFieldColors(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(FormControlHeight)
-                        .border(
-                            1.dp,
-                            if (error == null) FieldTheme.strong else FieldTheme.alert,
-                            RoundedCornerShape(4.dp),
-                        ),
-                )
-            }
-            TextButton(
-                onClick = onCommit,
-                modifier = Modifier
-                    .height(FormControlHeight)
-                    .border(1.dp, FieldTheme.strong, RoundedCornerShape(4.dp)),
-            ) {
-                Text("הוספה", style = TypeScale.bodyStrong, color = FieldTheme.accent)
-            }
-        }
-        TextButton(
-            onClick = onScanClick,
+    val draft = state.draft
+    val readOnly = state.readOnly
+    val open = !readOnly && !state.fill.isCancelled
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(FormControlHeight)
-                .border(1.dp, FieldTheme.strong, RoundedCornerShape(4.dp)),
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.PhotoCamera,
-                contentDescription = null,
-                tint = FieldTheme.accent,
-                modifier = Modifier.size(18.dp),
+            FillNotices(state)
+            FillVehicleField(state, onSelect = { onDraftChange(draft.copy(vehiclePlate = it)) })
+            FillOdometerFields(state, onDraftChange)
+            FormArea(
+                "נתיב נסיעה",
+                draft.route,
+                { onDraftChange(draft.copy(route = it)) },
+                minHeight = 80,
+                error = state.errors.route,
+                needed = open && draft.route.isBlank(),
+                enabled = !readOnly,
             )
-            Spacer(modifier = Modifier.size(8.dp))
-            Text("סריקה ניסיונית", style = TypeScale.bodyStrong, color = FieldTheme.accent)
+            val detailCounter = treatmentDetailCounter(draft.treatmentDetail)
+            FormArea(
+                "פירוט הטיפול",
+                draft.treatmentDetail,
+                { onDraftChange(draft.copy(treatmentDetail = it)) },
+                error = state.errors.treatmentDetail,
+                needed = open && draft.treatmentDetail.isBlank(),
+                enabled = !readOnly,
+                counter = detailCounter.text.takeIf { open },
+                counterMet = detailCounter.met,
+            )
+            FillTreatedPlates(state, onDraftChange, onAddPlate, onScanPlate)
+            FormArea(
+                "הערות לטיפול",
+                draft.treatmentNotes,
+                { onDraftChange(draft.copy(treatmentNotes = it)) },
+                minHeight = 80,
+                optional = !readOnly,
+                enabled = !readOnly,
+            )
+            state.formError?.let { NoteBox(it, tone = NoteTone.BAD) }
+            FillEventFacts(state.fill)
+            footer()
         }
-        error?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
+        if (!readOnly) ActionDock { FillButtons(state, onSave) }
     }
 }
 
 @Composable
-private fun TreatedPlateCard(
-    row: TreatedPlate,
-    removable: Boolean,
-    onRemove: (String) -> Unit,
-    onLeftWhereChange: (String, String) -> Unit,
-) {
-    val caption = treatedPlateCaption(model = row.model, color = row.color)
-    val leftWhere = row.leftWhere.orEmpty()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(FieldTheme.raised, RoundedCornerShape(8.dp))
-            .border(1.dp, FieldTheme.hairline, RoundedCornerShape(8.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LicensePlate(plate = row.plateNumber)
-            CarLogo(slug = row.logoSlug)
-            Spacer(Modifier.weight(1f))
-            if (removable) {
-                IconButton(
-                    onClick = { onRemove(row.plateNumber) },
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "הסרת מספר ${row.plateNumber}",
-                        tint = FieldTheme.textMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
+private fun FillEventFacts(fill: FillContext) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHead("פרטי האירוע")
+        RecordGroup {
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                LedgerRow("תאריך", formatDate(fill.eventDate))
+                LedgerRow("מספר אירוע", fill.policeEventId.orEmpty())
+                LedgerRow("סוג אירוע", fill.eventTypeName.orEmpty())
+                LedgerRow("כביש", fill.roadName.orEmpty())
+                LedgerRow("מיקום", fill.location.orEmpty())
+                LedgerRow("אחמ״ש", fill.shiftLeadName.orEmpty())
+            }
+        }
+    }
+}
+
+@Composable
+private fun FillNotices(state: FillDocsState) {
+    val fill = state.fill
+    if (!state.readOnly) state.savedLine?.let { SavedLine(it) }
+    if (state.restoredFromDevice && !state.readOnly) {
+        val button = if (state.correctingFinished) "שמירת עדכון" else "סיום דיווח"
+        NoteBox("שוחזרו פרטים שנשמרו במכשיר ולא נשלחו. בדקו אותם ולחצו על $button.", tone = NoteTone.WARN)
+    }
+    if (fill.isCancelled) NoteBox(FILL_CANCELLED_NOTE)
+    if (fill.participationStatus != ParticipationStatus.DONE && !state.readOnly) return
+    val kmNote = leadKmPendingNote(fill.participationStatus, fill.totalKm)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StampWithNote(mineParticipationStamp(fill.participationStatus, fill.totalKm), note = kmNote)
+        finishedNote(fill, state.correctingFinished)?.let { FieldNote(note = it) }
+    }
+}
+
+private fun finishedNote(fill: FillContext, correctingFinished: Boolean): String? {
+    val finishedAt = fill.finalizedAt ?: fill.updatedAt ?: return null
+    val finished = "הדיווח הושלם ב־${formatDateTime(finishedAt)}."
+    val deadline = logEditDeadline(fill.finalizedAt)?.takeIf { correctingFinished }
+        ?: return "$finished רק אחמ״ש יכול לערוך לאחר סיום."
+    return "$finished אפשר לערוך עד ${formatDateTime(deadline.toString())}."
+}
+
+@Composable
+private fun FillVehicleField(state: FillDocsState, onSelect: (String) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    val vehicles = state.fill.vehicles
+    val selected = vehicles.firstOrNull { it.plate == state.draft.vehiclePlate }
+    if (vehicles.isEmpty()) {
+        NoteBox(NO_LINKED_VEHICLE_FILL_HINT, icon = YzIcons.Car)
+        return
+    }
+    val canChoose = !state.readOnly && (vehicles.size > 1 || selected == null)
+    PickerField(
+        label = VEHICLE_FIELD_LABEL,
+        value = selected?.label.orEmpty(),
+        placeholder = "בחירת רכב",
+        onClick = { choosing = true },
+        error = state.errors.vehiclePlate,
+        needed = selected == null && !state.readOnly,
+        enabled = canChoose,
+        content = selected?.let { vehicle -> { VehicleChoice(vehicle, hint = "הקשה להחלפת רכב".takeIf { canChoose }) } },
+    )
+    if (choosing) {
+        AdaptiveBottomSheet(onDismissRequest = { choosing = false }) {
+            SheetBody("בחירת רכב") {
+                RecordGroup {
+                    vehicles.forEach { vehicle ->
+                        RecordRow(
+                            title = vehicle.model.ifBlank { "רכב" },
+                            onClick = {
+                                onSelect(vehicle.plate)
+                                choosing = false
+                            },
+                            leading = { RadioMark(vehicle.plate == state.draft.vehiclePlate) },
+                            trailing = { LicensePlate(vehicle.plate) },
+                        )
+                    }
                 }
             }
         }
-        if (caption != null) {
-            Text(
-                text = caption,
-                style = TypeScale.body,
-                color = FieldTheme.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (removable) {
-            TextField(
-                value = leftWhere,
-                onValueChange = { onLeftWhereChange(row.plateNumber, it) },
-                singleLine = true,
-                textStyle = TypeScale.body,
-                placeholder = {
-                    Text("איפה הרכב הושאר", style = TypeScale.body, color = FieldTheme.textMuted)
-                },
-                colors = treatedPlateFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(FormControlHeight)
-                    .border(1.dp, FieldTheme.strong, RoundedCornerShape(4.dp)),
-            )
-        } else if (leftWhere.isNotEmpty()) {
-            Text(
-                text = leftWhere,
-                style = TypeScale.body,
-                color = FieldTheme.textSecondary,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
     }
 }
 
 @Composable
-private fun treatedPlateFieldColors() = TextFieldDefaults.colors(
-    focusedContainerColor = FieldTheme.raised,
-    unfocusedContainerColor = FieldTheme.raised,
-    disabledContainerColor = FieldTheme.raised,
-    focusedIndicatorColor = Color.Transparent,
-    unfocusedIndicatorColor = Color.Transparent,
-    disabledIndicatorColor = Color.Transparent,
-    focusedTextColor = FieldTheme.textPrimary,
-    unfocusedTextColor = FieldTheme.textPrimary,
-)
-
-/** Live end − start. A reversed pair shows the order error until the field itself does. */
-@Composable
-private fun OdometerTotal(start: String, end: String, fieldError: String?) {
-    val total = odometerDelta(start, end)
-    if (total != null) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("סה״כ", style = TypeScale.body, color = FieldTheme.textSecondary)
-            Text(formatNumber(total), style = TypeScale.numeric, color = FieldTheme.textPrimary)
+private fun VehicleChoice(vehicle: ResponderVehicle, hint: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(vehicle.model.ifBlank { "הרכב שלי" }, style = TypeScale.bodyStrong, color = FieldTheme.textPrimary)
+            if (hint != null) Text(hint, style = TypeScale.micro, color = FieldTheme.textMuted)
         }
+        LicensePlate(vehicle.plate)
+    }
+}
+
+private const val VEHICLE_FIELD_LABEL = "הרכב שלי באירוע"
+private const val KM_FOR_RECORD_NOTE = "להחזר הדלק נכנס רק המספר שהאחמ״ש רשם. מד האוץ נשמר לתיעוד בלבד."
+
+@Composable
+private fun FillOdometerFields(state: FillDocsState, onDraftChange: (ResponderFillDraft) -> Unit) {
+    val draft = state.draft
+    val open = !state.readOnly && !state.fill.isCancelled
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormFieldRow {
+            FormField(
+                label = "מד אוץ התחלה",
+                value = draft.odometerStart,
+                onValueChange = { onDraftChange(draft.copy(odometerStart = digitsOnly(it))) },
+                modifier = Modifier.weight(1f),
+                keyboardType = KeyboardType.Number,
+                mono = true,
+                error = state.errors.odometerStart,
+                needed = open && draft.odometerStart.isBlank(),
+                enabled = !state.readOnly,
+            )
+            FormField(
+                label = "מד אוץ סיום",
+                value = draft.odometerEnd,
+                onValueChange = { onDraftChange(draft.copy(odometerEnd = digitsOnly(it))) },
+                modifier = Modifier.weight(1f),
+                keyboardType = KeyboardType.Number,
+                mono = true,
+                error = state.errors.odometerEnd,
+                needed = open && draft.odometerEnd.isBlank(),
+                enabled = !state.readOnly,
+            )
+        }
+        odometerRangeError(draft.odometerStart, draft.odometerEnd)
+            ?.takeIf { it != state.errors.odometerEnd && !state.readOnly }
+            ?.let { NoteBox(it, tone = NoteTone.BAD) }
+        TripKm(draft, state.fill)
+    }
+}
+
+/** The two numbers side by side: what the car says, and what counts. Nothing until both readings make sense. */
+@Composable
+private fun TripKm(draft: ResponderFillDraft, fill: FillContext) {
+    val distance = odometerDelta(draft.odometerStart, draft.odometerEnd)
+    if (distance == null && fill.totalKm == null) return
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        if (distance != null) LedgerRow("לפי מד האוץ שלך", "${formatNumber(distance)} ק״מ")
+        LedgerRow("האחמ״ש רשם לך", fill.totalKm?.let { "${formatNumber(it)} ק״מ" } ?: "עוד לא רשם")
+        FieldNote(note = KM_FOR_RECORD_NOTE)
+    }
+}
+
+@Composable
+private fun FillTreatedPlates(
+    state: FillDocsState,
+    onDraftChange: (ResponderFillDraft) -> Unit,
+    onAddPlate: () -> Unit,
+    onScanPlate: () -> Unit,
+) {
+    val draft = state.draft
+    TreatedPlatesSection(
+        plates = draft.treatedPlates,
+        pending = draft.treatedPlatePending,
+        pendingType = draft.treatedPlatePendingType,
+        error = state.errors.treatedPlates,
+        readOnly = state.readOnly,
+        onPendingChange = {
+            onDraftChange(draft.copy(treatedPlatePending = cleanPlateInput(draft.treatedPlatePendingType, it)))
+        },
+        onPendingTypeChange = { type ->
+            onDraftChange(
+                draft.copy(
+                    treatedPlatePendingType = type,
+                    treatedPlatePending = cleanPlateInput(type, draft.treatedPlatePending),
+                ),
+            )
+        },
+        onCommit = onAddPlate,
+        onScanClick = onScanPlate,
+        onRemove = { number ->
+            onDraftChange(draft.copy(treatedPlates = removeTreatedPlate(draft.treatedPlates, plateDigitsKey = number)))
+        },
+        onLeftWhereChange = { number, leftWhere ->
+            onDraftChange(
+                draft.copy(treatedPlates = setTreatedPlateLeftWhere(draft.treatedPlates, plateDigitsKey = number, leftWhere = leftWhere)),
+            )
+        },
+    )
+}
+
+@Composable
+private fun FillButtons(state: FillDocsState, onSave: (complete: Boolean) -> Unit) {
+    if (state.correctingFinished) {
+        PrimaryButton(title = "שמירת עדכון", busy = state.completing, onClick = { onSave(true) }, icon = YzIcons.Check, large = true)
         return
     }
-    val reversed = odometerRangeError(start, end)
-    if (reversed == null || reversed == fieldError) return
-    Text(reversed, style = TypeScale.caption, color = FieldTheme.alert)
-}
-
-/** "לא צורפו תמונות לרכבים הבאים:" before a save; used by the fill and the shift-born report. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun VehiclePhotosPromptSheet(
-    plates: List<TreatedPlate>,
-    note: String? = null,
-    onBack: () -> Unit,
-    onProceed: () -> Unit,
-) {
-    AdaptiveBottomSheet(onDismissRequest = onBack) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(VEHICLE_PHOTOS_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary)
-            plates.forEach { plate ->
-                TreatedPlateCard(
-                    row = plate,
-                    removable = false,
-                    onRemove = {},
-                    onLeftWhereChange = { _, _ -> },
-                )
-            }
-            note?.let { Text(it, style = TypeScale.body, color = FieldTheme.textSecondary) }
-            GhostButton(title = VEHICLE_PHOTOS_BACK, onClick = onBack)
-            PrimaryButton(title = VEHICLE_PHOTOS_PROCEED, onClick = onProceed)
-        }
-    }
+    ReportButtons(
+        primaryTitle = "סיום דיווח",
+        onPrimary = { onSave(true) },
+        primaryBusy = state.completing,
+        secondaryTitle = "שמירת טיוטה",
+        onSecondary = { onSave(false) },
+        enabled = !state.savingDraft && !state.completing,
+        primaryIcon = YzIcons.Check,
+    )
 }

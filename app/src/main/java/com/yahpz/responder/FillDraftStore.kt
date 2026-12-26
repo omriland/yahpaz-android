@@ -3,10 +3,12 @@ package com.yahpz.responder
 import android.content.Context
 import android.content.SharedPreferences
 import com.yahpz.domain.FILL_DRAFT_STASH_SCOPE
+import com.yahpz.domain.PlateType
 import com.yahpz.domain.ResponderFillDraft
 import com.yahpz.domain.TreatedPlate
 import com.yahpz.domain.fillDraftKey
 import com.yahpz.domain.isFillDraftStashFresh
+import com.yahpz.domain.plateTypeFrom
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -86,6 +88,12 @@ object FillDraftStore {
         }
     }
 
+    /** Drops the device copy once the server has it, unless more was typed meanwhile. */
+    fun clearSent(assignmentId: String, sent: ResponderFillDraft) {
+        val current = live[assignmentId]
+        if (current == null || (current == sent && sent.treatedPlatePending.isEmpty())) clear(assignmentId)
+    }
+
     private fun key(assignmentId: String): String =
         fillDraftKey(FILL_DRAFT_STASH_SCOPE, assignmentId)
 }
@@ -106,16 +114,39 @@ private data class StashedResponderFillDraft(
     val treatmentNotes: String = "",
     val treatedPlates: List<StashedTreatedPlate> = emptyList(),
     val treatedPlatePending: String = "",
+    val treatedPlatePendingType: String? = null,
 )
 
+/** [plateType] is missing in a draft kept by an older version; the number then shows the type. */
 @Serializable
-private data class StashedTreatedPlate(
+internal data class StashedTreatedPlate(
     val plateNumber: String,
+    val plateType: String? = null,
     val model: String? = null,
     val color: String? = null,
     val leftWhere: String? = null,
     val manufacturer: String? = null,
     val logoSlug: String? = null,
+)
+
+internal fun TreatedPlate.toStashed() = StashedTreatedPlate(
+    plateNumber = plateNumber,
+    plateType = plateType.raw,
+    model = model,
+    color = color,
+    leftWhere = leftWhere,
+    manufacturer = manufacturer,
+    logoSlug = logoSlug,
+)
+
+internal fun StashedTreatedPlate.toTreatedPlate() = TreatedPlate(
+    plateNumber = plateNumber,
+    plateType = plateTypeFrom(plateType, plateNumber),
+    model = model,
+    color = color,
+    leftWhere = leftWhere,
+    manufacturer = manufacturer,
+    logoSlug = logoSlug,
 )
 
 private fun ResponderFillDraft.toPayload() = StashedResponderFillDraft(
@@ -125,17 +156,9 @@ private fun ResponderFillDraft.toPayload() = StashedResponderFillDraft(
     route = route,
     treatmentDetail = treatmentDetail,
     treatmentNotes = treatmentNotes,
-    treatedPlates = treatedPlates.map {
-        StashedTreatedPlate(
-            plateNumber = it.plateNumber,
-            model = it.model,
-            color = it.color,
-            leftWhere = it.leftWhere,
-            manufacturer = it.manufacturer,
-            logoSlug = it.logoSlug,
-        )
-    },
+    treatedPlates = treatedPlates.map { it.toStashed() },
     treatedPlatePending = treatedPlatePending,
+    treatedPlatePendingType = treatedPlatePendingType.raw,
 )
 
 private fun StashedResponderFillDraft.toDomain() = ResponderFillDraft(
@@ -145,15 +168,7 @@ private fun StashedResponderFillDraft.toDomain() = ResponderFillDraft(
     route = route,
     treatmentDetail = treatmentDetail,
     treatmentNotes = treatmentNotes,
-    treatedPlates = treatedPlates.map {
-        TreatedPlate(
-            plateNumber = it.plateNumber,
-            model = it.model,
-            color = it.color,
-            leftWhere = it.leftWhere,
-            manufacturer = it.manufacturer,
-            logoSlug = it.logoSlug,
-        )
-    },
+    treatedPlates = treatedPlates.map { it.toTreatedPlate() },
     treatedPlatePending = treatedPlatePending,
+    treatedPlatePendingType = PlateType.fromRaw(treatedPlatePendingType) ?: PlateType.DEFAULT,
 )

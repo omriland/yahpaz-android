@@ -6,8 +6,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,11 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.LIVE_SHARING_STOPS_ON_LOCK_NOTE
-import com.yahpz.domain.StampDescriptor
-import com.yahpz.domain.StampTone
+import kotlinx.coroutines.launch
 
 @Composable
 fun LiveTrackScreen(token: String, onClose: () -> Unit) {
@@ -52,29 +54,29 @@ fun LiveTrackScreen(token: String, onClose: () -> Unit) {
         onDispose { tracker.stop() }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FieldTheme.page)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("שיתוף מיקום", style = TypeScale.title, color = FieldTheme.textPrimary)
-        Text(state.statusText, style = TypeScale.body, color = FieldTheme.textSecondary, textAlign = TextAlign.Center)
-        if (state.sharing) {
-            StampChip(StampDescriptor("בדרך", StampTone.PENDING))
+    Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+        ScreenBar(
+            "שיתוף מיקום",
+            onBack = {
+                tracker.stop()
+                onClose()
+            },
+            backLabel = "סגירה",
+            backIcon = YzIcons.Close,
+        )
+        Column(
+            Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            NavyCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (state.sharing) Beacon() else Icon(YzIcons.Pin, contentDescription = null, tint = FieldTheme.onNavyMuted)
+                    Text(state.statusText, style = TypeScale.section, color = FieldTheme.onNavy)
+                }
+                if (state.ended) Text("אפשר לסגור את המסך.", style = TypeScale.meta, color = FieldTheme.onNavyMuted)
+            }
+            state.failed?.takeUnless { state.ended }?.let { NoteBox(it, tone = NoteTone.BAD) }
+            NoteBox(LIVE_SHARING_STOPS_ON_LOCK_NOTE)
         }
-        Text(LIVE_SHARING_STOPS_ON_LOCK_NOTE, style = TypeScale.caption, color = FieldTheme.textMuted, textAlign = TextAlign.Center)
-        if (state.ended) {
-            Text("אפשר לסגור את המסך.", style = TypeScale.caption, color = FieldTheme.textMuted)
-        }
-        if (state.failed != null && !state.ended) {
-            Text(state.failed!!, style = TypeScale.body, color = FieldTheme.alert, textAlign = TextAlign.Center)
-        }
-        GhostButton(title = "סגירה", onClick = {
-            tracker.stop()
-            onClose()
-        })
     }
 }

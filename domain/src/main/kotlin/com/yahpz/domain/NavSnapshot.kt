@@ -7,7 +7,7 @@ const val NAV_LIVE_SHIFT_ID_KEY = "nav_live_shift_id"
 const val NAV_TOOLS_DESTINATION_KEY = "nav_tools_destination"
 const val NAV_UNIT_EVENTS_QUERY_KEY = "nav_unit_events_query"
 
-private const val NAV_FALLBACK_TAB = "INBOX"
+private const val NAV_FALLBACK_TAB = "TODAY"
 private const val NAV_FALLBACK_TOOLS_DESTINATION = "HUB"
 
 /** Where the user is in the app, as plain strings that fit a saved-state bundle. */

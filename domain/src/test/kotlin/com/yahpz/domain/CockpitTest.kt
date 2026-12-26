@@ -39,11 +39,11 @@ class CockpitTest {
 
     @Test
     fun windowKeepsLastTwoHoursOnly() {
-        assertTrue(isInCockpitWindow("2026-08-16T10:00:00.000Z", now))
+        assertTrue(isInCockpitWindow("2026-08-16T07:00:00.000Z", now))
         assertTrue(isInCockpitWindow("2026-08-16T11:59:00.000Z", now))
-        assertFalse(isInCockpitWindow("2026-08-16T09:59:59.000Z", now))
+        assertFalse(isInCockpitWindow("2026-08-16T06:59:59.000Z", now))
         assertFalse(isInCockpitWindow("2026-08-16T12:00:01.000Z", now))
-        assertEquals(2L * 60L * 60L * 1000L, COCKPIT_WINDOW_MS)
+        assertEquals(5L * 60L * 60L * 1000L, COCKPIT_WINDOW_MS)
     }
 
     @Test
@@ -51,7 +51,7 @@ class CockpitTest {
         val rows = filterCockpitEvents(
             listOf(
                 event("old", "2026-08-16T10:10:00.000Z"),
-                event("stale", "2026-08-16T09:00:00.000Z"),
+                event("stale", "2026-08-16T06:00:00.000Z"),
                 event("new", "2026-08-16T11:50:00.000Z"),
                 event("done", "2026-08-16T11:40:00.000Z", status = EventStatus.DONE),
                 event("draft", "2026-08-16T11:45:00.000Z", status = EventStatus.DRAFT),

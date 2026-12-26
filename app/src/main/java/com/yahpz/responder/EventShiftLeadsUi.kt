@@ -1,22 +1,14 @@
 package com.yahpz.responder
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AssignableProfile
 import com.yahpz.domain.EVENT_ASSIGN_CLOSE
@@ -33,7 +25,6 @@ import com.yahpz.domain.canChangeEventMainLead
 import com.yahpz.domain.canManageSecondaryLeads
 import com.yahpz.domain.canRemoveSecondaryLead
 import com.yahpz.domain.eventLeadFieldLabel
-import com.yahpz.domain.filterShiftLeadPicker
 import com.yahpz.domain.formatLeadPerson
 import com.yahpz.domain.reassignMainLeads
 
@@ -122,49 +113,25 @@ fun EventShiftLeadsFields(
                 formatLeadPerson(shiftLeadName, shiftLeadCallsign).ifEmpty { "—" },
             )
             if (canManage) {
-                Text(MAIN_LEAD_LOCKED_HINT, style = TypeScale.caption, color = FieldTheme.textMuted)
+                FieldNote(note = MAIN_LEAD_LOCKED_HINT)
             }
         }
 
-        secondaryLeads.forEach { row ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(SECONDARY_LEAD_LABEL, style = TypeScale.caption, color = FieldTheme.textMuted)
-                    Text(
-                        row.display.ifEmpty { "—" },
-                        style = TypeScale.body,
-                        color = FieldTheme.textPrimary,
-                    )
-                    if (row.locked) {
-                        Text(
-                            SECONDARY_LEAD_LOCKED_HINT,
-                            style = TypeScale.caption,
-                            color = FieldTheme.textMuted,
-                        )
+        if (secondaryLeads.isNotEmpty()) {
+            RecordGroup {
+                secondaryLeads.forEach { row ->
+                    val remove = {
+                        emit(shiftLeadId, shiftLeadName, shiftLeadCallsign, secondaryLeads.filter { it.userId != row.userId })
                     }
-                }
-                if (canRemoveSecondaryLead(roles, row.locked)) {
-                    Text(
-                        "הסרה",
-                        style = TypeScale.caption,
-                        color = FieldTheme.alert,
-                        modifier = Modifier
-                            .clickable {
-                                emit(
-                                    shiftLeadId,
-                                    shiftLeadName,
-                                    shiftLeadCallsign,
-                                    secondaryLeads.filter { it.userId != row.userId },
-                                )
+                    RecordRow(
+                        title = row.display.ifEmpty { "—" },
+                        meta = if (row.locked) "$SECONDARY_LEAD_LABEL · $SECONDARY_LEAD_LOCKED_HINT" else SECONDARY_LEAD_LABEL,
+                        leading = { Avatar(row.fullName) },
+                        trailing = {
+                            if (canRemoveSecondaryLead(roles, row.locked)) {
+                                YzIconButton(YzIcons.Close, label = SECONDARY_LEAD_REMOVE, onClick = remove, tint = FieldTheme.textMuted)
                             }
-                            .padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
-                            .semantics { contentDescription = SECONDARY_LEAD_REMOVE },
+                        },
                     )
                 }
             }
@@ -199,49 +166,18 @@ private fun SecondaryLeadPicker(
     onAdd: (AssignableProfile) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    GhostButton(
-        title = if (open) EVENT_ASSIGN_CLOSE else SECONDARY_LEAD_ADD,
-        onClick = {
-            if (open) {
-                open = false
-            } else {
-                query = ""
-                open = true
-            }
-        },
-    )
+    YzButton(SECONDARY_LEAD_ADD, onClick = { open = true }, look = ButtonLook.TEXT, icon = YzIcons.Plus)
     if (!open) return
-    val visible = filterShiftLeadPicker(people, excludeIds, query)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FormField(
-            label = "חיפוש אחמ״ש",
-            value = query,
-            onValueChange = { query = it },
-        )
-        if (people.none { it.id !in excludeIds }) {
-            Text(SECONDARY_LEAD_PICKER_EMPTY, style = TypeScale.caption, color = FieldTheme.textMuted)
-        } else if (visible.isEmpty()) {
-            Text(SECONDARY_LEAD_PICKER_NONE, style = TypeScale.caption, color = FieldTheme.textMuted)
-        } else {
-            visible.forEach { profile ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .clickable {
-                            onAdd(profile)
-                            open = false
-                            query = ""
-                        }
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(profile.display, style = TypeScale.body, color = FieldTheme.textPrimary)
-                    Text("הוספה", style = TypeScale.caption, color = FieldTheme.accent)
-                }
-            }
-        }
-    }
+    val pool = people.filter { it.id !in excludeIds }
+    PeopleSheet(
+        title = SECONDARY_LEAD_ADD,
+        closeLabel = EVENT_ASSIGN_CLOSE,
+        people = pool,
+        emptyText = { if (pool.isEmpty()) SECONDARY_LEAD_PICKER_EMPTY else SECONDARY_LEAD_PICKER_NONE },
+        onAdd = {
+            onAdd(it)
+            open = false
+        },
+        onDismiss = { open = false },
+    )
 }

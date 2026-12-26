@@ -53,7 +53,7 @@ class MediaFormVehiclesScreenshotTest {
         assumeTrue("screenshot tests run on the debug variant", BuildConfig.DEBUG)
         System.setProperty("roborazzi.test.record", "true")
         compose.setContent {
-            YahpazTestTheme {
+            YahpazTheme {
                 var draft by remember {
                     mutableStateOf(MediaDraft(key = "d1", uri = Uri.parse("file:///nonexistent.jpg")))
                 }

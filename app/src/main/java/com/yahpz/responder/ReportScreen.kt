@@ -1,21 +1,15 @@
 package com.yahpz.responder
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.REPORT_FAILED_TITLE
@@ -32,6 +25,7 @@ import com.yahpz.domain.REPORT_LOADING_TITLE
 import com.yahpz.domain.REPORT_LOAD_ACTION
 import com.yahpz.domain.REPORT_RANGE_ERROR
 import com.yahpz.domain.ReportRow
+import com.yahpz.domain.ReportSpec
 import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.filterReportRows
 import com.yahpz.domain.isValidReportRange
@@ -45,7 +39,6 @@ import kotlinx.coroutines.launch
  * One screen for every report in the library: date range, search, rows. Report kinds
  * differ only in copy and in how the loader collapses source rows into [ReportRow].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -80,119 +73,49 @@ fun ReportScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
         if (ui.reportRows.isEmpty()) load()
     }
 
-    val trimmed = query.trim()
-    val rows = filterReportRows(ui.reportRows, trimmed)
-
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            scope.launch {
-                refreshing = true
-                load()
-                refreshing = false
-            }
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FieldTheme.page),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+        ScreenBar(spec.title, onBack = onBack)
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    load()
+                    refreshing = false
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            ToolsBackRow(spec.title, onBack)
-            Text(spec.includes, style = TypeScale.caption, color = FieldTheme.textMuted)
-            if (spec.hasDateRange) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ReturnDateField(
-                        label = "מתאריך",
-                        value = from,
-                        onValueChange = { from = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    ReturnDateField(
-                        label = "עד תאריך",
-                        value = to,
-                        onValueChange = { to = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                rangeError?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
-            }
-            PrimaryButton(
-                title = REPORT_LOAD_ACTION,
-                busy = ui.reportLoading,
-                onClick = { scope.launch { load() } },
-            )
-            if (ui.reportRows.isNotEmpty()) {
-                SearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = spec.searchPlaceholder,
-                )
-            }
-            when {
-                ui.reportFailed -> EmptyState(
-                    title = REPORT_FAILED_TITLE,
-                    actionTitle = "רענון",
-                    onAction = { scope.launch { load() } },
-                )
-                ui.reportLoading && ui.reportRows.isEmpty() -> LoadingBlock(REPORT_LOADING_TITLE)
-                ui.reportRows.isEmpty() -> EmptyState(title = spec.emptyTitle)
-                rows.isEmpty() -> EmptyState(
-                    title = "לא נמצאו שורות תואמות",
-                    actionTitle = "ניקוי חיפוש",
-                    onAction = { query = "" },
-                )
-                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        reportRowSummary(rows.size),
-                        style = TypeScale.body,
-                        color = FieldTheme.textSecondary,
-                    )
-                    rows.forEach { row ->
-                        ReportRowCard(
-                            row = row,
-                            // A row that offers a write opens its confirm sheet instead of the fill.
-                            onOpen = if (row.actionId != null) {
-                                { actionError = null; actionRow = row }
-                            } else {
-                                row.eventId
-                                    ?.takeIf { ui.ownsEventParticipation(it) }
-                                    ?.let { eventId -> { app.openFill(eventId) } }
-                            },
-                        )
+            ReportContent(
+                ui = ui,
+                spec = spec,
+                range = ReportRange(from, to, rangeError),
+                onRange = { nextFrom, nextTo ->
+                    from = nextFrom
+                    to = nextTo
+                },
+                query = query,
+                onQuery = { query = it },
+                onLoad = { scope.launch { load() } },
+                // A row that offers a write opens its confirm sheet instead of the fill.
+                openRow = { row ->
+                    if (row.actionId != null) {
+                        { actionError = null; actionRow = row }
+                    } else {
+                        row.eventId?.takeIf { ui.ownsEventParticipation(it) }?.let { eventId -> { app.openFill(eventId) } }
                     }
-                }
-            }
-            Spacer(Modifier.height(24.dp))
+                },
+            )
         }
     }
 
     actionRow?.let { row ->
         val actionId = row.actionId ?: return@let
         AdaptiveBottomSheet(onDismissRequest = { actionRow = null }) {
-            Column(
-                Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(row.title, style = TypeScale.section, color = FieldTheme.textPrimary)
-                if (row.subtitle.isNotEmpty()) {
-                    Text(row.subtitle, style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
-                row.trailing?.let {
-                    Text(it, style = TypeScale.numeric, color = FieldTheme.textPrimary)
-                }
-                row.actionConfirm?.let {
-                    Text(it, style = TypeScale.body, color = FieldTheme.textSecondary)
-                }
-                actionError?.let { Text(it, style = TypeScale.caption, color = FieldTheme.alert) }
+            SheetBody(row.title, sub = row.subtitle) {
+                row.trailing?.let { Text(it, style = TypeScale.numeric, color = FieldTheme.textPrimary) }
+                row.actionConfirm?.let { Text(it, style = TypeScale.body, color = FieldTheme.textSecondary) }
+                actionError?.let { NoteBox(it, tone = NoteTone.BAD) }
                 PrimaryButton(
                     title = row.actionTitle.orEmpty(),
                     busy = applying,
@@ -206,9 +129,7 @@ fun ReportScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                         }
                     },
                 )
-                TextButton(onClick = { actionRow = null }, modifier = Modifier.align(Alignment.End)) {
-                    Text("סגירה", color = FieldTheme.accent)
-                }
+                GhostButton(title = "ביטול", onClick = { actionRow = null })
             }
         }
     }
@@ -221,35 +142,73 @@ private fun AppUiState.ownsEventParticipation(eventId: String): Boolean {
     return event.ownParticipation(viewer) != null
 }
 
+internal data class ReportRange(val from: String, val to: String, val error: String?)
+
 @Composable
-private fun ReportRowCard(row: ReportRow, onOpen: (() -> Unit)?) {
-    FieldCard(
+internal fun ReportContent(
+    ui: AppUiState,
+    spec: ReportSpec,
+    range: ReportRange,
+    onRange: (from: String, to: String) -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
+    onLoad: () -> Unit,
+    openRow: (ReportRow) -> (() -> Unit)?,
+) {
+    val rows = filterReportRows(ui.reportRows, query.trim())
+    Column(
         modifier = Modifier
-            .heightIn(min = 44.dp)
-            .let { if (onOpen == null) it else it.clickable(onClick = onOpen) },
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(
+        Text(spec.includes, style = TypeScale.meta, color = FieldTheme.textSecondary)
+        if (spec.hasDateRange) {
+            FormFieldRow {
+                ReturnDateField("מתאריך", range.from, { onRange(it, range.to) }, Modifier.weight(1f), showCalendar = true)
+                ReturnDateField("עד תאריך", range.to, { onRange(range.from, it) }, Modifier.weight(1f), showCalendar = true)
+            }
+            range.error?.let { NoteBox(it, tone = NoteTone.BAD) }
+        }
+        YzButton(
+            REPORT_LOAD_ACTION,
+            onClick = onLoad,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(row.title, style = TypeScale.section, color = FieldTheme.textPrimary)
-                if (row.subtitle.isNotEmpty()) {
-                    Text(row.subtitle, style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
+            look = ButtonLook.TONAL,
+            icon = YzIcons.Refresh,
+            busy = ui.reportLoading,
+        )
+        if (ui.reportRows.isNotEmpty()) SearchField(query, onQuery, spec.searchPlaceholder)
+        when {
+            ui.reportFailed -> EmptyState(title = REPORT_FAILED_TITLE, actionTitle = "ניסיון נוסף", onAction = onLoad)
+            ui.reportLoading && ui.reportRows.isEmpty() -> LoadingBlock(REPORT_LOADING_TITLE)
+            ui.reportRows.isEmpty() -> EmptyState(title = spec.emptyTitle)
+            rows.isEmpty() -> EmptyState(
+                title = "לא נמצאו שורות תואמות",
+                actionTitle = "ניקוי חיפוש",
+                onAction = { onQuery("") },
+            )
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHead(reportRowSummary(rows.size))
+                RecordGroup { rows.forEach { ReportRecordRow(it, query, openRow(it)) } }
             }
-            row.stampLabel?.let { label ->
-                StampChip(StampDescriptor(label, row.stampTone))
-            }
-        }
-        row.trailing?.let { trailing ->
-            Spacer(Modifier.height(8.dp))
-            Text(trailing, style = TypeScale.numeric, color = FieldTheme.textPrimary)
-        }
-        row.detail?.let { detail ->
-            Spacer(Modifier.height(8.dp))
-            Text(detail, style = TypeScale.caption, color = FieldTheme.textSecondary)
         }
     }
+}
+
+@Composable
+private fun ReportRecordRow(row: ReportRow, query: String, onOpen: (() -> Unit)?) {
+    RecordRow(
+        title = row.title,
+        meta = row.subtitle.ifEmpty { null },
+        onClick = onOpen,
+        topAligned = true,
+        highlight = query,
+        titleEnd = { row.stampLabel?.let { StampChip(StampDescriptor(it, row.stampTone)) } },
+        below = {
+            row.trailing?.let { Text(it, style = TypeScale.numeric, color = FieldTheme.textPrimary) }
+            row.detail?.let { Text(it, style = TypeScale.meta, color = FieldTheme.textSecondary) }
+        },
+    )
 }

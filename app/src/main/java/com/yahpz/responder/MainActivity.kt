@@ -6,13 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     private val app: AppModel by viewModels()
@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        AppearancePrefs.load(this)
         val modelIsFresh = !app.hasBootstrapped
         app.bootstrap(
             installedFromPlay = PlayInstallSource.installedFromPlay(this),
@@ -30,18 +31,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null || modelIsFresh) intent?.dataString?.let(app::applyIncomingUrl)
         setContent {
             val ui by app.state.collectAsState()
+            val night = appearanceIsNight()
+            // Navy fills the top of the sign-in and update screens, whatever the hour.
+            val navyTop = ui.booting || ui.forceUpdate != null || (!ui.isSignedIn && !ui.sessionOffline)
+            SideEffect { showSystemBarIcons(lightOnTop = night || navyTop, lightAtBottom = night || ui.booting || ui.forceUpdate != null) }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme(
-                    colorScheme = lightColorScheme(
-                        primary = FieldTheme.accent,
-                        onPrimary = FieldTheme.textOnAccent,
-                        background = FieldTheme.page,
-                        surface = FieldTheme.raised,
-                        onBackground = FieldTheme.textPrimary,
-                        onSurface = FieldTheme.textPrimary,
-                    ),
-                    typography = yahpazTypography(),
-                ) {
+                YahpazTheme(night) {
                     RootScreen(
                         app = app,
                         ui = ui,
@@ -51,6 +46,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun showSystemBarIcons(lightOnTop: Boolean, lightAtBottom: Boolean) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !lightOnTop
+            isAppearanceLightNavigationBars = !lightAtBottom
         }
     }
 

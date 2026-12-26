@@ -1,16 +1,11 @@
 package com.yahpz.responder
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,122 +51,148 @@ fun FuelQuarterScreen(app: AppModel, ui: AppUiState, onBack: (() -> Unit)? = nul
         }
     }
 
+    Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
+        ScreenBar(FUEL_QUARTER_TITLE, onBack = onBack)
+        FuelQuarterContent(
+            ui = ui,
+            year = year,
+            quarter = quarter,
+            onPeriod = { nextYear, nextQuarter ->
+                year = nextYear
+                quarter = nextQuarter
+            },
+            query = query,
+            onQuery = { query = it },
+            onRetry = { scope.launch { app.reloadFuelQuarter(year, quarter) } },
+        )
+    }
+}
+
+@Composable
+internal fun FuelQuarterContent(
+    ui: AppUiState,
+    year: Int,
+    quarter: Int,
+    onPeriod: (year: Int, quarter: Int) -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
     val workbook = ui.fuelQuarter?.takeIf { it.year == year && it.quarter == quarter }
     val rows = workbook?.rows.orEmpty()
     val filtered = filterFuelQuarterRows(rows, query)
-    val kpis = unitFuelQuarterKpisFromRows(rows)
-    val remainingTotal = sumRemainingKm(rows)
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FieldTheme.page)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (onBack != null) {
-            ToolsBackRow(FUEL_QUARTER_TITLE, onBack)
-        } else {
-            Text(FUEL_QUARTER_TITLE, style = TypeScale.title, color = FieldTheme.textPrimary)
+        Text(FUEL_QUARTER_CAPTION, style = TypeScale.meta, color = FieldTheme.textSecondary)
+        QuarterPicker(year, quarter, onPeriod)
+        when {
+            ui.fuelQuarterFailed && workbook == null -> EmptyState(
+                title = FUEL_QUARTER_LOAD_FAILED,
+                actionTitle = "ניסיון נוסף",
+                onAction = onRetry,
+            )
+            workbook == null -> LoadingBlock("טוען כרטיסי דלק…")
+            rows.isEmpty() -> EmptyState(title = FUEL_QUARTER_EMPTY)
+            else -> {
+                if (workbook.status == "locked") NoteBox("הרבעון נעול.", icon = YzIcons.Lock)
+                FuelUnitSummary(rows)
+                SearchField(query, onQuery, FUEL_QUARTER_SEARCH_PLACEHOLDER)
+                if (filtered.isEmpty()) {
+                    EmptyState(title = FUEL_QUARTER_SEARCH_EMPTY, actionTitle = "ניקוי חיפוש", onAction = { onQuery("") })
+                } else {
+                    RecordGroup { filtered.forEach { FuelResponderRow(it, workbook.monthLabels, query) } }
+                }
+            }
         }
-        Text(FUEL_QUARTER_CAPTION, style = TypeScale.caption, color = FieldTheme.textMuted)
+    }
+}
 
-        FormField(
-            label = "שנה",
-            value = year.toString(),
-            onValueChange = { raw ->
-                raw.filter { it.isDigit() }.take(4).toIntOrNull()?.let { year = it }
-            },
-            mono = true,
-            ltr = true,
-        )
-
-        Text("רבעון", style = TypeScale.label, color = FieldTheme.textSecondary)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            (1..4).forEach { q ->
-                val selected = quarter == q
-                FieldCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .clickable { quarter = q },
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = q.toString(),
-                            style = TypeScale.bodyStrong,
-                            color = if (selected) FieldTheme.accent else FieldTheme.textPrimary,
+@Composable
+private fun QuarterPicker(year: Int, quarter: Int, onPeriod: (year: Int, quarter: Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var shownYear by remember(open) { mutableIntStateOf(year) }
+    PickerField(label = "", value = "${fuelQuarterLabel(quarter)} · $year", placeholder = "", onClick = { open = true })
+    if (!open) return
+    AdaptiveBottomSheet(onDismissRequest = { open = false }) {
+        SheetBody("בחירת רבעון") {
+            YearStepper(shownYear, onChange = { shownYear = it })
+            choiceRows(listOf(1, 2, 3, 4)).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { option ->
+                        ChoiceTile(
+                            title = fuelQuarterLabel(option),
+                            selected = option == quarter && shownYear == year,
+                            onClick = {
+                                onPeriod(shownYear, option)
+                                open = false
+                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
         }
-
-        SearchField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = FUEL_QUARTER_SEARCH_PLACEHOLDER,
-        )
-
-        when {
-            ui.fuelQuarterFailed && workbook == null -> EmptyState(
-                title = FUEL_QUARTER_LOAD_FAILED,
-                actionTitle = "רענון",
-                onAction = { scope.launch { app.reloadFuelQuarter(year, quarter) } },
-            )
-            ui.fuelQuarterLoading && workbook == null -> LoadingBlock("טוען כרטיסי דלק…")
-            workbook != null && rows.isEmpty() -> EmptyState(title = FUEL_QUARTER_EMPTY)
-            workbook != null && filtered.isEmpty() -> EmptyState(
-                title = FUEL_QUARTER_SEARCH_EMPTY,
-                actionTitle = "ניקוי חיפוש",
-                onAction = { query = "" },
-            )
-            workbook != null -> {
-                Text(
-                    "${fuelQuarterLabel(quarter)} · $year" +
-                        if (workbook.status == "locked") " · נעול" else "",
-                    style = TypeScale.caption,
-                    color = FieldTheme.textMuted,
-                )
-                FieldCard {
-                    Text("סיכום היחידה", style = TypeScale.section, color = FieldTheme.textPrimary)
-                    Spacer(Modifier.height(8.dp))
-                    LedgerRow("סה״כ ק״מ", formatNumber(kpis.totalKm))
-                    LedgerRow("כרטיסים מוקצים", formatNumber(kpis.suggestedCards))
-                    LedgerRow("כרטיסים שחולקו", formatNumber(kpis.issuedCards))
-                    LedgerRow("יתרה כוללת (ק״מ)", formatNumber(remainingTotal))
-                }
-                filtered.forEach { row -> FuelResponderCard(row, workbook.monthLabels) }
-            }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun FuelResponderCard(row: FuelQuarterRow, monthLabels: List<String>) {
-    FieldCard(modifier = Modifier.heightIn(min = 44.dp)) {
-        Text(row.display, style = TypeScale.section, color = FieldTheme.textPrimary)
-        if (!row.active) {
-            Text("לא פעיל", style = TypeScale.caption, color = FieldTheme.alert)
-        }
-        Spacer(Modifier.height(6.dp))
-        LedgerRow("יתרה מרבעון קודם", formatNumber(row.openingBalanceKm))
-        if (monthLabels.size >= 3) {
-            LedgerRow(monthLabels[0], formatNumber(row.kmMonth1))
-            LedgerRow(monthLabels[1], formatNumber(row.kmMonth2))
-            LedgerRow(monthLabels[2], formatNumber(row.kmMonth3))
-        }
-        LedgerRow("סה״כ ק״מ", formatNumber(row.quarterKm))
-        LedgerRow("כרטיסים", formatNumber(row.cards))
-        LedgerRow("יתרה (ק״מ)", formatNumber(row.remainingKm))
+private fun YearStepper(year: Int, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("שנה", style = TypeScale.label, color = FieldTheme.textSecondary, modifier = Modifier.weight(1f))
+        YzIconButton(YzIcons.Minus, "שנה קודמת", onClick = { onChange(year - 1) }, tint = FieldTheme.accent)
+        Text(year.toString(), style = TypeScale.numeric, color = FieldTheme.textPrimary)
+        YzIconButton(YzIcons.Plus, "שנה הבאה", onClick = { onChange(year + 1) }, tint = FieldTheme.accent)
     }
+}
+
+@Composable
+private fun FuelUnitSummary(rows: List<FuelQuarterRow>) {
+    val kpis = unitFuelQuarterKpisFromRows(rows)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHead("סיכום היחידה")
+        RecordGroup {
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                LedgerRow("סה״כ ק״מ", formatNumber(kpis.totalKm))
+                LedgerRow("כרטיסים מוקצים", formatNumber(kpis.suggestedCards))
+                LedgerRow("כרטיסים שחולקו", formatNumber(kpis.issuedCards))
+                LedgerRow("יתרה כוללת (ק״מ)", formatNumber(sumRemainingKm(rows)))
+            }
+        }
+    }
+}
+
+/** One volunteer: the quarter in a line, and the months behind a tap. */
+@Composable
+private fun FuelResponderRow(row: FuelQuarterRow, monthLabels: List<String>, query: String) {
+    var open by rememberSaveable(row.responderId) { mutableStateOf(false) }
+    RecordRow(
+        title = row.fullName,
+        meta = listOfNotNull(
+            "${formatNumber(row.cards)} כרטיסים",
+            "יתרה ${formatNumber(row.remainingKm)} ק״מ",
+            "לא פעיל".takeIf { !row.active },
+        ).joinToString(" · "),
+        onClick = { open = !open },
+        onClickLabel = if (open) "סגירת הפירוט" else "פירוט לפי חודש",
+        topAligned = true,
+        highlight = query,
+        leading = { Avatar(row.fullName) },
+        titleEnd = { Text("${formatNumber(row.quarterKm)} ק״מ", style = TypeScale.bodyStrong, color = FieldTheme.textPrimary) },
+        below = if (open) {
+            {
+                LedgerRow("יתרה מרבעון קודם", formatNumber(row.openingBalanceKm))
+                monthLabels.zip(listOf(row.kmMonth1, row.kmMonth2, row.kmMonth3)).forEach { (month, km) ->
+                    LedgerRow(month, formatNumber(km))
+                }
+                LedgerRow("יתרה (ק״מ)", formatNumber(row.remainingKm))
+            }
+        } else {
+            null
+        },
+    )
 }

@@ -82,7 +82,8 @@ fun shouldShowMapPinLabels(zoom: Float): Boolean = zoom >= MAP_PIN_LABEL_MIN_ZOO
 fun isMapVisibleVolunteerStatus(status: VolunteerStatus): Boolean =
     status != VolunteerStatus.ADMINISTRATION &&
         status != VolunteerStatus.BASIC_TRAINING &&
-        status != VolunteerStatus.SHIFTS_ONLY
+        status != VolunteerStatus.SHIFTS_ONLY &&
+        status != VolunteerStatus.TEMPORARILY_INACTIVE
 
 fun mapAvailabilityHoverLabel(
     status: AvailabilityStatus,
@@ -402,6 +403,5 @@ const val MAP_LEGEND_ACTIVE = "מתנדב פעיל / חניכה ברכב פרט�
 const val MAP_LEGEND_PHONE = "חניכה טלפונית"
 const val MAP_LEGEND_UNAVAILABLE = "לא זמין"
 const val MAP_TITLE = "מפה"
-const val MAP_CAPTION = "חפשו כתובת כדי לראות מי המתנדבים הקרובים. כל סיכה היא כתובת אחת של משתמש פעיל."
 const val MAP_PLACES_ONLY_ERROR = "יש לבחור כתובת מרשימת Google."
 const val MAP_LOAD_FAILED = "טעינת המפה נכשלה."

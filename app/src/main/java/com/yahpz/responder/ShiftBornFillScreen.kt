@@ -2,25 +2,11 @@ package com.yahpz.responder
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,70 +14,65 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.yahpz.domain.CommitTreatedPlateResult
-import com.yahpz.domain.EVENT_MEDIA_DOCS_TAB_LABEL
-import com.yahpz.domain.EVENT_MEDIA_TAB_LABEL
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.FillBackAction
 import com.yahpz.domain.FillMode
-import com.yahpz.domain.SHIFT_BORN_CHIP
+import com.yahpz.domain.MediaPlateOwner
+import com.yahpz.domain.PendingMediaLink
+import com.yahpz.domain.PlateType
 import com.yahpz.domain.SHIFT_BORN_COMPLETE_FORM_ERROR
 import com.yahpz.domain.SHIFT_BORN_FILL_TITLE
-import com.yahpz.domain.SHIFT_BORN_REOPEN_ACTION
+import com.yahpz.domain.SHIFT_BORN_REOPENED
 import com.yahpz.domain.STALE_SAVE_MESSAGE
+import com.yahpz.domain.SettledPendingPlate
 import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftBornFillErrors
-import com.yahpz.domain.StampDescriptor
+import com.yahpz.domain.ShiftBornStash
+import com.yahpz.domain.ShiftLeadOption
 import com.yahpz.domain.StampTone
 import com.yahpz.domain.TreatedPlate
 import com.yahpz.domain.applyTreatedPlateLookup
-import com.yahpz.domain.bumpShiftBornTreated
+import com.yahpz.domain.canReopenShiftBornEvent
+import com.yahpz.domain.cleanPlateInput
 import com.yahpz.domain.commitTreatedPlate
 import com.yahpz.domain.decideFillBack
-import com.yahpz.domain.digitsOnly
-import com.yahpz.domain.formatDate
-import com.yahpz.domain.israelToday
+import com.yahpz.domain.followServerLeadWhenUntouched
 import com.yahpz.domain.lastSavedByLabel
 import com.yahpz.domain.leftoverEventMediaError
 import com.yahpz.domain.loadFailedMessage
-import com.yahpz.domain.lookupPlate
 import com.yahpz.domain.plateDigits
-import com.yahpz.domain.policeEventIdForInput
-import com.yahpz.domain.removeTreatedPlate
-import com.yahpz.domain.setTreatedPlateLeftWhere
-import com.yahpz.domain.shiftWindowPhase
-import com.yahpz.domain.shiftBornCanReopen
+import com.yahpz.domain.resolveShiftBornStash
+import com.yahpz.domain.settleTreatedPlatePending
 import com.yahpz.domain.shiftBornCompleteErrors
-import com.yahpz.domain.shiftBornFillReadOnly
-import com.yahpz.domain.shiftBornReadOnlyNotice
+import com.yahpz.domain.shiftBornFillAccess
+import com.yahpz.domain.shiftBornMediaWritable
 import com.yahpz.domain.skippedPhotoDigits
-import com.yahpz.domain.treatmentDetailCounter
-import com.yahpz.domain.vehiclePhotosPrompt
-import com.yahpz.domain.MediaPlateOwner
-import com.yahpz.domain.PendingMediaLink
-import com.yahpz.domain.withPendingPhotoLinks
 import com.yahpz.domain.unlinkedPhotosNote
+import com.yahpz.domain.vehiclePhotosPrompt
+import com.yahpz.domain.withPendingPhotoLinks
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
-
-private enum class ShiftBornPane { DOCS, MEDIA }
+import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class ShiftBornLoad { LOADING, READY, NOT_FOUND, FAILED }
 
-/**
- * Typed-but-unsaved shared reports, per event, for this app session. Leaving and coming
- * back keeps the text; a successful save drops it. Web keeps the same in localStorage.
- */
-private val unsavedShiftBornDrafts = mutableMapOf<String, ShiftBornFillDraft>()
+private const val STASH_DEBOUNCE_MS = 400L
+private const val LOOKUP_BEFORE_FINISH_MS = 3_000L
+
+/** The version the text on screen was typed over. */
+private data class ShiftBornBase(val updatedAt: String?, val shiftLeadId: String)
 
 /**
  * The crew's shared report for a shift-born event. Port of web `ShiftBornFillPage`:
@@ -105,7 +86,8 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
     var loadError by remember(eventId) { mutableStateOf("") }
     var context by remember(eventId) { mutableStateOf<ShiftBornFillContext?>(null) }
     var draft by remember(eventId) { mutableStateOf(ShiftBornFillDraft()) }
-    var expectedAt by remember(eventId) { mutableStateOf<String?>(null) }
+    var base by remember(eventId) { mutableStateOf(ShiftBornBase(null, "")) }
+    var leads by remember(eventId) { mutableStateOf<List<ShiftLeadOption>>(emptyList()) }
     var errors by remember(eventId) { mutableStateOf(ShiftBornFillErrors()) }
     var formError by remember(eventId) { mutableStateOf<String?>(null) }
     var conflict by remember(eventId) { mutableStateOf(false) }
@@ -113,11 +95,11 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
     var reopened by remember(eventId) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var completing by remember { mutableStateOf(false) }
-    var platePending by remember(eventId) { mutableStateOf("") }
+    var platePending by rememberSaveable(eventId) { mutableStateOf("") }
+    var platePendingType by rememberSaveable(eventId) { mutableStateOf(PlateType.DEFAULT) }
     var plateError by remember(eventId) { mutableStateOf<String?>(null) }
     var plateScanOpen by remember { mutableStateOf(false) }
-    var plateLookupGeneration by remember { mutableIntStateOf(0) }
-    var pane by remember(eventId) { mutableStateOf(ShiftBornPane.DOCS) }
+    var pane by rememberSaveable(eventId) { mutableStateOf(ReportPane.DOCS) }
     var unfinishedMediaDrafts by remember(eventId) { mutableIntStateOf(0) }
     var dropUnfinishedTick by remember(eventId) { mutableIntStateOf(0) }
     // Photos linked to form vehicles with no saved row yet; linked once the report saves them.
@@ -129,54 +111,75 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
     var pendingPhotoSaveComplete by remember(eventId) { mutableStateOf<Boolean?>(null) }
     // Vehicles the user chose to save without a photo; a vehicle added later is still asked about.
     var photoSkippedDigits by remember(eventId) { mutableStateOf<Set<String>>(emptySet()) }
+    var now by remember { mutableStateOf(Instant.now()) }
+
+    fun showLoaded(next: ShiftBornFillContext) {
+        val stash = ShiftBornDraftStore.read(eventId, System.currentTimeMillis())
+        val resolved = resolveShiftBornStash(next.draft, next.expectedUpdatedAt, stash)
+        context = next
+        draft = resolved.draft
+        restoredFromDevice = resolved.restored
+        conflict = resolved.serverMovedOn
+        base = ShiftBornBase(
+            updatedAt = if (resolved.serverMovedOn) stash?.baseUpdatedAt else next.expectedUpdatedAt,
+            shiftLeadId = next.draft.shiftLeadId,
+        )
+        load = ShiftBornLoad.READY
+    }
 
     suspend fun fetch() {
         load = ShiftBornLoad.LOADING
-        val next = try {
-            YahpazAPI.fetchShiftBornFillContext(eventId)
+        try {
+            val next = YahpazAPI.fetchShiftBornFillContext(eventId)
+            if (next == null) load = ShiftBornLoad.NOT_FOUND else showLoaded(next)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             loadError = loadFailedMessage("הדיווח", error.isNetworkFailure())
             load = ShiftBornLoad.FAILED
-            return
         }
-        if (next == null) {
-            load = ShiftBornLoad.NOT_FOUND
-            return
-        }
-        context = next
-        val unsaved = unsavedShiftBornDrafts[eventId]
-        if (unsaved != null && unsaved != next.draft) {
-            draft = unsaved
-            restoredFromDevice = true
-        } else {
-            draft = next.draft
-        }
-        expectedAt = next.expectedUpdatedAt
-        load = ShiftBornLoad.READY
     }
 
     LaunchedEffect(eventId) { fetch() }
+    LaunchedEffect(eventId) {
+        // Without the list the report still works; the אחמ״ש is then only shown.
+        leads = runCatching { YahpazAPI.fetchShiftLeadProfiles() }.getOrDefault(emptyList())
+            .map { person -> ShiftLeadOption(person.id, PersonName(person.fullName, person.callsign).display.orEmpty()) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(CLOCK_TICK_MS)
+            now = Instant.now()
+        }
+    }
 
     val ctx = context
-    val today = israelToday()
     val canManage = ui.canManageUnit
+    val onCrew = ctx != null && ui.userId in ctx.responderIds
     val eventDone = ctx?.status == EventStatus.DONE
-    val assigned = ctx != null && ui.userId != null && ui.userId in ctx.responderIds
-    // Only the shift's crew and leads may save (the RPC says אין הרשאה otherwise), so others just read.
-    val phase = shiftWindowPhase(ctx?.shiftWindow?.startsAt, ctx?.shiftWindow?.endsAt, Instant.now())
-    val canReopen = !reopened && shiftBornCanReopen(eventDone, canManage, assigned, phase)
-    val readOnly = ctx == null || (!canManage && !assigned) ||
-        (!reopened && shiftBornFillReadOnly(eventDone, canManage, ctx.shiftDate, today, phase))
-    val readOnlyNotice = ctx?.takeIf { (canManage || assigned) && !reopened }
-        ?.let { shiftBornReadOnlyNotice(eventDone, canManage, it.shiftDate, today, phase) }
+    val access = ctx?.let { shiftBornFillAccess(canManage, onCrew, eventDone, it.crewWindow, now) }
+    val readOnly = access == null || (access.readOnly && !reopened)
+    val canReopen = ctx != null && !reopened &&
+        canReopenShiftBornEvent(canManage, onCrew, eventDone, ctx.isCancelled, ctx.crewWindow, now)
+
+    fun keepOnDevice() {
+        val loaded = context ?: return
+        if (readOnly) return
+        if (draft == loaded.draft) {
+            ShiftBornDraftStore.clear(eventId)
+        } else {
+            val stash = ShiftBornStash(draft, base.updatedAt, base.shiftLeadId)
+            ShiftBornDraftStore.stash(eventId, stash, System.currentTimeMillis())
+        }
+    }
+    val keepLatestOnDevice by rememberUpdatedState(::keepOnDevice)
 
     LaunchedEffect(draft, ctx?.draft) {
-        val loaded = ctx ?: return@LaunchedEffect
-        if (readOnly) return@LaunchedEffect
-        if (draft == loaded.draft) unsavedShiftBornDrafts.remove(eventId) else unsavedShiftBornDrafts[eventId] = draft
+        delay(STASH_DEBOUNCE_MS)
+        keepLatestOnDevice()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keepLatestOnDevice() }
+    DisposableEffect(eventId) { onDispose { keepLatestOnDevice() } }
 
     fun edit(next: ShiftBornFillDraft, clear: (ShiftBornFillErrors) -> ShiftBornFillErrors = { it }) {
         draft = next
@@ -184,69 +187,90 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
         formError = null
     }
 
-    fun commitPendingPlate(pendingOverride: String? = null) {
-        when (val result = commitTreatedPlate(pendingOverride ?: platePending, draft.treatedPlates)) {
+    suspend fun applyVehicleLookup(plate: TreatedPlate) {
+        val hit = lookUpTreatedPlate(plate) ?: return
+        draft = draft.copy(
+            treatedPlates = applyTreatedPlateLookup(draft.treatedPlates, plateDigits(plate.plateNumber), hit),
+        )
+    }
+
+    fun addPlate(number: String, type: PlateType) {
+        when (val result = commitTreatedPlate(number, draft.treatedPlates, type)) {
             is CommitTreatedPlateResult.Error -> plateError = result.message
             is CommitTreatedPlateResult.Ok -> {
                 edit(draft.copy(treatedPlates = result.plates))
                 platePending = ""
                 plateError = null
-                plateLookupGeneration += 1
-                val generation = plateLookupGeneration
-                val plateNumber = result.plate.plateNumber
-                scope.launch {
-                    val hit = withContext(Dispatchers.IO) { lookupPlate(plateNumber) } ?: return@launch
-                    if (generation > plateLookupGeneration) return@launch
-                    draft = draft.copy(
-                        treatedPlates = applyTreatedPlateLookup(draft.treatedPlates, plateDigits(plateNumber), hit),
-                    )
-                }
+                scope.launch { applyVehicleLookup(result.plate) }
             }
         }
     }
 
-    suspend fun persist(complete: Boolean): Boolean {
-        val token = expectedAt ?: return false
-        when (val result = YahpazAPI.saveShiftBornFill(eventId, token, draft, complete, reopen = reopened)) {
-            is ShiftBornSave.Ok -> {
-                expectedAt = result.updatedAt
-                val statusAfterSave = if (reopened && !complete) EventStatus.IN_PROGRESS else context?.status
-                context = context?.copy(
-                    draft = draft,
-                    expectedUpdatedAt = result.updatedAt,
-                    status = statusAfterSave ?: EventStatus.IN_PROGRESS,
-                )
-                conflict = false
-                reopened = false
-                unsavedShiftBornDrafts.remove(eventId)
-                if (pendingMediaLinks.isNotEmpty()) {
-                    withContext(Dispatchers.IO) {
-                        YahpazAPI.linkPendingMedia(eventId, pendingMediaLinks, MediaPlateOwner.Event(eventId))
-                    }
+    /** A full number left in the field when finishing is added; a partial one stops the save. */
+    suspend fun settlePendingPlate(): Boolean {
+        when (val settled = settleTreatedPlatePending(platePending, draft.treatedPlates, platePendingType)) {
+            is SettledPendingPlate.Error -> {
+                plateError = settled.message
+                pane = ReportPane.DOCS
+                app.showToast(settled.message, StampTone.PENDING)
+                return false
+            }
+            is SettledPendingPlate.Ok -> {
+                platePending = ""
+                draft = draft.copy(treatedPlates = settled.plates)
+                settled.committed?.let { added ->
+                    withTimeoutOrNull(LOOKUP_BEFORE_FINISH_MS) { applyVehicleLookup(added) }
                 }
-                vehiclesSavedTick += 1
-                app.refreshAfterShiftBornSave()
                 return true
+            }
+        }
+    }
+
+    fun showSaved(saved: ShiftBornFillDraft, updatedAt: String) {
+        val loaded = context ?: return
+        val reopenedToDraft = reopened
+        context = loaded.copy(
+            draft = saved,
+            expectedUpdatedAt = updatedAt,
+            status = if (reopenedToDraft) EventStatus.IN_PROGRESS else loaded.status,
+            shiftLeadLabel = leads.firstOrNull { it.id == saved.shiftLeadId }?.label ?: loaded.shiftLeadLabel,
+        )
+        base = ShiftBornBase(updatedAt, saved.shiftLeadId)
+        conflict = false
+        reopened = false
+        restoredFromDevice = false
+        vehiclesSavedTick += 1
+    }
+
+    /** Someone saved first: keeps what was typed and takes their version, so a deliberate second save wins. */
+    suspend fun takeNewerVersion() {
+        val next = runCatching { YahpazAPI.fetchShiftBornFillContext(eventId) }.getOrNull() ?: return
+        draft = followServerLeadWhenUntouched(draft, base.shiftLeadId, next.draft.shiftLeadId)
+        base = base.copy(shiftLeadId = next.draft.shiftLeadId)
+        context = next
+        conflict = true
+    }
+
+    suspend fun persist(complete: Boolean): Boolean {
+        val loaded = context ?: return false
+        val sent = draft
+        val request = ShiftBornSaveRequest(loaded, sent, complete, reopened, pendingMediaLinks)
+        return when (val result = app.saveShiftBornReport(request)) {
+            is ShiftBornSave.Ok -> {
+                showSaved(sent, result.updatedAt)
+                true
             }
             is ShiftBornSave.Failed -> {
                 formError = result.message
                 app.showToast(result.message, StampTone.PENDING)
-                if (result.message == STALE_SAVE_MESSAGE) {
-                    // Keep what the user typed; take the new token so a deliberate re-save wins.
-                    val next = runCatching { YahpazAPI.fetchShiftBornFillContext(eventId) }.getOrNull()
-                    if (next != null) {
-                        context = next
-                        expectedAt = next.expectedUpdatedAt
-                        conflict = true
-                    }
-                }
-                return false
+                if (result.message == STALE_SAVE_MESSAGE) takeNewerVersion()
+                false
             }
         }
     }
 
-    /** Opens the "no photo for these vehicles" prompt when one is due. */
-    suspend fun photoPromptOpened(complete: Boolean): Boolean {
+    /** Opens the "no photo for these vehicles" question when one is due. */
+    suspend fun asksAboutPhotos(complete: Boolean): Boolean {
         val covered = withPendingPhotoLinks(
             withContext(Dispatchers.IO) { YahpazAPI.fetchEventPhotoCoverage(eventId) },
             pendingMediaLinks,
@@ -262,52 +286,68 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
     }
 
     fun onSave() {
+        if (saving || completing) return
+        saving = true
         scope.launch {
-            saving = true
-            if (photoPromptOpened(complete = false)) {
+            try {
+                if (!asksAboutPhotos(complete = false) && persist(complete = false)) app.showToast("הטיוטה נשמרה")
+            } finally {
                 saving = false
-                return@launch
             }
-            val ok = persist(complete = false)
-            saving = false
-            if (ok) app.showToast("הטיוטה נשמרה")
         }
+    }
+
+    /** Opens a finished event again. It takes effect at once, together with what is on the screen. */
+    fun onReopen() {
+        if (saving || completing) return
+        saving = true
+        reopened = true
+        scope.launch {
+            try {
+                if (persist(complete = false)) app.showToast(SHIFT_BORN_REOPENED) else reopened = false
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    /** Shows what is missing. True when the report can be finished. */
+    fun passesCompletionCheck(cancelled: Boolean): Boolean {
+        errors = shiftBornCompleteErrors(draft, cancelled)
+        if (!errors.isEmpty) {
+            pane = ReportPane.DOCS
+            app.showToast(SHIFT_BORN_COMPLETE_FORM_ERROR, StampTone.PENDING)
+            return false
+        }
+        val leftover = leftoverEventMediaError(unfinishedMediaDrafts, FillMode.COMPLETE) ?: return true
+        mediaError = leftover
+        pane = ReportPane.MEDIA
+        app.showToast(leftover, StampTone.PENDING)
+        return false
     }
 
     fun onComplete() {
         val loaded = context ?: return
-        val fieldErrors = shiftBornCompleteErrors(draft, loaded.isCancelled)
-        if (!fieldErrors.isEmpty) {
-            errors = fieldErrors
-            app.showToast(SHIFT_BORN_COMPLETE_FORM_ERROR, StampTone.PENDING)
-            return
-        }
-        errors = ShiftBornFillErrors()
-        leftoverEventMediaError(unfinishedMediaDrafts, FillMode.COMPLETE)?.let { leftover ->
-            mediaError = leftover
-            pane = ShiftBornPane.MEDIA
-            app.showToast(leftover, StampTone.PENDING)
-            return
-        }
+        if (saving || completing) return
+        completing = true
         scope.launch {
-            completing = true
-            if (photoPromptOpened(complete = true)) {
+            try {
+                if (!settlePendingPlate() || !passesCompletionCheck(loaded.isCancelled)) return@launch
+                if (asksAboutPhotos(complete = true)) return@launch
+                if (persist(complete = true)) {
+                    app.showToast("הדיווח הושלם")
+                    app.closeFill()
+                }
+            } finally {
                 completing = false
-                return@launch
-            }
-            val ok = persist(complete = true)
-            completing = false
-            if (ok) {
-                app.showToast("הדיווח הושלם")
-                app.closeFill()
             }
         }
     }
 
     fun onBack() {
-        when (decideFillBack(pane == ShiftBornPane.MEDIA, unfinishedMediaDrafts)) {
+        when (decideFillBack(pane == ReportPane.MEDIA, unfinishedMediaDrafts)) {
             FillBackAction.DROP_UNFINISHED_PHOTO -> dropUnfinishedTick += 1
-            FillBackAction.SHOW_DOCS -> pane = ShiftBornPane.DOCS
+            FillBackAction.SHOW_DOCS -> pane = ReportPane.DOCS
             FillBackAction.LEAVE -> app.closeFill()
         }
     }
@@ -319,231 +359,85 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
             .fillMaxSize()
             .background(FieldTheme.page),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = { onBack() }, modifier = Modifier.heightIn(min = 44.dp)) {
-                Text("חזרה", color = FieldTheme.accent, style = TypeScale.body)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(SHIFT_BORN_FILL_TITLE, style = TypeScale.section, color = FieldTheme.textPrimary)
-                lastSavedByLabel(ctx?.lastSavedName)?.let {
-                    Text(it, style = TypeScale.caption, color = FieldTheme.textMuted)
-                }
-            }
-            StampChip(StampDescriptor(SHIFT_BORN_CHIP, StampTone.DRAFT))
-        }
+        ScreenBar(title = SHIFT_BORN_FILL_TITLE, sub = lastSavedByLabel(ctx?.lastSavedName) ?: ctx?.eventTypeName, onBack = { onBack() })
         when (load) {
-            ShiftBornLoad.LOADING -> Column(
-                Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CircularProgressIndicator(color = FieldTheme.accent)
-                Spacer(Modifier.height(12.dp))
-                Text("טוען את הדיווח…", style = TypeScale.body, color = FieldTheme.textSecondary)
-            }
+            ShiftBornLoad.LOADING -> LoadingBlock("טוען את הדיווח…", Modifier.padding(16.dp))
             ShiftBornLoad.NOT_FOUND -> EmptyState(
                 title = FILL_NOT_FOUND_TITLE,
+                modifier = Modifier.padding(16.dp),
                 actionTitle = "חזרה",
                 onAction = { app.closeFill() },
             )
             ShiftBornLoad.FAILED -> EmptyState(
                 title = loadError,
-                actionTitle = "רענון",
+                modifier = Modifier.padding(16.dp),
+                actionTitle = "ניסיון נוסף",
                 onAction = { scope.launch { fetch() } },
             )
-            ShiftBornLoad.READY -> {
-                val loaded = ctx ?: return@Column
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FillPaneTab(
-                        label = EVENT_MEDIA_DOCS_TAB_LABEL,
-                        selected = pane == ShiftBornPane.DOCS,
-                        modifier = Modifier.weight(1f),
-                        onClick = { pane = ShiftBornPane.DOCS },
-                    )
-                    FillPaneTab(
-                        label = EVENT_MEDIA_TAB_LABEL,
-                        selected = pane == ShiftBornPane.MEDIA,
-                        modifier = Modifier.weight(1f),
-                        onClick = { pane = ShiftBornPane.MEDIA },
-                    )
-                }
-                Box(Modifier.weight(1f)) {
-                    if (pane == ShiftBornPane.DOCS) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .imePadding()
-                                .verticalScroll(rememberScrollState())
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            if (conflict) {
-                                ShiftBornBanner(
-                                    "מישהו שמר את האירוע בזמן שמילאתם. הפרטים שהזנתם נשמרו כאן ולא נמחקו. " +
-                                        "בדקו אותם ולחצו שוב על שמירה כדי לשמור את הגרסה שלכם.",
-                                    background = FieldTheme.alertTint,
-                                )
-                            }
-                            readOnlyNotice?.let { ShiftBornBanner(it) }
-                            if (restoredFromDevice && !readOnly) {
-                                ShiftBornBanner("שוחזרו פרטים שהוזנו במכשיר ולא נשמרו. בדקו אותם ולחצו על שמירה.")
-                            }
-                            FieldCard {
-                                LedgerRow("תאריך", formatDate(loaded.eventDate))
-                                LedgerRow("סוג אירוע", loaded.eventTypeName.orEmpty())
-                            }
-                            Text("פרטי הטיפול", style = TypeScale.section, color = FieldTheme.textPrimary)
-                            FormField(
-                                label = "מספר אירוע",
-                                value = draft.policeEventId,
-                                onValueChange = { edit(draft.copy(policeEventId = policeEventIdForInput(it))) },
-                                keyboardType = KeyboardType.Number,
-                                mono = true,
-                                enabled = !readOnly,
-                            )
-                            if (readOnly) {
-                                FormField(
-                                    label = "כביש",
-                                    value = loaded.roads.firstOrNull { it.id == draft.roadId }?.name.orEmpty(),
-                                    onValueChange = {},
-                                    enabled = false,
-                                )
-                            } else {
-                                LookupPickerField(
-                                    label = "כביש",
-                                    options = loaded.roads,
-                                    selectedId = draft.roadId,
-                                    onSelect = { id -> edit(draft.copy(roadId = id)) { it.copy(roadId = null) } },
-                                    placeholder = "בחירת כביש",
-                                    searchPlaceholder = "חיפוש כביש",
-                                    error = errors.roadId,
-                                )
-                            }
-                            FormField(
-                                label = "מיקום",
-                                value = draft.location,
-                                onValueChange = { value -> edit(draft.copy(location = value)) { it.copy(location = null) } },
-                                error = errors.location,
-                                enabled = !readOnly,
-                                placeholder = "למשל: מחלף שורק, לכיוון צפון",
-                            )
-                            val counter = treatmentDetailCounter(draft.treatmentDetail)
-                            FormArea(
-                                label = "פירוט הטיפול",
-                                value = draft.treatmentDetail,
-                                onValueChange = { value ->
-                                    edit(draft.copy(treatmentDetail = value)) { it.copy(treatmentDetail = null) }
-                                },
-                                error = errors.treatmentDetail,
-                                enabled = !readOnly,
-                                counter = counter.text.takeIf { !readOnly && !loaded.isCancelled },
-                                counterMet = counter.met,
-                            )
-                            TreatedPlatesSection(
-                                plates = draft.treatedPlates,
-                                pending = platePending,
-                                error = plateError,
+            ShiftBornLoad.READY -> if (ctx != null) {
+                ReportPanes(
+                    sideBySide = currentAdaptiveLayout().reportSideBySide,
+                    pane = pane,
+                    onPaneChange = { pane = it },
+                    docs = {
+                        ShiftBornDocs(
+                            state = ShiftBornDocsState(
+                                context = ctx,
+                                draft = draft,
+                                leads = leads,
+                                errors = errors,
+                                formError = formError,
+                                notice = access?.notice?.takeIf { readOnly },
                                 readOnly = readOnly,
-                                onPendingChange = {
-                                    platePending = digitsOnly(it)
+                                canReopen = canReopen,
+                                conflict = conflict,
+                                restoredFromDevice = restoredFromDevice,
+                                platePending = platePending,
+                                platePendingType = platePendingType,
+                                plateError = plateError,
+                                saving = saving,
+                                completing = completing,
+                                now = now,
+                            ),
+                            actions = ShiftBornDocsActions(
+                                edit = ::edit,
+                                changePendingPlate = { value ->
+                                    platePending = cleanPlateInput(platePendingType, value)
                                     plateError = null
                                 },
-                                onCommit = { commitPendingPlate() },
-                                onScanClick = { plateScanOpen = true },
-                                onRemove = { key ->
-                                    edit(draft.copy(treatedPlates = removeTreatedPlate(draft.treatedPlates, plateDigitsKey = key)))
+                                changePlateType = { type ->
+                                    platePendingType = type
+                                    platePending = cleanPlateInput(type, platePending)
+                                    plateError = null
                                 },
-                                onLeftWhereChange = { key, value ->
-                                    edit(
-                                        draft.copy(
-                                            treatedPlates = setTreatedPlateLeftWhere(
-                                                draft.treatedPlates,
-                                                plateDigitsKey = key,
-                                                leftWhere = value,
-                                            ),
-                                        ),
-                                    )
-                                },
-                            )
-                            Text("רכבים שטופלו", style = TypeScale.label, color = FieldTheme.textSecondary)
-                            loaded.vehicleKinds.forEach { kind ->
-                                val quantity = draft.treated.firstOrNull { it.vehicleKindId == kind.id }?.quantity ?: 0
-                                if (readOnly) {
-                                    if (quantity > 0) LedgerRow(kind.name, quantity.toString())
-                                } else {
-                                    TreatedVehicleStepper(
-                                        label = kind.name,
-                                        value = quantity,
-                                        onDelta = { delta ->
-                                            edit(draft.copy(treated = bumpShiftBornTreated(draft.treated, kind.id, delta)))
-                                        },
-                                    )
-                                }
-                            }
-                            FormArea(
-                                label = "הערות",
-                                value = draft.treatmentNotes,
-                                onValueChange = { edit(draft.copy(treatmentNotes = it)) },
-                                minHeight = 80,
-                                enabled = !readOnly,
-                            )
-                            formError?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
-                            Spacer(Modifier.height(80.dp))
-                        }
-                    }
-                    FillMediaTab(
-                        eventId = loaded.eventId,
-                        viewerId = ui.userId,
-                        canWrite = assigned && !loaded.isCancelled,
-                        leftoverError = mediaError,
-                        modifier = if (pane == ShiftBornPane.MEDIA) Modifier.fillMaxSize() else Modifier.size(0.dp),
-                        dropUnfinishedTick = dropUnfinishedTick,
-                        formVehicles = draft.treatedPlates,
-                        plateOwner = MediaPlateOwner.Event(loaded.eventId),
-                        vehiclesSavedTick = vehiclesSavedTick,
-                        onPendingLinksChange = { pendingMediaLinks = it },
-                        onUnfinishedChange = {
-                            unfinishedMediaDrafts = it
-                            if (it == 0) mediaError = null
-                        },
-                        onToast = { text, tone -> app.showToast(text, tone) },
-                    )
-                }
-                if (canReopen && pane == ShiftBornPane.DOCS) {
-                    Column(
-                        modifier = Modifier
-                            .background(FieldTheme.raised)
-                            .padding(16.dp),
-                    ) {
-                        PrimaryButton(title = SHIFT_BORN_REOPEN_ACTION, onClick = { reopened = true })
-                    }
-                }
-                if (!readOnly && pane == ShiftBornPane.DOCS) {
-                    Column(
-                        modifier = Modifier
-                            .background(FieldTheme.raised)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PrimaryButton(title = "סיום דיווח", busy = completing, onClick = { onComplete() })
-                        GhostButton(
-                            title = "שמירת טיוטה",
-                            enabled = !saving && !completing,
-                            onClick = { onSave() },
+                                addPlate = { addPlate(platePending, platePendingType) },
+                                scanPlate = { plateScanOpen = true },
+                                reopen = ::onReopen,
+                                save = ::onSave,
+                                complete = ::onComplete,
+                            ),
                         )
-                    }
-                }
+                    },
+                    media = {
+                        FillMediaTab(
+                            eventId = ctx.eventId,
+                            viewerId = ui.userId,
+                            canWrite = shiftBornMediaWritable(canManage, onCrew, ctx.isCancelled, ctx.crewWindow, now),
+                            leftoverError = mediaError,
+                            modifier = Modifier.fillMaxSize(),
+                            dropUnfinishedTick = dropUnfinishedTick,
+                            formVehicles = draft.treatedPlates,
+                            plateOwner = MediaPlateOwner.Event(ctx.eventId),
+                            vehiclesSavedTick = vehiclesSavedTick,
+                            onPendingLinksChange = { pendingMediaLinks = it },
+                            onUnfinishedChange = {
+                                unfinishedMediaDrafts = it
+                                if (it == 0) mediaError = null
+                            },
+                            onToast = { text, tone -> app.showToast(text, tone) },
+                        )
+                    },
+                )
             }
         }
     }
@@ -575,21 +469,8 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
             onDismiss = { plateScanOpen = false },
             onPlateScanned = { digits ->
                 plateScanOpen = false
-                commitPendingPlate(pendingOverride = digits)
+                addPlate(digits, PlateType.YELLOW)
             },
         )
     }
-}
-
-@Composable
-private fun ShiftBornBanner(text: String, background: Color = FieldTheme.accentSubtle) {
-    Text(
-        text,
-        style = TypeScale.body,
-        color = FieldTheme.textPrimary,
-        modifier = Modifier
-            .background(background, RoundedCornerShape(4.dp))
-            .padding(12.dp)
-            .fillMaxWidth(),
-    )
 }

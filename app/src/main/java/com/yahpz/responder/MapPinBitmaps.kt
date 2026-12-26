@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.LruCache
@@ -14,6 +13,16 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.PathParser
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
+
+/** What a volunteer's pin says by its colour. */
+internal enum class MapPinTone { READY, PHONE, AWAY }
+
+internal val MapPinTone.fill: Color
+    get() = when (this) {
+        MapPinTone.READY -> FieldTheme.accent
+        MapPinTone.PHONE -> FieldTheme.partial
+        MapPinTone.AWAY -> FieldTheme.textMuted
+    }
 
 /** Small disc (+ optional chip label) markers — not the default Google teardrop. */
 object MapPinBitmaps {
@@ -61,7 +70,7 @@ object MapPinBitmaps {
     private data class Drawn(val bitmap: Bitmap)
 
     private fun drawBadge(density: Float, fillArgb: Int, strokeArgb: Int, text: String): Bitmap {
-        val size = 18f * density
+        val size = 26f * density
         val strokeW = 1.5f * density
         val pad = 2f * density
         val dim = (size + strokeW * 2 + pad * 2).toInt().coerceAtLeast(1)
@@ -91,7 +100,7 @@ object MapPinBitmaps {
         )
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = FieldTheme.textOnAccent.toArgb()
-            textSize = if (text.length >= 3) 8f * density else 10f * density
+            textSize = if (text.length >= 3) 10f * density else 12f * density
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
@@ -108,14 +117,14 @@ object MapPinBitmaps {
         labelArgb: Int,
         phoneInLabel: Boolean,
     ): Drawn {
-        val dot = 9f * density
+        val dot = 14f * density
         val strokeW = 1.5f * density
         val pad = 2f * density
         val gap = 2f * density
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = labelArgb
-            textSize = 10f * density
+            textSize = 11f * density
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
