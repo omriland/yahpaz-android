@@ -15,6 +15,7 @@ import com.yahpz.domain.ContactSearchFields
 import com.yahpz.domain.CrewLiveShift
 import com.yahpz.domain.DuplicateParticipation
 import com.yahpz.domain.EventDraft
+import com.yahpz.domain.EventEnrichment
 import com.yahpz.domain.EventFreezeFlags
 import com.yahpz.domain.EventResponderDraft
 import com.yahpz.domain.EventStatus
@@ -2249,3 +2250,30 @@ open class OneOrNullSerializer<T>(private val dataSerializer: KSerializer<T>) : 
 }
 
 fun String.nilIfEmpty(): String? = trim().ifEmpty { null }
+
+@Serializable
+data class EventEnrichmentRow(
+    val id: String,
+    @SerialName("author_name") val authorName: String? = null,
+    @SerialName("author_callsign") val authorCallsign: String? = null,
+    val body: String = "",
+    @SerialName("is_gold") val isGold: Boolean = false,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("image_paths") val imagePaths: List<String>? = null,
+) {
+    fun toDomain() = EventEnrichment(
+        id = id,
+        authorName = authorName,
+        authorCallsign = authorCallsign,
+        body = body,
+        imagePaths = imagePaths.orEmpty(),
+        isGold = isGold,
+        createdAt = createdAt,
+    )
+}
+
+@Serializable
+data class ProfileKmMonthRow(
+    val month: String,
+    val km: Double = 0.0,
+)

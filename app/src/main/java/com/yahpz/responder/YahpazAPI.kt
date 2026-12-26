@@ -30,6 +30,7 @@ import com.yahpz.domain.EVENT_EDIT_LOCKED_TOOLTIP
 import com.yahpz.domain.EVENT_MEDIA_CAP_ERROR
 import com.yahpz.domain.EVENT_SELF_ASSIGN_ON_CREATE_ERROR
 import com.yahpz.domain.EventDraft
+import com.yahpz.domain.EventEnrichment
 import com.yahpz.domain.EventMedia
 import com.yahpz.domain.EventMediaPlateOption
 import com.yahpz.domain.EventMediaTakenWhen
@@ -82,6 +83,7 @@ import com.yahpz.domain.ParticipationStatus
 import com.yahpz.domain.PendingMediaLink
 import com.yahpz.domain.PhotoCoveragePlate
 import com.yahpz.domain.PhotoUploadOutcome
+import com.yahpz.domain.ProfileKmMonth
 import com.yahpz.domain.ProfileVehicle
 import com.yahpz.domain.QueuedPhoto
 import com.yahpz.domain.RESEND_INVITE_FAILED
@@ -141,6 +143,8 @@ import com.yahpz.domain.createIncludesSelfAssign
 import com.yahpz.domain.createTimeCreatorSecondary
 import com.yahpz.domain.deriveEventStatusFromDraft
 import com.yahpz.domain.duplicateEventsReportRows
+import com.yahpz.domain.enrichmentImageStoragePath
+import com.yahpz.domain.enrichmentSaveError
 import com.yahpz.domain.eventMediaStoragePath
 import com.yahpz.domain.eventPersistColumns
 import com.yahpz.domain.eventPersistFailure
@@ -196,6 +200,7 @@ import com.yahpz.domain.onSitePatrolForSave
 import com.yahpz.domain.openDocReportRows
 import com.yahpz.domain.ownResumableEventId
 import com.yahpz.domain.parseEventMediaTakenWhen
+import com.yahpz.domain.parseServerInstant
 import com.yahpz.domain.parsedOdometer
 import com.yahpz.domain.passwordStrengthError
 import com.yahpz.domain.phoneDigits
@@ -218,6 +223,7 @@ import com.yahpz.domain.shiftLeadIdToSave
 import com.yahpz.domain.shiftOdometerError
 import com.yahpz.domain.shouldRewriteTreatedVehicles
 import com.yahpz.domain.sortByRoadName
+import com.yahpz.domain.sortEnrichmentsOldestFirst
 import com.yahpz.domain.sortLookupsBySortOrder
 import com.yahpz.domain.stationForSave
 import com.yahpz.domain.syncUserRolesDiff
@@ -270,7 +276,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 class APIException(override val message: String) : Exception(message)
 
@@ -742,13 +751,10 @@ object YahpazAPI {
                 road = event?.road?.name,
                 location = event?.location,
             )
-            val clock = runCatching {
-                java.time.Instant.parse(row.recordedAt)
-                    .atZone(java.time.ZoneId.of("Asia/Jerusalem"))
-                    .toLocalTime()
-                    .toString()
-                    .take(5)
-            }.getOrElse { formatTime(row.recordedAt).orEmpty() }
+            val clock = parseServerInstant(row.recordedAt)
+                ?.atZone(java.time.ZoneId.of("Asia/Jerusalem"))
+                ?.toLocalTime()?.toString()?.take(5)
+                ?: formatTime(row.recordedAt).orEmpty()
             LiveMapPin(
                 assignmentId = row.eventResponderId,
                 lat = row.lat,
@@ -3104,6 +3110,67 @@ object YahpazAPI {
         return runCatching {
             client.storage.from("event-media").createSignedUrl(storagePath, 3600.seconds)
         }.getOrNull()
+    }
+
+    /** The העשרות of an event, oldest first. Throws when they could not be read. */
+    suspend fun listEventEnrichments(eventId: String): List<EventEnrichment> =
+        sortEnrichmentsOldestFirst(
+            client.postgrest.rpc("list_event_enrichments", buildJsonObject { put("p_event_id", eventId) })
+                .decodeList<EventEnrichmentRow>()
+                .map { it.toDomain() },
+        )
+
+    suspend fun setEnrichmentGold(enrichmentId: String, isGold: Boolean) {
+        client.postgrest.rpc(
+            "set_event_enrichment_gold",
+            buildJsonObject {
+                put("p_enrichment_id", enrichmentId)
+                put("p_gold", isGold)
+            },
+        )
+    }
+
+    /** Photos go up one at a time; when anything fails, the ones already sent are removed. Returns what went wrong, or null. */
+    suspend fun addEventEnrichment(eventId: String, body: String, images: List<File>): String? {
+        val sentPaths = mutableListOf<String>()
+        return try {
+            images.forEach { image ->
+                val path = enrichmentImageStoragePath(eventId, UUID.randomUUID().toString())
+                enrichmentImages.upload(path, image) {
+                    upsert = false
+                    contentType = ContentType.Image.JPEG
+                }
+                sentPaths += path
+            }
+            client.postgrest.rpc(
+                "add_event_enrichment",
+                buildJsonObject {
+                    put("p_event_id", eventId)
+                    put("p_body", body)
+                    putJsonArray("p_image_paths") { sentPaths.forEach { add(it) } }
+                },
+            )
+            null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // A lost answer may still have saved the text; its photos must not be deleted from under it.
+            if (sentPaths.isNotEmpty() && !error.isNetworkFailure()) runCatching { enrichmentImages.delete(sentPaths) }
+            enrichmentSaveError(error.message)
+        }
+    }
+
+    suspend fun enrichmentImageUrl(path: String): String? =
+        runCatching { enrichmentImages.createSignedUrl(path, 3600.seconds) }.getOrNull()
+
+    private val enrichmentImages get() = client.storage.from("event-enrichment-images")
+
+    /** The person's own kilometres, a row per month. Throws when they could not be read. */
+    suspend fun fetchOwnKmByMonth(userId: String): List<ProfileKmMonth> {
+        if (fakeSignedInSession != null) return emptyList()
+        return client.from("profile_km_monthly").select(Columns.raw("month, km")) {
+            filter { eq("profile_id", userId) }
+        }.decodeList<ProfileKmMonthRow>().map { ProfileKmMonth(it.month, it.km) }
     }
 
     suspend fun loadTrack(token: String): TrackLoadResponse =

@@ -389,6 +389,7 @@ fun FillScreen(eventId: String, app: AppModel) {
                         onAddPlate = { addPlate(draft.treatedPlatePending, draft.treatedPlatePendingType) },
                         onScanPlate = { plateScanOpen = true },
                         onSave = { complete -> startSave(fill, complete) },
+                        footer = { EnrichmentsButton(fill.eventId, ui.userId, onToast = { text, tone -> app.showToast(text, tone) }) },
                     )
                 },
                 media = {
@@ -467,6 +468,8 @@ internal fun FillDocs(
     onAddPlate: () -> Unit,
     onScanPlate: () -> Unit,
     onSave: (complete: Boolean) -> Unit,
+    /** Shown under the report's fields. */
+    footer: @Composable () -> Unit = {},
 ) {
     val draft = state.draft
     val readOnly = state.readOnly
@@ -497,6 +500,7 @@ internal fun FillDocs(
             FillTreatedPlates(state, onDraftChange, onAddPlate, onScanPlate)
             FormArea("הערות לטיפול", draft.treatmentNotes, { onDraftChange(draft.copy(treatmentNotes = it)) }, minHeight = 80, enabled = !readOnly)
             state.formError?.let { Text(it, style = TypeScale.body, color = FieldTheme.alert) }
+            footer()
         }
         if (!readOnly) ReportActionBar { FillButtons(state, onSave) }
     }

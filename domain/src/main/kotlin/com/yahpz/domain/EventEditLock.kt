@@ -11,7 +11,7 @@ fun isEventEditAgeLocked(
     if ("admin" in roles || "super_admin" in roles) return false
     val created = createdAt?.trim().orEmpty()
     if (created.isEmpty()) return false
-    val createdMs = runCatching { java.time.Instant.parse(created).toEpochMilli() }.getOrNull()
+    val createdMs = parseServerInstant(created)?.toEpochMilli()
         ?: return false
     return nowMs - createdMs > EVENT_EDIT_LOCK_MS
 }

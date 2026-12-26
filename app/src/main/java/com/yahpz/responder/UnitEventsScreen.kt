@@ -14,46 +14,41 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.outlined.AcUnit
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import com.yahpz.domain.AdaptiveLayout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -62,19 +57,26 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.yahpz.domain.AdaptiveLayout
+import com.yahpz.domain.DOCUMENTED_EVENT_KM_LABEL
 import com.yahpz.domain.EVENT_DELETE_ACTION
 import com.yahpz.domain.EVENT_DELETE_CONFIRM
 import com.yahpz.domain.EVENT_DELETE_CONFIRM_WITH_RESPONDERS
 import com.yahpz.domain.EVENT_DELETE_TITLE
 import com.yahpz.domain.EVENT_EDIT_LOCKED_TOOLTIP
 import com.yahpz.domain.EVENT_EDIT_TITLE
-import com.yahpz.domain.formatPatrolCallsign
-import com.yahpz.domain.isEventEditAgeLocked
-import com.yahpz.domain.resolvePatrolCallsign
+import com.yahpz.domain.INCOMPLETE_NOTICE_MARK
+import com.yahpz.domain.IncompleteField
+import com.yahpz.domain.LEAD_ENTERED_LABEL
+import com.yahpz.domain.LEAD_KM_VIEW_LABEL
 import com.yahpz.domain.MY_ACTIVE_ADD
 import com.yahpz.domain.MY_ACTIVE_DRAG_TO_ADD
 import com.yahpz.domain.MY_ACTIVE_DROP_TO_ADD
@@ -82,49 +84,51 @@ import com.yahpz.domain.MY_ACTIVE_EVENTS_EMPTY
 import com.yahpz.domain.MY_ACTIVE_EVENTS_TITLE
 import com.yahpz.domain.MY_ACTIVE_REMOVE_LOCKED
 import com.yahpz.domain.ParticipationStatus
-import com.yahpz.domain.StampTone
-import com.yahpz.domain.StampDescriptor
-import com.yahpz.domain.LEAD_ENTERED_LABEL
-import com.yahpz.domain.leadEnteredAwaitingStamp
-import com.yahpz.domain.leadEnteredStamp
-import com.yahpz.domain.UNIT_EVENTS_LOAD_FAILED
-import com.yahpz.domain.canDeleteUnassignedEvent
-import com.yahpz.domain.canRemoveFromMyActive
-import com.yahpz.domain.cancelledEventStamp
-import com.yahpz.domain.eventHasMissingResponderKm
-import com.yahpz.domain.reportingDocumentationStamp
-import com.yahpz.domain.fieldsMatchQuery
-import com.yahpz.domain.formatDate
-import com.yahpz.domain.formatNumber
-import com.yahpz.domain.formatPlate
-import com.yahpz.domain.formatTime
-import com.yahpz.domain.eventMissingLeadDoneDetails
-import com.yahpz.domain.leadKmPendingNote
-import com.yahpz.domain.mineParticipationStamp
-import com.yahpz.domain.participationStamp
-import com.yahpz.domain.plateDigits
-import com.yahpz.domain.visibleMyActiveIds
-import com.yahpz.domain.INCOMPLETE_NOTICE_MARK
+import com.yahpz.domain.RESPONDERS_HELD_FOR_POLICE_ID_NOTE
 import com.yahpz.domain.SHIFT_LEAD_EVENTS_RECENT_CAPTION
 import com.yahpz.domain.SHIFT_LEAD_EVENTS_RECENT_EMPTY
 import com.yahpz.domain.SHOW_OLDER_UNIT_EVENTS_LABEL
 import com.yahpz.domain.SHOW_OTHERS_CREATED_EVENTS_LABEL
 import com.yahpz.domain.SHOW_SHIFT_EVENTS_LABEL
+import com.yahpz.domain.StampDescriptor
+import com.yahpz.domain.StampTone
+import com.yahpz.domain.UNIT_EVENTS_LOAD_FAILED
+import com.yahpz.domain.canDeleteUnassignedEvent
+import com.yahpz.domain.canRemoveFromMyActive
+import com.yahpz.domain.cancelledEventStamp
+import com.yahpz.domain.documentedEventKmTotal
+import com.yahpz.domain.eventHasMissingResponderKm
+import com.yahpz.domain.eventMissingLeadDoneDetails
+import com.yahpz.domain.fieldsMatchQuery
+import com.yahpz.domain.filterShiftEvents
+import com.yahpz.domain.formatDate
+import com.yahpz.domain.formatNumber
+import com.yahpz.domain.formatPatrolCallsign
+import com.yahpz.domain.formatPlate
+import com.yahpz.domain.formatTime
+import com.yahpz.domain.isEventEditAgeLocked
 import com.yahpz.domain.keepShiftLeadRecentEvent
+import com.yahpz.domain.leadCardGapLabels
+import com.yahpz.domain.leadEnteredAwaitingStamp
+import com.yahpz.domain.leadEnteredStamp
+import com.yahpz.domain.leadKmPendingNote
+import com.yahpz.domain.managesUnit
+import com.yahpz.domain.mineParticipationStamp
+import com.yahpz.domain.missingEventFields
+import com.yahpz.domain.participationStamp
+import com.yahpz.domain.partitionIncompleteEvents
+import com.yahpz.domain.plateDigits
+import com.yahpz.domain.reportingDocumentationStamp
+import com.yahpz.domain.resolvePatrolCallsign
+import com.yahpz.domain.responderCardShowsLeadKm
 import com.yahpz.domain.shouldApplyShiftLeadRecentWindow
+import com.yahpz.domain.shouldFilterUnitEventsToOwnCreated
+import com.yahpz.domain.viewerSeesDocumentedEventKm
+import com.yahpz.domain.visibleMyActiveIds
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import com.yahpz.domain.filterShiftEvents
-import com.yahpz.domain.IncompleteField
-import com.yahpz.domain.LEAD_KM_VIEW_LABEL
-import com.yahpz.domain.leadCardGapLabels
-import com.yahpz.domain.managesUnit
-import com.yahpz.domain.missingEventFields
-import com.yahpz.domain.RESPONDERS_HELD_FOR_POLICE_ID_NOTE
-import com.yahpz.domain.partitionIncompleteEvents
-import com.yahpz.domain.responderCardShowsLeadKm
-import com.yahpz.domain.shouldFilterUnitEventsToOwnCreated
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val FILTER_TITLE = "סינון"
@@ -154,6 +158,7 @@ class UnitEventsActions(
     val showToast: (text: String, tone: StampTone) -> Unit,
     val loadDetailResponders: suspend (eventId: String) -> UnitEventDetailRespondersWrap,
     val setQuery: (query: String) -> Unit = {},
+    val enrichments: EnrichmentActions,
 )
 
 @Composable
@@ -172,6 +177,7 @@ fun UnitEventsScreen(app: AppModel, ui: AppUiState) {
             showToast = app::showToast,
             setQuery = app::setUnitEventsQuery,
             loadDetailResponders = YahpazAPI::fetchUnitEventDetailResponders,
+            enrichments = EnrichmentActions.live,
         )
     }
     UnitEventsContent(ui = ui, actions = actions)
@@ -565,12 +571,19 @@ private fun UnitEventDetailBody(
     val loadedDetail = detailRows
     val detailResponders = loadedDetail?.responders
 
-    LaunchedEffect(current.id) {
-        expandedResponderIds = emptySet()
-        detailRows = runCatching {
-            actions.loadDetailResponders(current.id)
-        }.getOrNull()
+    var detailFailed by remember(current.id) { mutableStateOf(false) }
+
+    suspend fun loadResponders() {
+        detailFailed = false
+        try {
+            detailRows = actions.loadDetailResponders(current.id)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            detailFailed = true
+        }
     }
+    LaunchedEffect(current.id) { loadResponders() }
 
     Column(
         Modifier
@@ -639,6 +652,18 @@ private fun UnitEventDetailBody(
             missing = IncompleteField.LOCATION in missingLead,
         )
         LedgerRow("נת״צ", if (current.busLane) "כן" else "לא")
+        val kmTotal = documentedEventKmTotal(detailResponders.orEmpty().map { it.totalKm })
+        val viewerRow = detailResponders?.firstOrNull { it.responderId == ui.userId }
+        if (kmTotal != null && viewerSeesDocumentedEventKm(
+                hasLeadRole = managesUnit(ui.roles),
+                shiftBorn = current.isShiftBorn,
+                ownParticipation = viewerRow?.status,
+                ownTotalKm = viewerRow?.totalKm,
+                total = kmTotal,
+            )
+        ) {
+            LedgerRow(DOCUMENTED_EVENT_KM_LABEL, "${formatNumber(kmTotal)} ק״מ")
+        }
         if (current.origin == "shift" && loadedDetail != null) {
             LedgerRow("מספרי כלי רכב", treatedPlatesLabel(shiftEventPlates(loadedDetail)))
         }
@@ -658,6 +683,9 @@ private fun UnitEventDetailBody(
                 style = TypeScale.caption,
                 color = FieldTheme.textMuted,
             )
+        } else if (detailFailed) {
+            Text(EVENT_RESPONDERS_LOAD_FAILED, style = TypeScale.body, color = FieldTheme.textPrimary)
+            GhostButton(title = "ניסיון נוסף", onClick = { scope.launch { loadResponders() } })
         } else if (detailResponders == null) {
             LoadingBlock("טוען מתנדבים…")
         } else {
@@ -683,6 +711,7 @@ private fun UnitEventDetailBody(
                 )
             }
         }
+        EventEnrichments(current.id, ui.userId, actions.enrichments, actions.showToast)
         if (mine != null && current.releasedToResponders()) {
             current.fillCtaLabel(ui.userId)?.let { label ->
                 PrimaryButton(title = label, onClick = {
@@ -757,6 +786,8 @@ private fun UnitEventDetailBody(
         }
     }
 }
+
+private const val EVENT_RESPONDERS_LOAD_FAILED = "לא הצלחנו לטעון את המתנדבים."
 
 /** Outline that marks a board as a drop target while a card is dragged. */
 private fun dropZoneModifier(armed: Boolean, over: Boolean): Modifier {

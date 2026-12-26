@@ -1034,7 +1034,7 @@ private fun MediaPlateRow(plate: EventMediaPlateOption, modifier: Modifier = Mod
 }
 
 @Composable
-private fun ImmersiveImageViewer(
+internal fun ImmersiveImageViewer(
     model: Any,
     contentDescription: String?,
     onDismiss: () -> Unit,

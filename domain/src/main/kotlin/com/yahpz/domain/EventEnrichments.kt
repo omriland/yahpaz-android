@@ -16,6 +16,7 @@ const val ENRICHMENT_ADD_ERROR = "ההעשרה לא נשמרה. הטקסט וה�
 const val ENRICHMENT_EMPTY_ERROR = "כתבו טקסט או צרפו תמונה."
 const val ENRICHMENT_IMAGES_CAP_ERROR = "ניתן לצרף עד 5 תמונות להעשרה."
 const val ENRICHMENT_GOLD_ERROR = "לא הצלחנו לעדכן את העשרת הזהב. נסו שוב."
+const val ENRICHMENT_IMAGE_BAD_TYPE = "לא ניתן לצרף קובץ זה. בחרו תמונה."
 const val ENRICHMENT_ADDED = "ההעשרה נוספה"
 private const val DELETED_AUTHOR_LABEL = "משתמש שנמחק"
 

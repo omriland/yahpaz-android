@@ -1,6 +1,5 @@
 package com.yahpz.domain
 
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -79,7 +78,7 @@ fun hebrewWeekdayLetter(value: String): String {
 }
 
 fun formatDateTime(iso: String): String {
-    val instant = runCatching { Instant.parse(iso) }.getOrNull() ?: return iso
+    val instant = parseServerInstant(iso) ?: return iso
     val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm", Locale.Builder().setLanguage("he").setRegion("IL").build())
         .withZone(ZoneId.of("Asia/Jerusalem"))
     return formatter.format(instant)
