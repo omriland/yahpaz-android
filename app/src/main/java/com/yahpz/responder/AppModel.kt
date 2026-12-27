@@ -859,6 +859,7 @@ class AppModel : ViewModel() {
 
     /** After a save: the one event that changed, as the server has it. If that fails, the refresh that follows brings it. */
     private suspend fun showSavedEvent(eventId: String) {
+        val viewerId = _state.value.userId
         val ticket = unitEventReads.take()
         val saved = try {
             YahpazAPI.fetchUnitEvent(eventId)
@@ -867,7 +868,8 @@ class AppModel : ViewModel() {
         } catch (_: Exception) {
             null
         }
-        if (saved != null && unitEventReads.mayShow(ticket)) _state.update { it.withSavedEvent(saved) }
+        if (saved == null || _state.value.userId != viewerId) return
+        if (unitEventReads.mayShow(ticket)) _state.update { it.withSavedEvent(saved) }
     }
 
     private var eventsRefresh: Job? = null
@@ -889,7 +891,8 @@ class AppModel : ViewModel() {
         _state.update { it.copy(unitEventsLoading = !hadEvents, unitEventsFailed = false) }
         try {
             val lists = fetchUnitEventLists(snapshot)
-            if (unitEventReads.mayShow(ticket)) {
+            // Whoever signed in meanwhile must not get the previous person's events.
+            if (_state.value.userId == snapshot.userId && unitEventReads.mayShow(ticket)) {
                 _state.update {
                     it.copy(
                         unitEvents = lists.unit,
