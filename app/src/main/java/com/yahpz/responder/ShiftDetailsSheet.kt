@@ -21,6 +21,7 @@ import com.yahpz.domain.formatDayHeading
 import com.yahpz.domain.formatNumber
 import com.yahpz.domain.hebrewWeekdayLetter
 import com.yahpz.domain.israelToday
+import com.yahpz.domain.responderOdometerKm
 import com.yahpz.domain.shiftFillButton
 import com.yahpz.domain.shiftStamp
 import java.time.Instant
@@ -105,9 +106,6 @@ internal fun ShiftFacts(shift: ShiftListItem) {
     if (shift.vehicleType == "personal" && plate.isNotEmpty()) LedgerLine("לוחית") { LicensePlate(plate) }
     LedgerRow("אחמ״ש", shift.shiftLead?.display.orEmpty())
     LedgerRow("מתנדבים", "${shift.responders.size}")
-    val km = odometerDelta(shift.odometerStart, shift.odometerEnd)
+    val km = responderOdometerKm(shift.odometerStart, shift.odometerEnd, shift.readingsUnit)?.takeIf { it >= 0 }
     if (km != null) LedgerRow("קילומטרים", "${formatNumber(km)} ק״מ")
 }
-
-private fun odometerDelta(start: Double?, end: Double?): Double? =
-    if (start == null || end == null || end < start) null else end - start

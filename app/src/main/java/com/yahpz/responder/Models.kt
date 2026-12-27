@@ -32,6 +32,7 @@ import com.yahpz.domain.KmExceptionResponderInput
 import com.yahpz.domain.LookupOption
 import com.yahpz.domain.MineSearchFields
 import com.yahpz.domain.MineShiftItem
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.OpenDocEventInput
 import com.yahpz.domain.OpenDocResponderInput
 import com.yahpz.domain.ParticipationStatus
@@ -65,10 +66,12 @@ import com.yahpz.domain.israelNowTime
 import com.yahpz.domain.mineFillCtaLabel
 import com.yahpz.domain.parseServerInstant
 import com.yahpz.domain.persistedEventDraftForRow
+import com.yahpz.domain.reportOdometerUnit
 import com.yahpz.domain.resolvePatrolCallsign
 import com.yahpz.domain.returnDateToInput
 import com.yahpz.domain.shiftBornFillCtaLabel
 import com.yahpz.domain.shiftBornFillStamp
+import com.yahpz.domain.shiftOdometerUnit
 import com.yahpz.domain.toTimeInput
 import com.yahpz.domain.userListDataGap
 import java.time.Instant
@@ -138,6 +141,7 @@ fun List<EventSecondaryLeadRow>.leadsCaptionWith(main: PersonName?): String =
 @Serializable
 data class PlateRef(
     @SerialName("plate_number") val plateNumber: String? = null,
+    @SerialName("odometer_unit") val odometerUnit: String? = null,
 )
 
 @Serializable
@@ -195,6 +199,7 @@ data class UnitEventDetailResponderRow(
     @SerialName("odometer_end")
     @Serializable(with = OptionalDoubleSerializer::class)
     val odometerEnd: Double? = null,
+    @SerialName("odometer_unit") val odometerUnit: String? = null,
     @SerialName("total_km")
     @Serializable(with = OptionalDoubleSerializer::class)
     val totalKm: Double? = null,
@@ -478,6 +483,7 @@ data class VehicleOption(
     val model: String? = null,
     val archived: Boolean? = null,
     @SerialName("is_default") val isDefault: Boolean? = null,
+    @SerialName("odometer_unit") val odometerUnit: String? = null,
 )
 
 @Serializable
@@ -489,7 +495,7 @@ data class CrewVehicleRow(
     val archived: Boolean? = null,
 )
 
-data class ResponderVehicle(val plate: String, val model: String) {
+data class ResponderVehicle(val plate: String, val model: String, val odometerUnit: OdometerUnit = OdometerUnit.KM) {
     val label: String
         get() {
             val modelText = model.trim()
@@ -652,6 +658,7 @@ data class FillAssignmentRow(
     @SerialName("odometer_end")
     @Serializable(with = OptionalDoubleSerializer::class)
     val odometerEnd: Double? = null,
+    @SerialName("odometer_unit") val odometerUnit: String? = null,
     @SerialName("total_km")
     @Serializable(with = OptionalDoubleSerializer::class)
     val totalKm: Double? = null,
@@ -708,7 +715,13 @@ data class FillContext(
     val vehicles: List<ResponderVehicle>,
     val endedAt: String?,
     val finalizedAt: String? = null,
-)
+    val savedPlate: String? = null,
+    val savedUnit: OdometerUnit = OdometerUnit.KM,
+) {
+    /** What the readings count when [plate] is the chosen car. */
+    fun odometerUnit(plate: String): OdometerUnit =
+        reportOdometerUnit(participationStatus, savedPlate, savedUnit, plate, vehicles.firstOrNull { it.plate == plate }?.odometerUnit)
+}
 
 /** What the per-responder fill found: a fill, an event the viewer is not on, or a shift-born event. */
 sealed class FillLoad {
@@ -1236,6 +1249,7 @@ data class KmDiscrepancyResponderRow(
     @SerialName("odometer_end")
     @Serializable(with = OptionalDoubleSerializer::class)
     val odometerEnd: Double? = null,
+    @SerialName("odometer_unit") val odometerUnit: String? = null,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val profile: PersonName? = null,
 )
@@ -1271,6 +1285,7 @@ data class KmDiscrepancyEventRow(
                     totalKm = row.totalKm,
                     odometerStart = row.odometerStart,
                     odometerEnd = row.odometerEnd,
+                    odometerUnit = OdometerUnit.of(row.odometerUnit),
                     name = row.profile?.fullName,
                     callsign = row.profile?.callsign,
                 )
@@ -1290,6 +1305,7 @@ data class LeadKmRow(
     @SerialName("odometer_end")
     @Serializable(with = OptionalDoubleSerializer::class)
     val odometerEnd: Double? = null,
+    @SerialName("odometer_unit") val odometerUnit: String? = null,
 )
 
 @Serializable
@@ -2069,6 +2085,7 @@ data class ShiftListItem(
     @SerialName("odometer_end")
     @Serializable(with = OptionalDoubleSerializer::class)
     val odometerEnd: Double? = null,
+    @SerialName("odometer_unit") val odometerUnit: String? = null,
     @SerialName("personal_vehicle")
     @Serializable(with = OptionalPlateRefSerializer::class)
     val personalVehicle: PlateRef? = null,
@@ -2081,6 +2098,14 @@ data class ShiftListItem(
     @SerialName("born_events") val bornEvents: List<ShiftBornEvent> = emptyList(),
     @SerialName("crew_reopened_until") val crewReopenedUntil: String? = null,
 ) {
+    /** What this shift's readings count. */
+    val readingsUnit: OdometerUnit
+        get() = shiftOdometerUnit(
+            hasBothReadings = odometerStart != null && odometerEnd != null,
+            shiftUnit = OdometerUnit.of(odometerUnit),
+            carUnit = personalVehicle?.let { OdometerUnit.of(it.odometerUnit) },
+        )
+
     /** When the crew may write on this shift. */
     val crewWindow: ShiftCrewWindow
         get() = ShiftCrewWindow(

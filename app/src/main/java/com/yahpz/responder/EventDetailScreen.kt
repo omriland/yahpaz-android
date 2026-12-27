@@ -39,6 +39,7 @@ import com.yahpz.domain.EVENT_EDIT_TITLE
 import com.yahpz.domain.LeadGap
 import com.yahpz.domain.LeadGapField
 import com.yahpz.domain.MY_ACTIVE_REMOVE_LOCKED
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.ParticipationStatus
 import com.yahpz.domain.RESPONDERS_HELD_FOR_POLICE_ID_NOTE
 import com.yahpz.domain.ReportProgress
@@ -61,6 +62,7 @@ import com.yahpz.domain.plateLabel
 import com.yahpz.domain.plateTypeFrom
 import com.yahpz.domain.resolvePatrolCallsign
 import com.yahpz.domain.responderCardShowsLeadKm
+import com.yahpz.domain.responderOdometerKm
 import com.yahpz.domain.viewerSeesDocumentedEventKm
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -445,13 +447,24 @@ private fun ResponderReport(row: UnitEventDetailResponderRow, shiftBorn: Boolean
         if (!shiftBorn) {
             treatedPlatesLabel(row.treatedPlates).takeIf { it.isNotEmpty() }?.let { LedgerRow("מספרי כלי רכב", it) }
             row.vehiclePlate?.trim()?.takeIf { it.isNotEmpty() }?.let { LedgerRow("לוחית רישוי", formatPlate(it)) }
-            row.odometerStart?.let { LedgerRow("מד אוץ התחלה", formatNumber(it)) }
-            row.odometerEnd?.let { LedgerRow("מד אוץ סיום", formatNumber(it)) }
+            OdometerRows(row)
             row.route?.trim()?.takeIf { it.isNotEmpty() }?.let { LedgerRow("נתיב נסיעה", it) }
         }
         ReportText("פירוט הטיפול", row.treatmentDetail)
         ReportText("הערות לטיפול", row.treatmentNotes)
     }
+}
+
+/** This page speaks only kilometres, so readings in miles show as the distance between them. */
+@Composable
+private fun OdometerRows(row: UnitEventDetailResponderRow) {
+    val unit = OdometerUnit.of(row.odometerUnit)
+    if (unit == OdometerUnit.KM) {
+        row.odometerStart?.let { LedgerRow("מד אוץ התחלה", formatNumber(it)) }
+        row.odometerEnd?.let { LedgerRow("מד אוץ סיום", formatNumber(it)) }
+        return
+    }
+    responderOdometerKm(row.odometerStart, row.odometerEnd, unit)?.let { LedgerRow("לפי מד האוץ", "${formatNumber(it)} ק״מ") }
 }
 
 @Composable

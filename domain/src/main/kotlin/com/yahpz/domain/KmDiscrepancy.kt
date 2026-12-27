@@ -11,6 +11,7 @@ data class KmDiscrepancyResponderInput(
     val totalKm: Double? = null,
     val odometerStart: Double? = null,
     val odometerEnd: Double? = null,
+    val odometerUnit: OdometerUnit = OdometerUnit.KM,
     val name: String? = null,
     val callsign: String? = null,
 )
@@ -54,17 +55,18 @@ sealed interface LeadKmReplacement {
     data object Invalid : LeadKmReplacement
 }
 
-fun responderOdometerKm(start: Double?, end: Double?): Double? {
+fun responderOdometerKm(start: Double?, end: Double?, unit: OdometerUnit = OdometerUnit.KM): Double? {
     if (start == null || end == null) return null
-    return end - start
+    return odometerDistanceKm(end - start, unit)
 }
 
 fun resolveLeadKmReplacement(
     totalKm: Double?,
     odometerStart: Double?,
     odometerEnd: Double?,
+    odometerUnit: OdometerUnit = OdometerUnit.KM,
 ): LeadKmReplacement {
-    val next = responderOdometerKm(odometerStart, odometerEnd)
+    val next = responderOdometerKm(odometerStart, odometerEnd, odometerUnit)
     if (totalKm == null || next == null) return LeadKmReplacement.Invalid
     if (next == totalKm) return LeadKmReplacement.AlreadyAligned
     return LeadKmReplacement.Replace(next)
@@ -83,7 +85,7 @@ fun buildKmDiscrepancyRows(
         for (responder in event.responders) {
             if (responder.status != ParticipationStatus.DONE) continue
             val leadKm = responder.totalKm ?: continue
-            val responderKm = responderOdometerKm(responder.odometerStart, responder.odometerEnd)
+            val responderKm = responderOdometerKm(responder.odometerStart, responder.odometerEnd, responder.odometerUnit)
                 ?: continue
             if (responderKm == leadKm) continue
             rows += KmDiscrepancyRow(

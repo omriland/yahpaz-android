@@ -75,6 +75,7 @@ import com.yahpz.domain.MY_ACTIVE_PREF_FAILED
 import com.yahpz.domain.MapPin
 import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.OTP_SET_FAILED
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.OpenDocRow
 import com.yahpz.domain.OverlapKnownShift
 import com.yahpz.domain.PHOTO_QUEUE_REFUSED
@@ -195,7 +196,7 @@ import com.yahpz.domain.normalizeFeedbackAudioMime
 import com.yahpz.domain.normalizeLoginEmail
 import com.yahpz.domain.normalizeLoginSecret
 import com.yahpz.domain.normalizeReturnDate
-import com.yahpz.domain.odometerDelta
+import com.yahpz.domain.odometerTripKm
 import com.yahpz.domain.onSitePatrolForSave
 import com.yahpz.domain.openDocReportRows
 import com.yahpz.domain.ownResumableEventId
@@ -386,7 +387,7 @@ object YahpazAPI {
         shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
         $EVENT_SECONDARY_LEADS_EMBED,
         responders:event_responders(
-          id, responder_id, vehicle_plate, odometer_start, odometer_end, total_km,
+          id, responder_id, vehicle_plate, odometer_start, odometer_end, odometer_unit, total_km,
           route, treatment_detail, treatment_notes, status, updated_at, ended_at, finalized_at,
           treated_plates:event_treated_plates(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
         )
@@ -396,9 +397,9 @@ object YahpazAPI {
     private const val BORN_EVENTS_ORIGIN_COLUMN = "born_events.origin"
 
     private val shiftListSelect = """
-        id, shift_date, shift_kind, vehicle_type, status, odometer_start, odometer_end,
+        id, shift_date, shift_kind, vehicle_type, status, odometer_start, odometer_end, odometer_unit,
         starts_at, ends_at, crew_reopened_until,
-        personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number),
+        personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number, odometer_unit),
         shift_lead:profiles!shifts_shift_lead_id_fkey(full_name, callsign),
         responders:shift_responders(id, responder_id),
         born_events:events!events_shift_id_fkey(
@@ -411,9 +412,9 @@ object YahpazAPI {
 
     /** One shift with its crew names and each event's opening time, for the live shift screen. */
     private val liveShiftSelect = """
-        id, shift_date, shift_kind, vehicle_type, status, odometer_start, odometer_end,
+        id, shift_date, shift_kind, vehicle_type, status, odometer_start, odometer_end, odometer_unit,
         starts_at, ends_at, crew_reopened_until,
-        personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number),
+        personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number, odometer_unit),
         shift_lead:profiles!shifts_shift_lead_id_fkey(full_name, callsign),
         responders:shift_responders(id, responder_id, profile:profiles(full_name, callsign)),
         born_events:events!events_shift_id_fkey(
@@ -451,7 +452,7 @@ object YahpazAPI {
         road:roads(name),
         shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
         responders:event_responders(
-          id, status, total_km, odometer_start, odometer_end,
+          id, status, total_km, odometer_start, odometer_end, odometer_unit,
           profile:profiles(full_name, callsign)
         )
     """.trimIndent()
@@ -883,7 +884,7 @@ object YahpazAPI {
                 ),
                 responders:event_responders(
                   id, responder_id, started_at, ended_at, vehicle_plate, total_km,
-                  odometer_start, odometer_end, route, treatment_detail, treatment_notes,
+                  odometer_start, odometer_end, odometer_unit, route, treatment_detail, treatment_notes,
                   emergency_means, status,
                   profile:profiles(full_name, callsign),
                   treated:event_treated_vehicles(quantity, kind:vehicle_kinds(name)),
@@ -1030,11 +1031,11 @@ object YahpazAPI {
     suspend fun applyLeadKmFromOdometer(assignmentId: String): String? {
         return try {
             val row = client.from("event_responders").select(
-                Columns.raw("id, total_km, odometer_start, odometer_end"),
+                Columns.raw("id, total_km, odometer_start, odometer_end, odometer_unit"),
             ) {
                 filter { eq("id", assignmentId) }
             }.decodeSingle<LeadKmRow>()
-            when (val resolved = resolveLeadKmReplacement(row.totalKm, row.odometerStart, row.odometerEnd)) {
+            when (val resolved = resolveLeadKmReplacement(row.totalKm, row.odometerStart, row.odometerEnd, OdometerUnit.of(row.odometerUnit))) {
                 is LeadKmReplacement.Invalid -> KM_DISCREPANCY_APPLY_FAILED
                 is LeadKmReplacement.AlreadyAligned -> KM_DISCREPANCY_ALIGNED
                 is LeadKmReplacement.Replace -> {
@@ -2610,10 +2611,12 @@ object YahpazAPI {
         if (event.origin == SHIFT_ORIGIN) return FillLoad.ShiftBorn
         val mine = event.responders.firstOrNull { it.responderId.equals(userId, ignoreCase = true) }
             ?: return FillLoad.NotAssigned
-        val vehicles = client.from("vehicles").select(Columns.raw("plate_number, model, archived, is_default")) {
+        val vehicles = client.from("vehicles").select(Columns.raw("plate_number, model, archived, is_default, odometer_unit")) {
             filter { eq("user_id", userId) }
         }.decodeList<VehicleOption>()
         val choices = fillVehicleChoices(vehicles.map { it.asFillRow() }, mine.vehiclePlate)
+        val savedUnit = OdometerUnit.of(mine.odometerUnit)
+        val unitByPlate = vehicles.associate { plateDigits(it.plateNumber) to OdometerUnit.of(it.odometerUnit) }
         return FillLoad.Ready(FillContext(
             eventId = event.id,
             assignmentId = mine.id,
@@ -2639,9 +2642,11 @@ object YahpazAPI {
                 treatedPlates = mapTreatedPlateRows(mine.treatedPlates.map { it.asInput }),
                 treatedPlatePending = "",
             ),
-            vehicles = choices.options.map { ResponderVehicle(it.plate, it.model) },
+            vehicles = choices.options.map { ResponderVehicle(it.plate, it.model, unitByPlate[plateDigits(it.plate)] ?: savedUnit) },
             endedAt = mine.endedAt,
             finalizedAt = mine.finalizedAt,
+            savedPlate = mine.vehiclePlate,
+            savedUnit = savedUnit,
         ))
     }
 
@@ -2738,7 +2743,7 @@ object YahpazAPI {
     }
 
     /** The shift's one odometer pair. Status follows on the server (refresh_shift_log_status trigger). */
-    suspend fun saveShiftOdometer(shiftId: String, odometerStart: String, odometerEnd: String): String? {
+    suspend fun saveShiftOdometer(shiftId: String, odometerStart: String, odometerEnd: String, unit: OdometerUnit): String? {
         shiftOdometerError(odometerStart, odometerEnd)?.let { return it }
         val userId = sessionUserId() ?: return "יש להתחבר מחדש."
         return try {
@@ -2746,7 +2751,7 @@ object YahpazAPI {
                 ShiftOdometerWrite(
                     odometerStart = parsedOdometer(odometerStart),
                     odometerEnd = parsedOdometer(odometerEnd),
-                    totalKm = odometerDelta(odometerStart, odometerEnd),
+                    totalKm = odometerTripKm(odometerStart, odometerEnd, unit),
                     lastSavedBy = userId,
                     updatedAt = Instant.now().toString(),
                 ),

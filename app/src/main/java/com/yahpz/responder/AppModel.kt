@@ -28,6 +28,7 @@ import com.yahpz.domain.MY_ACTIVE_EVENT_DISMISSED
 import com.yahpz.domain.MY_ACTIVE_REMOVE_LOCKED
 import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.NavSnapshot
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.PendingMediaLink
 import com.yahpz.domain.ProfileVehicle
 import com.yahpz.domain.REPORT_FAILED_TITLE
@@ -1385,8 +1386,8 @@ class AppModel : ViewModel() {
         if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitShifts() }
     }
 
-    suspend fun saveShiftOdometer(shiftId: String, odometerStart: String, odometerEnd: String): String? {
-        YahpazAPI.saveShiftOdometer(shiftId, odometerStart, odometerEnd)?.let { return it }
+    suspend fun saveShiftOdometer(shiftId: String, odometerStart: String, odometerEnd: String, unit: OdometerUnit): String? {
+        YahpazAPI.saveShiftOdometer(shiftId, odometerStart, odometerEnd, unit)?.let { return it }
         showToast(com.yahpz.domain.SHIFT_ODOMETER_SAVED, StampTone.DONE)
         viewModelScope.launch { reloadShifts() }
         if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitShifts() }
