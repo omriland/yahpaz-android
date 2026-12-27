@@ -72,7 +72,7 @@ class UnitEventsScreenshotTest {
     @Test
     fun wholeUnit() {
         render(UnitEventsFixtures.leadState())
-        compose.onNode(hasText("כל היחידה") and hasClickAction()).performClick()
+        compose.onNode(hasText("אירועי היחידה") and hasClickAction()).performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("$OUT/whole-unit.png")
     }

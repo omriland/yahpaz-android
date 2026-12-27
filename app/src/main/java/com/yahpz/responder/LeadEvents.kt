@@ -24,8 +24,8 @@ import java.time.LocalDate
 enum class LeadListFilter(val label: String) {
     OPEN("פתוחים"),
     KM("חסר ק״מ"),
-    MINE("כל שלי"),
-    ALL("כל היחידה"),
+    MINE("האירועים שלי"),
+    ALL("אירועי היחידה"),
 }
 
 /** An event as its shift lead reads it: what is missing, and what of it this viewer may fill. */
@@ -152,9 +152,9 @@ internal fun LeadEvent.statuses(): List<WorkStatus> = buildList {
             add(WorkStatus(HELD_FROM_RESPONDERS_LABEL, icon = YzIcons.Lock))
         }
         if (isBlockedAsVolunteer) {
-            add(WorkStatus("יצאת לאירוע כמתנדב. ההשלמה אצל אחמ״ש אחר או מנהל", icon = YzIcons.Lock))
+            add(WorkStatus("שובצת לאירוע כמתנדב. רק אחמ״ש אחר או מנהל יכולים להשלים את הפרטים", icon = YzIcons.Lock))
         } else if (isMine && fillable.isEmpty()) {
-            add(WorkStatus("נעול לעריכה. לפנות למנהל", icon = YzIcons.Lock))
+            add(WorkStatus("האירוע נעול לעריכה. יש לפנות למנהל", icon = YzIcons.Lock))
         }
         return@buildList
     }

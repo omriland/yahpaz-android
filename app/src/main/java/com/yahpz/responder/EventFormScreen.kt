@@ -868,7 +868,7 @@ fun EventFormScreen(
         if (formOpen) {
             ActionDock(
                 summary = missing.takeIf { it.isNotEmpty() && formError == null }
-                    ?.let { "חסרים ${it.joinToString(", ")}. עד שיושלמו האירוע לא יוצג למתנדבים." },
+                    ?.let { "חסרים ${it.joinToString(", ")}. עד שיושלמו, האירוע לא יוצג למתנדבים." },
             ) {
                 formError?.let { NoteBox(it, tone = NoteTone.BAD) }
                 PrimaryButton(

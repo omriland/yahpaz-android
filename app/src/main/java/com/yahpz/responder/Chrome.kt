@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -32,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -235,6 +238,13 @@ fun YzChip(
     enabled: Boolean = true,
     icon: ImageVector? = null,
 ) {
+    val view = remember { BringIntoViewRequester() }
+    // Only after a tap: a chip that starts selected must not scroll the page under it.
+    var wasSelected by remember { mutableStateOf(selected) }
+    LaunchedEffect(selected) {
+        if (selected && !wasSelected) view.bringIntoView()
+        wasSelected = selected
+    }
     val shape = RoundedCornerShape(if (selected) 24.dp else 16.dp)
     val ink = when {
         !enabled -> FieldTheme.textMuted
@@ -243,6 +253,7 @@ fun YzChip(
     }
     Row(
         modifier = modifier
+            .bringIntoViewRequester(view)
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(if (selected) FieldTheme.accent else FieldTheme.sunken)

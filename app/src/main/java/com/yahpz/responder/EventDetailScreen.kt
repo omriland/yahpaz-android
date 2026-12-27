@@ -430,7 +430,7 @@ private fun ResponderRow(
 }
 
 private fun responderStatus(person: ResponderSummary, isViewer: Boolean): WorkStatus = when (person.status) {
-    ParticipationStatus.DONE -> WorkStatus("סיים לתעד", StatusTone.DONE, YzIcons.Check)
+    ParticipationStatus.DONE -> WorkStatus("התיעוד הושלם", StatusTone.DONE, YzIcons.Check)
     else -> WorkStatus(if (isViewer) "ממתין לתיעוד שלך" else "ממתין למתנדב", icon = YzIcons.Clock)
 }
 

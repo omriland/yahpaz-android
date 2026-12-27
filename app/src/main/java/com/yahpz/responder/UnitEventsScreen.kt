@@ -33,9 +33,9 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 internal const val UNIT_EVENTS_SEARCH_HINT = "כביש, מיקום, מספר או מתנדב"
-internal const val OWN_OPEN_TITLE = "פתוחים שלי"
+internal const val OWN_OPEN_TITLE = "האירועים הפתוחים שלי"
 internal const val OWN_OPEN_EMPTY = "אין אירועים שלך שמחכים לפרטים."
-internal const val UNIT_RECENT_TITLE = "היחידה, השעתיים האחרונות"
+internal const val UNIT_RECENT_TITLE = "אירועי היחידה מהשעתיים האחרונות"
 private const val NOTHING_FOUND = "לא נמצאו אירועים העונים לסינון"
 
 /** Everything the shift lead's front page does to the app, so the UI can run on plain state (and in tests). */
@@ -168,7 +168,7 @@ private fun LazyListScope.allEvents(
     if (lists.isEmpty && !lists.hidesOlder) nothingFound()
     if (lists.isEmpty && lists.hidesOlder) {
         item(key = "none-today") {
-            Column(Modifier.padding(horizontal = 16.dp)) { EmptyLine("אין אירועים מהיום") }
+            Column(Modifier.padding(horizontal = 16.dp)) { EmptyLine("אין אירועים היום") }
         }
     }
     items(lists.own, key = { it.event.id }) { row(it) }

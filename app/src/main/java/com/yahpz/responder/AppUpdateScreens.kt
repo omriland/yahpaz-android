@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private const val UPDATE_NEEDED_TITLE = "יש גרסה חדשה, וצריך אותה כדי להמשיך"
+private const val UPDATE_NEEDED_TITLE = "יש גרסה חדשה. צריך לעדכן כדי להמשיך"
 private const val DOWNLOAD_FAILED = "ההורדה נכשלה. נסו שוב."
 private const val INSTALL_PERMISSION_NEEDED = "אשרו התקנה מאבן דרך בהגדרות, ואז לחצו עדכון שוב."
 

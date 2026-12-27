@@ -129,7 +129,7 @@ internal fun OwnEventsContent(ui: AppUiState, actions: HomeActions, head: PageHe
                 }
                 else -> {
                     val events = found(documented.events)
-                    if (events.isEmpty()) nothing(wanted, "עוד אין אירועים שתיעדת.", null)
+                    if (events.isEmpty()) nothing(wanted, "עוד לא תיעדת אירועים.", null)
                     items(events, key = { it.id }) { event ->
                         DocumentedRow(event, ui.userId, { actions.openEvent(event.id) }, ui.openEventId == event.id, wanted)
                     }

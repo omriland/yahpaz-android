@@ -665,7 +665,7 @@ private fun TripKm(draft: ResponderFillDraft, fill: FillContext) {
     if (distance == null && fill.totalKm == null) return
     Column(Modifier.padding(horizontal = 4.dp)) {
         if (distance != null) LedgerRow("לפי מד האוץ שלך", "${formatNumber(distance)} ק״מ")
-        LedgerRow("האחמ״ש רשם לך", fill.totalKm?.let { "${formatNumber(it)} ק״מ" } ?: "עוד לא רשם")
+        LedgerRow("האחמ״ש רשם לך", fill.totalKm?.let { "${formatNumber(it)} ק״מ" } ?: "עוד לא נרשם")
         FieldNote(note = KM_FOR_RECORD_NOTE)
     }
 }
