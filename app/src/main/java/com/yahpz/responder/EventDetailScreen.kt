@@ -194,7 +194,7 @@ private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, action
             crew.retry()
         })
         is EventOverlay.Report -> ReportFillSheet(shown.request, ui, actions.report, onDismiss = close)
-        is EventOverlay.Contact -> ContactCard(shown.contact, shown.contact.id == ui.userId, leads, actions.showToast, close)
+        is EventOverlay.Contact -> ContactCard(shown.contact, shown.contact.id == ui.userId, actions.showToast, close)
         EventOverlay.EditBlocked -> AssignedVolunteerEditBlockedSheet(onDismiss = close)
         EventOverlay.Delete -> DeleteEventDialog(event, actions, onClose = close)
     }

@@ -250,7 +250,7 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
             },
         )
     }
-    person?.let { ContactCard(it, it.id == ui.userId, ui.canManageUnit, app::showToast, onDismiss = { person = null }) }
+    person?.let { ContactCard(it, it.id == ui.userId, app::showToast, onDismiss = { person = null }) }
     if (odometerOpen && ready != null) {
         ShiftOdometerSheet(
             shift = ready,

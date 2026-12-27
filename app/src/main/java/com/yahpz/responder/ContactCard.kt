@@ -29,7 +29,7 @@ data class ContactAddress(val kindLabel: String, val text: String)
 
 internal val UnitContact.shownName: String get() = fullName.ifBlank { "מתנדב" }
 
-/** The unit's addresses. The server gives them to shift leads and admins only, so a volunteer's app never asks. */
+/** One person's addresses. The server lists only active people who have a vehicle, so others come back empty. */
 internal suspend fun loadContactAddresses(userId: String): List<ContactAddress> = try {
     YahpazAPI.fetchUnitMapPins().filter { it.userId == userId }.map { pin ->
         val kind = when (pin.kind) {
@@ -50,14 +50,13 @@ internal suspend fun loadContactAddresses(userId: String): List<ContactAddress> 
 internal fun ContactCard(
     contact: UnitContact,
     isViewer: Boolean,
-    showsAddress: Boolean,
     showToast: (String, StampTone) -> Unit,
     onDismiss: () -> Unit,
     loadAddresses: suspend (userId: String) -> List<ContactAddress> = ::loadContactAddresses,
 ) {
     val context = LocalContext.current
-    val addresses by produceState(emptyList<ContactAddress>(), contact.id, showsAddress) {
-        if (showsAddress) value = loadAddresses(contact.id)
+    val addresses by produceState(emptyList<ContactAddress>(), contact.id) {
+        value = loadAddresses(contact.id)
     }
     val onError: (String) -> Unit = { showToast(it, StampTone.PENDING) }
     AdaptiveBottomSheet(onDismissRequest = onDismiss) {

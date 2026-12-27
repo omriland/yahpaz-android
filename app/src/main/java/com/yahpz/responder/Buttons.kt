@@ -173,7 +173,7 @@ fun YzIconButton(
         Icon(
             icon,
             contentDescription = label,
-            tint = if (enabled) tint else FieldTheme.textMuted.copy(alpha = 0.5f),
+            tint = if (enabled) tint else tint.copy(alpha = 0.45f),
             modifier = Modifier.size(size.dp),
         )
     }

@@ -163,7 +163,7 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
     }
 
     @Test fun contactCard() = shoot("55-contact-card") {
-        ContactCard(volunteer.contacts.first(), isViewer = false, showsAddress = true, { _, _ -> }, {}) {
+        ContactCard(volunteer.contacts.first(), isViewer = false, { _, _ -> }, {}) {
             listOf(ContactAddress("כתובת, בית", "הרצל 10, תל אביב"))
         }
     }

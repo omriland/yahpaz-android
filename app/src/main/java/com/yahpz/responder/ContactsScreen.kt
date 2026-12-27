@@ -114,7 +114,6 @@ internal fun ContactsContent(
         ContactCard(
             contact = contact,
             isViewer = contact.id == ui.userId,
-            showsAddress = ui.canManageUnit,
             showToast = showToast,
             onDismiss = { opened = null },
         )
