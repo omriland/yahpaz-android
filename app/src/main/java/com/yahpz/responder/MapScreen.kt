@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -137,8 +138,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     var searchQuery by remember { mutableStateOf("") }
     var predictions by remember { mutableStateOf<List<PlacePredictionUi>>(emptyList()) }
     var searchOrigin by remember { mutableStateOf<LatLng?>(null) }
-    var nearby by remember { mutableStateOf<List<NearbyResponder>>(emptyList()) }
-    var roadKmStatus by remember { mutableStateOf(RoadKmStatus.LOADING) }
+    var roadKmAnswer by remember { mutableStateOf<RoadKmAnswer?>(null) }
     var placesError by remember { mutableStateOf<String?>(null) }
     var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
     var zoom by remember { mutableFloatStateOf(ISRAEL_MAP_ZOOM) }
@@ -185,17 +185,23 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     // The list opens with straight lines and re-sorts when the road distances arrive.
     LaunchedEffect(searchOrigin, pins) {
         val origin = searchOrigin ?: return@LaunchedEffect
-        nearby = nearbyResponders(pins, origin.latitude, origin.longitude)
-        roadKmStatus = RoadKmStatus.LOADING
-        YahpazAPI.fetchRoadKm(
+        val roadKm = YahpazAPI.fetchRoadKm(
             MapPoint(origin.latitude, origin.longitude),
             pointsToMeasure(pins, origin.latitude, origin.longitude),
-        ).onSuccess { roadKm ->
-            nearby = nearbyResponders(pins, origin.latitude, origin.longitude, roadKm = roadKm)
-            roadKmStatus = RoadKmStatus.READY
-        }.onFailure {
-            roadKmStatus = RoadKmStatus.FAILED
-        }
+        ).getOrNull()
+        roadKmAnswer = RoadKmAnswer(origin, pins, roadKm)
+    }
+    // An answer for an earlier search must not show for a moment under the new one.
+    val currentAnswer = roadKmAnswer?.takeIf { it.origin == searchOrigin && it.pins === pins }
+    val roadKmStatus = when {
+        currentAnswer == null -> RoadKmStatus.LOADING
+        currentAnswer.roadKm == null -> RoadKmStatus.FAILED
+        else -> RoadKmStatus.READY
+    }
+    val nearby = remember(searchOrigin, pins, currentAnswer) {
+        searchOrigin?.let { origin ->
+            nearbyResponders(pins, origin.latitude, origin.longitude, roadKm = currentAnswer?.roadKm.orEmpty())
+        }.orEmpty()
     }
 
     LaunchedEffect(searchQuery) {
@@ -203,7 +209,6 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
         if (searchQuery.isBlank()) {
             predictions = emptyList()
             searchOrigin = null
-            nearby = emptyList()
             return@LaunchedEffect
         }
         delay(280)
@@ -242,7 +247,6 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             }
             searchQuery = prediction.primary
             predictions = emptyList()
-            nearby = nearbyResponders(pins, place.latitude, place.longitude)
             searchOrigin = place
             sessionToken = AutocompleteSessionToken.newInstance()
             val bounds = mapBoundsForRadiusKm(
@@ -449,7 +453,6 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                 onClear = {
                     searchQuery = ""
                     searchOrigin = null
-                    nearby = emptyList()
                     focusedPinKey = null
                 },
             )
@@ -560,6 +563,9 @@ private fun LayersSheet(layers: OpsMapLayers, onChange: (OpsMapLayers) -> Unit, 
 
 internal enum class RoadKmStatus { LOADING, READY, FAILED }
 
+/** What came back for one search. [roadKm] is null when the distances could not be read. */
+private class RoadKmAnswer(val origin: LatLng, val pins: List<MapPin>, val roadKm: Map<MapPoint, Double>?)
+
 @Composable
 internal fun NearbyPanel(
     nearby: List<NearbyResponder>,
@@ -580,7 +586,10 @@ internal fun NearbyPanel(
                 SheetEmpty(MAP_NEARBY_EMPTY)
             } else {
                 RoadKmNote(roadKmStatus)
-                LazyColumn {
+                val listState = rememberLazyListState()
+                // The list would otherwise follow its old first row and hide closer people above it.
+                LaunchedEffect(roadKmStatus) { listState.scrollToItem(0) }
+                LazyColumn(state = listState) {
                     itemsIndexed(nearby, key = { _, row -> row.userId }) { index, row ->
                         RecordRow(
                             title = row.fullName,

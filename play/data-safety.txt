@@ -8,7 +8,7 @@ Overview
 - Users can request deletion: Yes (contact omriland@gmail.com / מדיניות פרטיות)
 - Independent security review: No
 - Sold: No
-- Shared with third parties: No (backend is a service provider processing on our behalf)
+- Shared with third parties: Address only. To show road distances on the map, our server sends the coordinates of saved addresses and of the searched place to OSRM's public routing server, with no names or other details. That server keeps requests in its log. Nothing else is shared (the backend is a service provider processing on our behalf).
 
 Data types collected — App functionality, not optional unless noted
 
@@ -23,7 +23,7 @@ Personal info
 - Name: Yes (full name, callsign)
 - Email address: Yes (account)
 - Phone number: Yes
-- Address: Yes (home/work addresses the user saves)
+- Address: Yes, collected and shared (home/work addresses the user saves; coordinates only are shared, for app functionality)
 - User IDs: Yes (account id)
 - Other: vehicle plate and model
 

@@ -106,6 +106,13 @@ class OpsMapTest {
     }
 
     @Test
+    fun peopleWithoutARoadDistanceComeAfterThoseWhoHaveOne() {
+        val pins = listOf(pinAt(beitShemesh, "a"), pinAt(modiin, "b"))
+        val rows = nearbyResponders(pins, 31.815, 35.024, roadKm = mapOf(modiin to 14.0))
+        assertEquals(listOf("b", "a"), rows.map { it.userId })
+    }
+
+    @Test
     fun aStraightLineIsLabelledAsOne() {
         val row = nearbyResponders(listOf(pinAt(beitShemesh, "a")), 31.815, 35.024).single()
         assertFalse(row.isRoadKm)

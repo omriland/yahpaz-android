@@ -2,6 +2,9 @@ package com.yahpz.responder
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -57,6 +60,21 @@ class NearbyPanelScreenshotTest {
         render(RoadKmStatus.FAILED, listOf(row("תמר אלון", "17", "בית שמש", 8.3, false), row("נועם ברקת", "42", "מודיעין", 9.4, false)))
         compose.onNodeWithText("8.3 ק״מ אווירי", substring = true).assertIsDisplayed()
         compose.onRoot().captureRoboImage("$OUT/straight-line.png")
+    }
+
+    @Test
+    fun theClosestByRoadIsOnTopWhenTheDistancesArrive() {
+        val people = (1..8).map { row("מתנדב $it", "$it", "עיר", it.toDouble(), false) }
+        var status by mutableStateOf(RoadKmStatus.LOADING)
+        var rows by mutableStateOf(people)
+        compose.setContent {
+            YahpazTheme { NearbyPanel(nearby = rows, roadKmStatus = status, onFocus = {}, onClear = {}) }
+        }
+        compose.onNodeWithText("מתנדב 1").assertIsDisplayed()
+        rows = people.reversed().map { it.copy(isRoadKm = true) }
+        status = RoadKmStatus.READY
+        compose.waitForIdle()
+        compose.onNodeWithText("מתנדב 8").assertIsDisplayed()
     }
 
     private fun row(fullName: String, callsign: String, city: String, km: Double, isRoadKm: Boolean) = NearbyResponder(

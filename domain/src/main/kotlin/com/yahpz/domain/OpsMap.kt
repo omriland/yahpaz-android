@@ -253,7 +253,8 @@ fun nearbyResponders(
         if (current == null || isCloser(candidate, current)) best[pin.userId] = candidate
     }
     return best.values.sortedWith(
-        compareBy<NearbyResponder> { it.km }.thenBy { it.callsign },
+        // Straight lines go after road distances: set side by side, they would look closer than they are.
+        compareByDescending<NearbyResponder> { it.isRoadKm }.thenBy { it.km }.thenBy { it.callsign },
     )
 }
 
