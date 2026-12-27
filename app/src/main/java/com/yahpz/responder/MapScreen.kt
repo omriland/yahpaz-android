@@ -634,8 +634,12 @@ internal fun NearbyPanel(
                         RecordRow(
                             modifier = Modifier.animateItem(),
                             title = row.fullName,
-                            meta = listOf(nearbyDistanceLabel(row), row.callsign, row.name, row.formattedAddress)
-                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            meta = listOfNotNull(
+                                nearbyDistanceLabel(row),
+                                row.callsign.takeIf { it.isNotBlank() }?.let { "או״ק $it" },
+                                row.name,
+                                row.formattedAddress,
+                            ).filter { it.isNotBlank() }.joinToString(" · "),
                             onClick = { onFocus(row) },
                             leading = { Avatar(row.fullName) },
                         )

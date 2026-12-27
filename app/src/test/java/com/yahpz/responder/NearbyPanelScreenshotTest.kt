@@ -51,7 +51,7 @@ class NearbyPanelScreenshotTest {
     fun roadDistances() {
         render(RoadKmStatus.READY, listOf(row("נועם ברקת", "42", "מודיעין", 14.0, true), row("תמר אלון", "17", "בית שמש", 20.8, true)))
         compose.onNodeWithText("נועם ברקת").assertIsDisplayed()
-        compose.onNodeWithText("14 ק״מ", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("14 ק״מ · או״ק 42", substring = true).assertIsDisplayed()
         compose.onRoot().captureRoboImage("$OUT/road.png")
     }
 
