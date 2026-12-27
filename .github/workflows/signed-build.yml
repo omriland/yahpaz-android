@@ -1,0 +1,94 @@
+# Builds the signed app without anyone's own computer.
+#
+# This repository is public, and this job holds the release signing key:
+# - It runs only on a push to the branches below, or by hand. Never add pull_request or
+#   pull_request_target: they would let someone else's code run next to the key.
+# - Logs and the built file can be seen by others. Never print a secret or upload the work folder.
+# - It publishes nothing: it does not touch version.json or yahpz.com/android.
+name: Signed build
+
+on:
+  push:
+    branches:
+      - claude/project-thread-omxqjf
+      - claude/project-thread-c9a2tc
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-build
+  cancel-in-progress: false
+
+jobs:
+  signed-build:
+    if: github.repository == 'omriland/yahpaz-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # The certificate of the released app. Another one can't install over it.
+      RELEASE_CERTIFICATE_SHA256: b35ec91aca13ab524f0382e548f1a3d4ef66076271c77c6d8e1135e4bb373045
+      # Not a secret: a send-only token that every visitor of yahpz.com already receives.
+      POSTHOG_PROJECT_TOKEN: phc_vptCvVfesbDgppzoKFkau9fWh6ENPspmLCXNCz9UGDhG
+      POSTHOG_HOST: https://us.i.posthog.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use Java 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Install the Android SDK parts
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Put the signing files in place
+        env:
+          YAHPZ_ANDROID_KEYSTORE_BASE64: ${{ secrets.YAHPZ_ANDROID_KEYSTORE_BASE64 }}
+          YAHPZ_ANDROID_KEY_PROPERTIES: ${{ secrets.YAHPZ_ANDROID_KEY_PROPERTIES }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          umask 077
+          ./scripts/materialize-keystore.sh
+          # The saved path may belong to the computer the key came from.
+          sed -i '/^[[:space:]]*storeFile[[:space:]]*[=:]/d' key.properties
+          echo 'storeFile=keystore/play-upload.jks' >> key.properties
+          # The secret may hold the bare key or a whole "MAPS_API_KEY=..." line.
+          maps_key="$(printf '%s' "$MAPS_API_KEY" | tr -d '\r\n')"
+          maps_key="${maps_key#MAPS_API_KEY=}"
+          if [[ -z "$maps_key" ]]; then
+            echo "The Maps key is empty, so maps would not load." >&2
+            exit 1
+          fi
+          echo "::add-mask::$maps_key"
+          {
+            echo "MAPS_API_KEY=$maps_key"
+            echo "POSTHOG_PROJECT_TOKEN=$POSTHOG_PROJECT_TOKEN"
+            echo "POSTHOG_HOST=$POSTHOG_HOST"
+          } > local.properties
+
+      - name: Build
+        run: ./gradlew :app:assembleRelease --no-daemon --console=plain
+
+      - name: Remove the signing files
+        if: always()
+        run: rm -rf keystore key.properties local.properties
+
+      - name: Check the signature
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > certificates.txt
+          grep -qx "Signer #1 certificate SHA-256 digest: $RELEASE_CERTIFICATE_SHA256" certificates.txt
+          sha256sum "$apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
