@@ -32,7 +32,7 @@ App activity
 - Other user-generated content: event reports, availability, shift records — App functionality
 
 App info and performance
-- Crash logs / diagnostics: No third-party crash SDK in this build. Do not declare unless you later add one.
+- Crash logs: Yes, collected through PostHog, for fixing crashes. A report holds the kind of error, the lines of code, the phone model, the app version and a user id. It holds no error message, name, phone number, address or event text. Not used for ads or tracking.
 
 Device or other IDs
 - Device or other IDs: No advertising ID. Do not declare unless you add Firebase Analytics / Ads.

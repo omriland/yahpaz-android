@@ -19,11 +19,13 @@ if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
 }
 val mapsApiKey = localProperties.getProperty("MAPS_API_KEY").orEmpty()
-// Crash reports stay off in a build without a project token.
+// Crash reports go out from a release only, and only with a project token.
 val postHogToken = localProperties.getProperty("POSTHOG_PROJECT_TOKEN").orEmpty()
 // A debug build can be pointed at a private test server. Without these it uses the real one, as a release always does.
 val testServerUrl = localProperties.getProperty("TEST_SERVER_URL").orEmpty()
 val testServerKey = localProperties.getProperty("TEST_SERVER_KEY").orEmpty()
+// A debug build sends its crashes nowhere, unless this names a receiver on this computer.
+val testCrashReceiver = localProperties.getProperty("TEST_CRASH_RECEIVER").orEmpty()
 val postHogHost = localProperties.getProperty("POSTHOG_HOST").orEmpty().ifBlank { "https://us.i.posthog.com" }
 
 android {
@@ -37,7 +39,7 @@ android {
         versionCode = 82
         versionName = "0.4.0-beta1"
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
-        buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"$postHogToken\"")
+        buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"\"")
         buildConfigField("String", "POSTHOG_HOST", "\"$postHogHost\"")
         buildConfigField("String", "TEST_SERVER_URL", "\"\"")
         buildConfigField("String", "TEST_SERVER_KEY", "\"\"")
@@ -66,9 +68,14 @@ android {
             versionNameSuffix = "-trial"
             buildConfigField("String", "TEST_SERVER_URL", "\"$testServerUrl\"")
             buildConfigField("String", "TEST_SERVER_KEY", "\"$testServerKey\"")
+            if (testCrashReceiver.isNotEmpty()) {
+                buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"phc_test\"")
+                buildConfigField("String", "POSTHOG_HOST", "\"$testCrashReceiver\"")
+            }
         }
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"$postHogToken\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
