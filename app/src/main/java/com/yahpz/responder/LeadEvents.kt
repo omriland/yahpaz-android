@@ -25,7 +25,7 @@ enum class LeadListFilter(val label: String) {
     OPEN("פתוחים"),
     KM("חסר ק״מ"),
     MINE("האירועים שלי"),
-    ALL("אירועי היחידה"),
+    ALL("כל האירועים"),
 }
 
 /** An event as its shift lead reads it: what is missing, and what of it this viewer may fill. */

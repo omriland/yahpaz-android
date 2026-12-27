@@ -57,7 +57,7 @@ internal fun AccountRows(ui: AppUiState, actions: AccountActions) {
     RecordGroup {
         if (ui.canRespond) MoreRow(PROFILE_KM_TITLE, YzIcons.Gauge) { actions.openTool(ToolsDestination.MY_KM) }
         if ("my_shifts" in views) {
-            MoreRow(if ("shifts" in views) "המשמרות שלי ומשמרות היחידה" else "המשמרות שלי", YzIcons.Shifts, onClick = actions.openShifts)
+            MoreRow(if ("shifts" in views) "משמרות" else "המשמרות שלי", YzIcons.Shifts, onClick = actions.openShifts)
         }
         if ("reports" in views) MoreRow("דוחות וסטטיסטיקות", YzIcons.Chart) { actions.openTool(ToolsDestination.REPORT_CATALOG) }
         if ("cockpit" in views) MoreRow(COCKPIT_TITLE, YzIcons.Cockpit, COCKPIT_CAPTION) { actions.openTool(ToolsDestination.COCKPIT) }

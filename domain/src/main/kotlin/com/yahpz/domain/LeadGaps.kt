@@ -94,9 +94,9 @@ fun leadFillErrors(asked: List<LeadGap>, stillMissing: List<LeadGap>): Map<LeadG
     }
 }
 
-const val KM_WAITS_FOR_MANAGER_HINT = "80 ק״מ ומעלה ממתינים לאישור מנהל"
+const val KM_WAITS_FOR_MANAGER_HINT = "חריגת ק״מ (80 ומעלה) - ממתין לאישור מנהל"
 const val KM_FUEL_HINT = "זה המספר שנכנס להחזר הדלק"
-const val ENDS_NEXT_DAY_HINT = "מסתיים למחרת"
+const val ENDS_NEXT_DAY_HINT = "מסתיים ביום למחרת"
 
 fun kmWaitsForManager(km: String): Boolean = (km.trim().toDoubleOrNull() ?: 0.0) >= KM_EXCEPTION_THRESHOLD
 

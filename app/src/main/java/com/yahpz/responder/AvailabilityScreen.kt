@@ -88,7 +88,7 @@ internal fun PauseAvailability(savedDate: String, save: suspend (String?) -> Str
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
-    SheetBody("שינוי הזמינות ל״לא זמין״", sub = AVAILABILITY_HINT) {
+    SheetBody("סימון כ״לא זמין״", sub = AVAILABILITY_HINT) {
         ReturnDateField(
             label = "תאריך חזרה",
             value = returnDate,

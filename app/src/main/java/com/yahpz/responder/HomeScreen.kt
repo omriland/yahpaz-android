@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 internal const val EVENTS_TO_REPORT_TITLE = "אירועים לתיעוד"
 internal const val SHIFTS_TO_REPORT_TITLE = "משמרות לתיעוד"
 private const val FINISHED_TITLE = "סיימת לתעד"
-private const val OWN_TITLE = "האזור האישי"
+private const val OWN_TITLE = "אזור אישי"
 private const val ALL_DONE_TITLE = "הכול מתועד"
 private const val ALL_DONE_CAPTION = "אירוע חדש יופיע כאן כשישויך אליך."
 internal const val FUEL_NEEDS_REPORT_NOTE = "אירוע שלא תועד, או ללא ק״מ, לא נכלל בהחזר הדלק הרבעוני."

@@ -29,7 +29,7 @@ import com.yahpz.domain.StampTone
 import com.yahpz.domain.filterContacts
 import kotlinx.coroutines.launch
 
-private const val ON_MY_SHIFT_TITLE = "הצוות שלי במשמרת"
+private const val ON_MY_SHIFT_TITLE = "מי במשמרת"
 private const val WHOLE_UNIT_TITLE = "כל היחידה"
 
 @Composable
