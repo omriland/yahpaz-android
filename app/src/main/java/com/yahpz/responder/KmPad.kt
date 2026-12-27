@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,17 +73,23 @@ internal fun NumberPad(
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    fun press(key: String) = onChange(if (key == ERASE) value.dropLast(1) else clean(value + key))
+    // Fast taps come before the screen redraws with the new [value], so the pad keeps count itself.
+    val typed = remember { mutableStateOf(value) }
+    SideEffect { typed.value = value }
+    fun press(key: String) {
+        typed.value = if (key == ERASE) typed.value.dropLast(1) else clean(typed.value + key)
+        onChange(typed.value)
+    }
     Column(
         Modifier
             .fillMaxWidth()
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                val typed = event.utf16CodePoint.toChar()
+                val digit = event.utf16CodePoint.toChar()
                 when {
                     event.key == Key.Enter || event.key == Key.NumPadEnter -> onEnter()
                     event.key == Key.Backspace -> press(ERASE)
-                    typed in '0'..'9' -> press(typed.toString())
+                    digit in '0'..'9' -> press(digit.toString())
                     else -> return@onKeyEvent false
                 }
                 true
