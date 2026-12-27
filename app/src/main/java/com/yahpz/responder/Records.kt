@@ -98,48 +98,13 @@ fun SectionHead(
     }
 }
 
-/** Rows on a ruled sheet: a heavy line on top, thin lines between, one line below. */
+/** Room at the end of a list for the button that floats over it. */
+internal val LIST_END_ROOM = 96.dp
+
+/** Rows of one list. Space alone separates them. */
 @Composable
 fun RecordGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val seams = remember { mutableListOf<Int>() }
-    val top = FieldTheme.textPrimary
-    val between = FieldTheme.hairline
-    val bottom = FieldTheme.strong
-    Layout(
-        content = content,
-        modifier = modifier.fillMaxWidth().drawWithContent {
-            drawContent()
-            drawLine(top, Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), 2.dp.toPx())
-            seams.forEach { drawLine(between, Offset(0f, it.toFloat()), Offset(size.width, it.toFloat()), 1.dp.toPx()) }
-            val end = size.height - 0.5.dp.toPx()
-            drawLine(bottom, Offset(0f, end), Offset(size.width, end), 1.dp.toPx())
-        },
-    ) { measurables, constraints ->
-        val rows = measurables.map { it.measure(constraints.copy(minHeight = 0)) }.filter { it.height > 0 }
-        val topRule = 2.dp.roundToPx()
-        val rule = 1.dp.roundToPx()
-        seams.clear()
-        var y = topRule
-        val tops = rows.mapIndexed { index, row ->
-            if (index > 0) seams += y
-            y.also { y += row.height + rule }
-        }
-        layout(constraints.maxWidth, y) { rows.forEachIndexed { index, row -> row.placeRelative(0, tops[index]) } }
-    }
-}
-
-/** The lines of [RecordGroup] for a row of a long, lazily drawn list. */
-fun Modifier.recordRules(first: Boolean, last: Boolean): Modifier {
-    val top = FieldTheme.textPrimary
-    val between = FieldTheme.hairline
-    val bottom = FieldTheme.strong
-    return this
-        .drawBehind {
-            if (first) drawLine(top, Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), 2.dp.toPx())
-            val end = size.height - 0.5.dp.toPx()
-            drawLine(if (last) bottom else between, Offset(0f, end), Offset(size.width, end), 1.dp.toPx())
-        }
-        .padding(top = if (first) 2.dp else 0.dp, bottom = 1.dp)
+    Column(modifier.fillMaxWidth()) { content() }
 }
 
 /** One line of a list: a mark, what it is, and where it stands. */
@@ -164,7 +129,7 @@ fun RecordRow(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (selected) Modifier.clip(RoundedCornerShape(12.dp)).background(FieldTheme.accentSubtle) else Modifier,
+                if (selected) Modifier.clip(RoundedCornerShape(16.dp)).background(FieldTheme.accentSubtle) else Modifier,
             )
             .then(
                 if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
@@ -222,34 +187,36 @@ fun highlighted(text: String, query: String): AnnotatedString {
     }
 }
 
-/** The road's number on a road sign, the opening mark of every event row. Dashed while the road is missing. */
+/** The road's number on a road shield, the opening mark of every event row. Hollow while the road is missing. */
 @Composable
-fun RoadSign(roadName: String?, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(10.dp)
+fun RoadSign(roadName: String?, modifier: Modifier = Modifier, onSign: Boolean = false) {
+    val shape = RoundedCornerShape(if (onSign) 14.dp else 12.dp)
     val mark = roadSignMark(roadName)
     val spoken = if (roadName.isNullOrBlank()) "כביש חסר" else roadName
+    val night = FieldTheme.palette.isNight
+    val (fill, ink) = when {
+        onSign -> Color.White to Color(0xFF0B3D84)
+        night -> FieldTheme.accentSubtle to FieldTheme.accentOnSubtle
+        else -> FieldTheme.navy to FieldTheme.onNavy
+    }
+    val missingInk = if (onSign) FieldTheme.onNavy else FieldTheme.partial
+    val side = if (onSign) 58.dp else 48.dp
     Box(
         modifier = modifier
-            .size(48.dp)
+            .height(side)
+            .widthIn(min = side)
             .then(
-                if (mark == RoadSignMark.Missing) {
-                    Modifier.dashedOutline(FieldTheme.strong, 10.dp, 2.dp)
-                } else {
-                    Modifier.background(FieldTheme.raised, shape).border(2.dp, FieldTheme.textPrimary, shape)
-                },
+                if (mark == RoadSignMark.Missing) Modifier.border(2.dp, missingInk, shape) else Modifier.background(fill, shape),
             )
+            .padding(horizontal = 6.dp)
             .clearAndSetSemantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
         when (mark) {
-            RoadSignMark.Missing -> Text("?", style = TypeScale.rowTitle, color = FieldTheme.textMuted)
-            RoadSignMark.Named -> Icon(YzIcons.Route, null, tint = FieldTheme.textPrimary)
-            is RoadSignMark.Number -> Text(
-                mark.text,
-                style = if (mark.text.length > 3) TypeScale.metaStrong else TypeScale.section,
-                color = FieldTheme.textPrimary,
-                maxLines = 1,
-            )
+            RoadSignMark.Missing -> Text("?", style = TypeScale.section, color = missingInk)
+            RoadSignMark.Named -> Icon(YzIcons.Route, null, tint = ink)
+            is RoadSignMark.Number ->
+                Text(mark.text, style = if (onSign) TypeScale.title else TypeScale.section, color = ink, maxLines = 1)
         }
     }
 }
@@ -624,7 +591,7 @@ fun Meter(share: Float, modifier: Modifier = Modifier, track: Color = FieldTheme
 /** The amber light of a running shift. */
 @Composable
 fun Beacon(modifier: Modifier = Modifier) {
-    val light = FieldTheme.beacon
+    val light = FieldTheme.go
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(Unit) {
         repeat(BEACON_PULSES) {
@@ -685,4 +652,22 @@ fun NavyCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
+}
+
+/** A record's name in large, its stamp pressed across the corner, and a line under them. */
+@Composable
+fun RecordHead(title: String, meta: String, stamp: StampDescriptor?) {
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Text(
+                title,
+                style = TypeScale.display,
+                color = FieldTheme.textPrimary,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            if (stamp != null) BigStamp(stamp.label, stamp.tone.ink)
+        }
+        Text(meta, style = TypeScale.body, color = FieldTheme.textSecondary)
+        stamp?.caption?.let { Text(it, style = TypeScale.meta, color = FieldTheme.textSecondary) }
+    }
 }

@@ -120,6 +120,9 @@ import kotlinx.coroutines.launch
 
 const val NEW_EVENT_TITLE = EVENT_NEW_TITLE
 
+/** A new event goes from saving straight to assigning. */
+internal const val NEW_EVENT_SAVE_LABEL = "שמירה ושיבוץ מתנדבים"
+
 @Composable
 fun EventFormScreen(
     app: AppModel,
@@ -174,6 +177,7 @@ fun EventFormScreen(
     var quietSaving by remember { mutableStateOf(false) }
     var quietPending by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<Boolean?>(null) }
+    var opensAssigning by remember { mutableStateOf(false) }
     val formSession = remember { java.util.UUID.randomUUID().toString() }
     val leaveFlush = remember {
         object {
@@ -382,6 +386,10 @@ fun EventFormScreen(
                 )
                 if (!quiet) formError = error
                 if (error == null) persistedDraft = current
+                if (error == null && opensAssigning && !quiet) {
+                    app.showNewEvent(existingId, assigns = current.responders.isEmpty())
+                    return@launch
+                }
             } else {
                 val outcome = app.createUnitEvent(
                     current,
@@ -395,6 +403,11 @@ fun EventFormScreen(
                     createdEventId = outcome.eventId
                     persistedDraft = current
                     EventDraftStore.clear()
+                }
+                val savedId = outcome.eventId
+                if (outcome.error == null && savedId != null && opensAssigning && !quiet) {
+                    app.showNewEvent(savedId, assigns = current.responders.isEmpty())
+                    return@launch
                 }
             }
             if (quiet) quietSaving = false else saving = false
@@ -859,11 +872,15 @@ fun EventFormScreen(
             ) {
                 formError?.let { NoteBox(it, tone = NoteTone.BAD) }
                 PrimaryButton(
-                    title = "שמירת האירוע",
+                    title = if (editing) "שמירת האירוע" else NEW_EVENT_SAVE_LABEL,
                     busy = saving,
                     enabled = !deleting,
                     large = true,
-                    onClick = { persist(allowPartial = false) },
+                    onClick = {
+                        // A new event may open with what is known. The rest is completed later.
+                        opensAssigning = !editing
+                        persist(allowPartial = !editing)
+                    },
                 )
             }
         }

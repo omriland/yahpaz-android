@@ -72,7 +72,6 @@ fun feedbackPagePathForUi(ui: AppUiState): String {
         AppTab.SHIFTS -> "my_shifts"
         AppTab.UNIT_SHIFTS -> "shifts"
         AppTab.CONTACTS -> "contacts"
-        AppTab.MORE -> "more"
     }
     val overlay = if (ui.toolsDestination == ToolsDestination.HUB) {
         "HUB"

@@ -705,7 +705,6 @@ internal fun AdminUsersContent(
                         today = today,
                         query = query,
                         onOpen = { onOpen(user) },
-                        modifier = Modifier.recordRules(first = index == 0, last = index == users.lastIndex),
                     )
                 }
             }
@@ -714,7 +713,7 @@ internal fun AdminUsersContent(
 }
 
 @Composable
-private fun AdminUserRow(user: AdminUserListItem, today: String, query: String, onOpen: () -> Unit, modifier: Modifier) {
+private fun AdminUserRow(user: AdminUserListItem, today: String, query: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val available = effectiveAvailability(user.availability, user.availableFrom, today) == AvailabilityStatus.AVAILABLE
     val tags = listOfNotNull(
         otpUserLabel(user.otpLoginEnabled, user.otpUsersPageEnabled)?.let { "OTP · $it" },

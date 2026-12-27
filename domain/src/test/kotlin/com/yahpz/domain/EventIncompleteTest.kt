@@ -67,6 +67,21 @@ class EventIncompleteTest {
     }
 
     @Test
+    fun `a volunteer with no active car owes no KM`() {
+        val carless = responder(totalKm = null).copy(kmApplicable = false)
+        assertEquals(emptySet<IncompleteField>(), missingEventFields(event(responders = listOf(carless))))
+        assertEquals(
+            setOf(IncompleteField.RESPONDER_KM),
+            missingEventFields(event(responders = listOf(carless, responder(totalKm = null)))),
+        )
+    }
+
+    @Test
+    fun `an assigned event with no type is held from volunteers`() {
+        assertTrue(HELD_FROM_RESPONDERS_LABEL in incompleteLeadNoticeLabels(event(hasEventType = false)))
+    }
+
+    @Test
     fun `KM zero counts as filled and null is missing`() {
         assertEquals(
             setOf(IncompleteField.RESPONDER_KM),

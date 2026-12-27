@@ -6,6 +6,7 @@ import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.cancelledEventStamp
 import com.yahpz.domain.eventMissingLeadDoneDetails
 import com.yahpz.domain.isMineFillOverdue
+import com.yahpz.domain.israelToday
 import com.yahpz.domain.leadKmPendingNote
 import com.yahpz.domain.mineInboxIsOpen
 import com.yahpz.domain.mineParticipationStamp
@@ -63,4 +64,15 @@ internal fun mineEventNote(event: EventListItem, userId: String?): RowNote? {
         origin = event.origin,
         missingLeadDetails = event.missesLeadDetails(),
     )?.let { RowNote(it, NoteTone.WARN, YzIcons.Clock) }
+}
+
+/** The reports this person still has to write: one for each event, and one for each shift whatever its number of events. */
+internal class WaitingReports(val events: List<EventListItem>, val shiftEvents: Map<String, List<EventListItem>>) {
+    val size: Int get() = events.size + shiftEvents.size
+}
+
+internal fun waitingReports(ui: AppUiState): WaitingReports {
+    val open = pendingMineEvents(ui.events, ui.userId, israelToday()).filterNot { it.waitsForLead(ui.userId) }
+    val (ofShifts, single) = open.partition { it.isShiftBorn && it.shiftId != null }
+    return WaitingReports(single, ofShifts.groupBy { it.shiftId.orEmpty() })
 }

@@ -97,6 +97,8 @@ data class Named(val name: String? = null)
 data class PersonName(
     @SerialName("full_name") val fullName: String? = null,
     val callsign: String? = null,
+    /** Null when the query did not ask for cars. */
+    val vehicles: List<ProfileVehicleFlag>? = null,
 ) {
     val display: String?
         get() {
@@ -165,7 +167,14 @@ data class ResponderSummary(
     @SerialName("ended_at") val endedAt: String? = null,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val profile: PersonName? = null,
-)
+) {
+    /**
+     * Whether the lead owes a kilometre figure. Unknown cars count as a yes, so a real gap never disappears.
+     * The server hides a teammate's cars from a plain volunteer, so read this only on lead screens.
+     */
+    val kmApplicable: Boolean
+        get() = profile?.vehicles?.any { it.archived != true } ?: true
+}
 
 @Serializable
 data class TreatedVehicleKindRow(
@@ -362,6 +371,7 @@ data class EventListItem(
                 endedAt = row.endedAt,
                 responderId = row.responderId,
                 status = row.status,
+                kmApplicable = row.kmApplicable,
             )
         },
         status = status,
@@ -375,6 +385,7 @@ data class EventListItem(
         policeEventId = policeEventId,
         patrolCallsignNumber = patrolCallsignNumber,
         hasRoad = road != null,
+        hasEventType = eventType != null,
         patrolCallsignLegacy = patrolCallsign,
         patrolCallsignPrefix = patrolCallsignPrefix,
     )

@@ -1,9 +1,15 @@
 package com.yahpz.responder
 
 object AppConfig {
-    const val supabaseUrl = "https://rtvizpsfvtjowbimugns.supabase.co"
-    const val supabaseAnonKey =
+    private const val PRODUCTION_URL = "https://rtvizpsfvtjowbimugns.supabase.co"
+    private const val PRODUCTION_ANON_KEY =
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0dml6cHNmdnRqb3diaW11Z25zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYyNjMyMTksImV4cCI6MjEwMTgzOTIxOX0.e25DgGY5UraIRIqKq15e7aJji-7cwhcl7mEiixMmV64"
+
+    /** Set only in a debug build whose local.properties names a private test server. */
+    val usesTestServer: Boolean get() = BuildConfig.TEST_SERVER_URL.isNotEmpty()
+    val supabaseUrl: String get() = if (usesTestServer) BuildConfig.TEST_SERVER_URL else PRODUCTION_URL
+    val supabaseAnonKey: String get() = if (usesTestServer) BuildConfig.TEST_SERVER_KEY else PRODUCTION_ANON_KEY
+
     const val appOrigin = "https://yahpz.com"
     const val privacyUrl = "https://yahpz.com/privacy"
     /** HMAC secret shared with the web `/privacy?t=` gate. Not a user credential. */

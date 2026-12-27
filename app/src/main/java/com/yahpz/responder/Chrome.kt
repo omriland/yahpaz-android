@@ -93,24 +93,48 @@ fun ScreenBar(
     }
 }
 
-/** The head of a main screen: its name in large, a line under it, and the actions beside it. */
+/** The head of a screen that stands alone: its name in large, and a line under it. */
 @Composable
-fun MainHead(
-    title: String,
-    modifier: Modifier = Modifier,
-    sub: String? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.Top,
+fun MainHead(title: String, modifier: Modifier = Modifier, sub: String? = null) {
+    Column(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = TypeScale.display, color = FieldTheme.textPrimary, modifier = Modifier.semantics { heading() })
-            if (!sub.isNullOrBlank()) Text(sub, style = TypeScale.meta, color = FieldTheme.textSecondary)
-        }
-        actions()
+        Text(title, style = TypeScale.display, color = FieldTheme.textPrimary, modifier = Modifier.semantics { heading() })
+        if (!sub.isNullOrBlank()) Text(sub, style = TypeScale.meta, color = FieldTheme.textSecondary)
     }
+}
+
+/** The blue field on top of a main screen: its name, the account, and what matters now. The page starts as a sheet over it. */
+@Composable
+fun SignHead(title: String, account: AccountEntry, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit = {}) {
+    Column(modifier.fillMaxWidth().background(FieldTheme.navy)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 20.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                style = TypeScale.display,
+                color = FieldTheme.onNavy,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            AccountButton(account)
+        }
+        content()
+        SheetEdge(Modifier.padding(top = 16.dp))
+    }
+}
+
+/** The rounded top edge of the page, where it covers the blue. */
+@Composable
+fun SheetEdge(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .background(FieldTheme.page, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+    )
 }
 
 /** Underlined tabs under a main screen's head. */
@@ -200,7 +224,7 @@ fun Segmented(
     }
 }
 
-/** A filter or a small choice. 40dp to the eye, 48dp to the finger. */
+/** A filter or a small choice. */
 @Composable
 fun YzChip(
     label: String,
@@ -211,36 +235,24 @@ fun YzChip(
     enabled: Boolean = true,
     icon: ImageVector? = null,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(if (selected) 24.dp else 16.dp)
     val ink = when {
         !enabled -> FieldTheme.textMuted
-        selected -> FieldTheme.accentOnSubtle
-        else -> FieldTheme.textSecondary
+        selected -> FieldTheme.textOnAccent
+        else -> FieldTheme.textPrimary
     }
-    Box(
+    Row(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .background(if (selected) FieldTheme.accent else FieldTheme.sunken)
+            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .padding(vertical = 4.dp)
-                .heightIn(min = 40.dp)
-                .background(if (selected) FieldTheme.accentSubtle else Color.Transparent, shape)
-                .border(1.dp, if (selected) FieldTheme.accent else FieldTheme.strong, shape)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (selected) {
-                Icon(YzIcons.Check, null, tint = ink, modifier = Modifier.size(16.dp))
-            } else if (icon != null) {
-                Icon(icon, null, tint = ink, modifier = Modifier.size(16.dp))
-            }
-            Text(label, style = if (selected) TypeScale.metaStrong else TypeScale.label, color = ink, maxLines = 1)
-        }
+        if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
+        Text(label, style = TypeScale.bodyStrong, color = ink, maxLines = 1)
     }
 }
 
@@ -261,13 +273,11 @@ fun ChipRow(modifier: Modifier = Modifier, edge: Int = 0, content: @Composable R
 /** The main action of a screen, always at the bottom and never scrolled away. */
 @Composable
 fun ActionDock(modifier: Modifier = Modifier, summary: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    val line = FieldTheme.hairline
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(FieldTheme.raised)
-            .drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (summary != null) Text(summary, style = TypeScale.meta, color = FieldTheme.textSecondary)
@@ -354,7 +364,7 @@ fun Snackbar(text: String, tone: StampTone, onDismiss: () -> Unit, modifier: Mod
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (failed) Icon(YzIcons.Alert, null, tint = FieldTheme.beacon, modifier = Modifier.size(20.dp))
+        if (failed) Icon(YzIcons.Alert, null, tint = FieldTheme.go, modifier = Modifier.size(20.dp))
         Text(text, style = TypeScale.meta, color = FieldTheme.page, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
         YzIconButton(YzIcons.Close, "סגירת ההודעה", onDismiss, tint = FieldTheme.page, size = 20)
     }
@@ -393,10 +403,10 @@ fun TopBanner(
 
 /** The three dots, and the actions behind them. [items] gets a function that closes the menu. */
 @Composable
-fun OverflowMenu(label: String, modifier: Modifier = Modifier, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+fun OverflowMenu(label: String, modifier: Modifier = Modifier, tint: Color = FieldTheme.textPrimary, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        YzIconButton(YzIcons.Dots, label, onClick = { open = true })
+        YzIconButton(YzIcons.Dots, label, onClick = { open = true }, tint = tint)
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },

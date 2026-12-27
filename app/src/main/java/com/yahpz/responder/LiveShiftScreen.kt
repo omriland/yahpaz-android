@@ -1,6 +1,5 @@
 package com.yahpz.responder
 
-import com.yahpz.domain.formatJerusalemTimeOfDay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,7 @@ import com.yahpz.domain.LIVE_SHIFT_ODOMETER_ACTION
 import com.yahpz.domain.LIVE_SHIFT_RETRY
 import com.yahpz.domain.LIVE_SHIFT_UNNAMED_CREW_MEMBER
 import com.yahpz.domain.LookupOption
+import com.yahpz.domain.ReportField
 import com.yahpz.domain.SHIFT_EVENT_CANCELLED_TOAST
 import com.yahpz.domain.SHIFT_EVENT_CANCEL_ACTION
 import com.yahpz.domain.SHIFT_EVENT_CANCEL_BLOCKED
@@ -49,6 +49,7 @@ import com.yahpz.domain.SHIFT_EVENT_DELETE_CANCEL
 import com.yahpz.domain.SHIFT_EVENT_DELETE_TITLE
 import com.yahpz.domain.SHIFT_EVENT_MENU_LABEL
 import com.yahpz.domain.SHIFT_KIND_LABELS
+import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftEventCancelControl
 import com.yahpz.domain.ShiftPhase
 import com.yahpz.domain.StampDescriptor
@@ -57,12 +58,15 @@ import com.yahpz.domain.canCreateShiftEvent
 import com.yahpz.domain.canDeleteShiftEvent
 import com.yahpz.domain.formatDate
 import com.yahpz.domain.formatDayHeading
+import com.yahpz.domain.formatJerusalemTimeOfDay
 import com.yahpz.domain.formatNumber
 import com.yahpz.domain.isShiftBornEventEmpty
 import com.yahpz.domain.liveShiftStamp
 import com.yahpz.domain.shiftClockLeftLabel
 import com.yahpz.domain.shiftEventCancelControl
 import com.yahpz.domain.shiftProgress
+import com.yahpz.domain.shiftReportGaps
+import com.yahpz.domain.shiftReportProgress
 import com.yahpz.domain.shiftTimeLeftLabel
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -82,9 +86,11 @@ data class LiveShiftEvent(
     val stamp: StampDescriptor,
     val cancelled: Boolean = false,
     val treatedCount: Int = 0,
+    /** What the shared report still misses, in form order. */
+    val gaps: List<ReportField> = emptyList(),
 )
 
-data class LiveShiftPerson(val name: String, val callsign: String?, val phone: String?, val isViewer: Boolean = false)
+data class LiveShiftPerson(val id: String?, val name: String, val callsign: String?, val phone: String?, val isViewer: Boolean = false)
 
 data class LiveShiftState(
     val shift: ShiftListItem,
@@ -105,6 +111,9 @@ class LiveShiftActions(
     val cancelEvent: suspend (String) -> String?,
     val openOdometer: () -> Unit,
     val showError: (String) -> Unit = {},
+    /** Asks only for what one event's report still misses. */
+    val fillEvent: (ReportFillRequest) -> Unit = {},
+    val openPerson: (userId: String) -> Unit = {},
 )
 
 private sealed interface LiveShiftLoad {
@@ -128,6 +137,10 @@ private fun ShiftBornEvent.toLiveShiftEvent(roadNames: Map<String, String>) = Li
     stamp = stamp,
     cancelled = isCancelled,
     treatedCount = treated.size,
+    gaps = shiftReportGaps(
+        ShiftBornFillDraft(roadId = roadId.orEmpty(), location = location.orEmpty(), treatmentDetail = treatmentDetail.orEmpty()),
+        isCancelled,
+    ).keys.toList(),
 )
 
 private fun ShiftListItem.liveShiftState(now: Instant, ui: AppUiState): LiveShiftState {
@@ -140,6 +153,7 @@ private fun ShiftListItem.liveShiftState(now: Instant, ui: AppUiState): LiveShif
         events = bornEvents.map { it.toLiveShiftEvent(roadNames) }.sortedByDescending { it.openedAt },
         crew = responders.map { person ->
             LiveShiftPerson(
+                id = person.responderId,
                 name = person.profile?.fullName?.takeIf { it.isNotBlank() } ?: LIVE_SHIFT_UNNAMED_CREW_MEMBER,
                 callsign = person.profile?.callsign?.takeIf { it.isNotBlank() },
                 phone = phones[person.responderId],
@@ -158,6 +172,8 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
     val now = rememberMinuteClock()
     var newEventOpen by remember(shiftId) { mutableStateOf(false) }
     var odometerOpen by remember(shiftId) { mutableStateOf(false) }
+    var filling by remember(shiftId) { mutableStateOf<ReportFillRequest?>(null) }
+    var person by remember(shiftId) { mutableStateOf<UnitContact?>(null) }
 
     suspend fun reload() {
         load = try {
@@ -206,6 +222,8 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
                     cancelEvent = { eventId -> cancelLiveShiftEvent(eventId, app) { reload() } },
                     openOdometer = { odometerOpen = true },
                     showError = { app.showToast(it, StampTone.PENDING) },
+                    fillEvent = { filling = it },
+                    openPerson = { id -> person = ui.contacts.firstOrNull { it.id == id } },
                 ),
             )
         }
@@ -221,6 +239,18 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
             onDismiss = { newEventOpen = false },
         )
     }
+    filling?.let { request ->
+        ReportFillSheet(
+            request = request,
+            ui = ui,
+            actions = remember(app) { ReportFillActions.of(app) },
+            onDismiss = {
+                filling = null
+                scope.launch { reload() }
+            },
+        )
+    }
+    person?.let { ContactCard(it, it.id == ui.userId, ui.canManageUnit, app::showToast, onDismiss = { person = null }) }
     if (odometerOpen && ready != null) {
         ShiftOdometerSheet(
             shift = ready,
@@ -311,8 +341,8 @@ fun LiveShiftContent(state: LiveShiftState, actions: LiveShiftActions) {
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 if (state.phase == ShiftPhase.ACTIVE) RunningShiftBoard(state, actions.openOdometer) else ShiftRecordBoard(state, actions.openOdometer)
-                ShiftEvents(state, actions.openEvent, onAsk = { pendingChange = it })
-                ShiftCrew(state, actions.showError)
+                ShiftEvents(state, actions, onAsk = { pendingChange = it })
+                ShiftCrew(state, actions)
             }
             if (canCreateShiftEvent(state.shift.crewWindow, state.now)) {
                 ActionDock { PrimaryButton(LIVE_SHIFT_NEW_EVENT_ACTION, actions.openNewEvent, icon = YzIcons.Plus, large = true) }
@@ -356,7 +386,7 @@ private fun RunningShiftBoard(state: LiveShiftState, onOdometer: () -> Unit) {
         Meter(
             shiftProgress(window.startsAt, window.endsAt, state.now),
             track = FieldTheme.onNavy.copy(alpha = 0.2f),
-            fill = FieldTheme.beacon,
+            fill = FieldTheme.go,
         )
         Text(shiftClockLeftLabel(window.endsAt, state.now), style = TypeScale.meta, color = FieldTheme.onNavyMuted)
         HorizontalDivider(color = FieldTheme.onNavy.copy(alpha = 0.2f))
@@ -381,8 +411,9 @@ private fun odometerLine(shift: ShiftListItem): String {
 private fun ShiftRecordBoard(state: LiveShiftState, onOdometer: () -> Unit) {
     val shift = state.shift
     RecordHead(
-        title = SHIFT_KIND_LABELS[shift.shiftKind] ?: shift.shiftKind,
-        meta = listOfNotNull(formatDayHeading(shift.shiftDate), shift.hoursLabel()).joinToString(" · "),
+        // The bar above already names the shift.
+        title = shift.hoursLabel() ?: "בלי שעות",
+        meta = formatDayHeading(shift.shiftDate),
         stamp = liveShiftStamp(state.phase, shift.logStatus(state.now)),
     )
     if (shift.crewWindow.isReopened(state.now)) {
@@ -397,7 +428,7 @@ private fun ShiftRecordBoard(state: LiveShiftState, onOdometer: () -> Unit) {
 }
 
 @Composable
-private fun ShiftEvents(state: LiveShiftState, onOpenEvent: (String) -> Unit, onAsk: (ShiftEventChange) -> Unit) {
+private fun ShiftEvents(state: LiveShiftState, actions: LiveShiftActions, onAsk: (ShiftEventChange) -> Unit) {
     val window = state.shift.crewWindow
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHead("אירועי המשמרת", count = state.events.size)
@@ -408,7 +439,9 @@ private fun ShiftEvents(state: LiveShiftState, onOpenEvent: (String) -> Unit, on
                     event = event,
                     mayDelete = canDeleteShiftEvent(state.canManage, window, event.empty, event.done, state.now),
                     cancelControl = shiftEventCancelControl(event.cancelled, event.treatedCount, window.isEventWindowOpen(state.now)),
-                    onOpen = { onOpenEvent(event.id) },
+                    mayWrite = state.canManage || window.isEventWindowOpen(state.now) || !window.hasHours,
+                    onOpen = { actions.openEvent(event.id) },
+                    onFill = { actions.fillEvent(ReportFillRequest(event.id, shiftBorn = true, asked = it)) },
                     onAsk = { kind -> onAsk(ShiftEventChange(event.id, kind)) },
                 )
             }
@@ -421,19 +454,31 @@ private fun ShiftEventRow(
     event: LiveShiftEvent,
     mayDelete: Boolean,
     cancelControl: ShiftEventCancelControl,
+    mayWrite: Boolean,
     onOpen: () -> Unit,
+    onFill: (List<ReportField>) -> Unit,
     onAsk: (ShiftEventChangeKind) -> Unit,
 ) {
     val hasMenu = mayDelete || cancelControl != ShiftEventCancelControl.HIDDEN
-    val place = listOfNotNull(event.roadName?.let(::roadLabel), event.location).joinToString(" · ")
-    RecordRow(
+    val progress = shiftReportProgress(event.gaps)
+    val closed = event.cancelled || (event.done && event.gaps.isEmpty())
+    WorkItem(
         title = event.typeName.ifEmpty { "אירוע" },
-        meta = place.ifEmpty { "עוד בלי כביש ובלי מיקום" },
-        onClick = onOpen,
-        topAligned = true,
-        leading = { DateColumn(event.openedAt?.let(::formatJerusalemTimeOfDay) ?: "—", "נפתח") },
-        trailing = if (hasMenu) ({ ShiftEventMenu(mayDelete, cancelControl, onAsk) }) else null,
-        below = { StampChip(event.stamp) },
+        lines = listOf(listOfNotNull(event.openedAt?.let(::formatJerusalemTimeOfDay), event.location ?: "בלי מיקום").joinToString(" · ")),
+        statuses = listOf(
+            when {
+                event.cancelled -> WorkStatus("בוטל")
+                closed -> WorkStatus("הושלם", StatusTone.DONE, YzIcons.Check)
+                else -> WorkStatus(progress.line, StatusTone.DUE, YzIcons.Alert)
+            },
+        ),
+        onOpen = onOpen,
+        leading = { RoadSign(event.roadName) },
+        action = WorkAction(progress.actionLabel, progress.actionName) {
+            if (progress.asked.isEmpty()) onOpen() else onFill(progress.asked)
+        }.takeIf { !closed && mayWrite },
+        menu = if (hasMenu) ({ ShiftEventMenu(mayDelete, cancelControl, onAsk) }) else null,
+        inset = false,
     )
 }
 
@@ -459,7 +504,7 @@ private fun ShiftEventMenu(mayDelete: Boolean, cancelControl: ShiftEventCancelCo
 }
 
 @Composable
-private fun ShiftCrew(state: LiveShiftState, onError: (String) -> Unit) {
+private fun ShiftCrew(state: LiveShiftState, actions: LiveShiftActions) {
     val lead = state.shift.shiftLead
     val crew = state.crew.filterNot { it.callsign != null && it.callsign == lead?.callsign }
     val leadInCrew = state.crew.firstOrNull { it.callsign != null && it.callsign == lead?.callsign }
@@ -467,20 +512,21 @@ private fun ShiftCrew(state: LiveShiftState, onError: (String) -> Unit) {
         SectionHead("הצוות", count = crew.size + if (lead?.display != null) 1 else 0)
         RecordGroup {
             lead?.takeIf { it.display != null }?.let {
-                val person = leadInCrew ?: LiveShiftPerson(it.fullName.orEmpty(), it.callsign, phone = null)
-                CrewRow(person, role = "אחמ״ש המשמרת", onError)
+                val person = leadInCrew ?: LiveShiftPerson(id = null, it.fullName.orEmpty(), it.callsign, phone = null)
+                CrewRow(person, role = "אחמ״ש המשמרת", actions)
             }
-            crew.forEach { CrewRow(it, role = null, onError) }
+            crew.forEach { CrewRow(it, role = null, actions) }
         }
     }
 }
 
 @Composable
-private fun CrewRow(person: LiveShiftPerson, role: String?, onError: (String) -> Unit) = RecordRow(
+private fun CrewRow(person: LiveShiftPerson, role: String?, actions: LiveShiftActions) = RecordRow(
     title = if (person.isViewer) "${person.name} (הפרופיל שלי)" else person.name,
     meta = listOfNotNull(role, person.callsign?.let { "או״ק $it" }).joinToString(" · "),
+    onClick = person.id?.let { { actions.openPerson(it) } },
     leading = { Avatar(person.name) },
-    trailing = if (person.isViewer) null else ({ CallButton(person.name, person.phone, onError) }),
+    trailing = if (person.isViewer) null else ({ CallButton(person.name, person.phone, actions.showError) }),
 )
 
 @Composable

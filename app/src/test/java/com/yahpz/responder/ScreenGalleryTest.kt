@@ -1,9 +1,14 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.LeadGap
+import com.yahpz.domain.LeadGapField
+import com.yahpz.domain.ReportField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -67,6 +72,7 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
     private val app = AppModel()
     private val volunteer = GalleryFixtures.volunteer()
     private val lead = GalleryFixtures.lead()
+    private val volunteerAsLead = volunteer.copy(roles = listOf("shift_lead", "responder"), actualRoles = listOf("shift_lead", "responder"))
 
     private fun shoot(name: String, content: @Composable () -> Unit) {
         compose.setContent {
@@ -101,10 +107,14 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     @Test fun contacts() = shootMain("07-contacts", volunteer.copy(tab = AppTab.CONTACTS))
 
-    @Test fun more() = shootMain("08-more", lead.copy(tab = AppTab.MORE))
+    @Test fun accountMenu() = shoot("08-account-menu") {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            AccountRows(lead, AccountActions({}, {}, {}, {}, {}, {}, {}))
+        }
+    }
 
     @Test fun profile() =
-        shootMain("09-profile", volunteer.copy(tab = AppTab.MORE, toolsDestination = ToolsDestination.PROFILE))
+        shootMain("09-profile", volunteer.copy(toolsDestination = ToolsDestination.PROFILE))
 
     // ---------- records ----------
 
@@ -125,6 +135,37 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     @Test fun liveShift() = shootPage("13-live-shift", "משמרת בוקר") {
         LiveShiftContent(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions())
+    }
+
+    @Test fun leadDocumentation() = shootMain("14-lead-documentation", volunteerAsLead.copy(tab = AppTab.INBOX))
+
+    @Test fun allDocumented() = shootMain("15-all-documented", volunteer.copy(events = volunteer.events.filter { it.id.startsWith("mine-o").not() && it.id != "mine-draft" }))
+
+    // ---------- drawers ----------
+
+    @Test fun fillKm() = shoot("50-fill-km") {
+        LeadFillSheet(LeadFillRequest("e1", listOf(LeadGap(LeadGapField.KM, "yael", "יעל מזרחי"))), lead, GalleryFixtures.leadFill, {})
+    }
+
+    @Test fun fillEndTime() = shoot("51-fill-end-time") {
+        LeadFillSheet(LeadFillRequest("e1", listOf(LeadGap(LeadGapField.END_TIME))), lead, GalleryFixtures.leadFill, {})
+    }
+
+    @Test fun fillSeveral() = shoot("52-fill-several") {
+        val asked = listOf(LeadGapField.EVENT_TYPE, LeadGapField.ROAD, LeadGapField.POLICE_EVENT_ID, LeadGapField.RESPONDERS).map { LeadGap(it) }
+        LeadFillSheet(LeadFillRequest("e1", asked), lead, GalleryFixtures.leadFill, {})
+    }
+
+    @Test fun assign() = shoot("53-assign") { LeadFillSheet(LeadFillRequest("e1"), lead, GalleryFixtures.leadFill, {}) }
+
+    @Test fun finishReport() = shoot("54-finish-report") {
+        ReportFillSheet(ReportFillRequest("mine-draft", false, listOf(ReportField.ODOMETER_END)), volunteer, GalleryFixtures.reportActions, {})
+    }
+
+    @Test fun contactCard() = shoot("55-contact-card") {
+        ContactCard(volunteer.contacts.first(), isViewer = false, showsAddress = true, { _, _ -> }, {}) {
+            listOf(ContactAddress("כתובת, בית", "הרצל 10, תל אביב"))
+        }
     }
 
     // ---------- forms ----------

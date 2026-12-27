@@ -19,6 +19,9 @@ fun ShiftDate(shiftDate: String, below: String = shiftDayName(shiftDate)) = Date
 
 private const val DAY_AND_MONTH = 5
 
+/** "היום · 26.12". */
+internal fun shiftDayAndDate(shiftDate: String): String = "${shiftDayName(shiftDate)} · ${formatDate(shiftDate).take(DAY_AND_MONTH)}"
+
 internal fun shiftDayName(shiftDate: String, today: LocalDate = israelTodayDate()): String {
     if (shiftDate.take(10) == today.toString()) return "היום"
     val letter = hebrewWeekdayLetter(shiftDate)

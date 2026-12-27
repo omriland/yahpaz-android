@@ -1,6 +1,5 @@
 package com.yahpz.responder
 
-import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -10,19 +9,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AdaptiveLayout
-import com.yahpz.domain.MainDestination
-import com.yahpz.domain.NavigationStyle
-import com.yahpz.domain.destinationViews
-import com.yahpz.domain.hebrewLongDate
-import com.yahpz.domain.israelTodayDate
-import com.yahpz.domain.mainDestinations
+import com.yahpz.domain.mainPlaces
 import java.time.Instant
 
 /** Forms cover whatever they were opened from; every other tool sits under an open event. */
@@ -33,10 +30,18 @@ private val FORM_DESTINATIONS = setOf(
     ToolsDestination.EDIT_SHIFT,
 )
 
-private val EVENT_TABS = setOf(AppTab.INBOX, AppTab.UNIT_EVENTS)
+private val EVENT_TABS = setOf(AppTab.TODAY, AppTab.INBOX, AppTab.UNIT_EVENTS)
+
+/** Opened from the account menu, so they have a way back and stand over the bar. */
 private val SHIFT_TABS = setOf(AppTab.SHIFTS, AppTab.UNIT_SHIFTS)
 
-private enum class MoreDialog { VIEW_AS_USER, VIEW_AS_ROLE, FEEDBACK }
+private enum class AccountDialog { MENU, VIEW_AS_USER, VIEW_AS_ROLE, FEEDBACK }
+
+/** Where a person of these roles lands, and where back leads. */
+internal fun frontTab(roles: List<String>): AppTab =
+    mainPlaces(roles).firstNotNullOfOrNull { appTabForMobileView(it.view) } ?: AppTab.TODAY
+
+private fun shownTab(ui: AppUiState): AppTab = ui.tab.takeIf { it in allowedTabs(ui.roles) } ?: frontTab(ui.roles)
 
 /** The one screen that covers the tabs now. Null while a tab itself is on show. */
 private sealed interface PushedScreen {
@@ -55,80 +60,59 @@ private fun pushedScreen(ui: AppUiState, tab: AppTab, listDetail: Boolean): Push
     return tool
 }
 
+/** Whether a main screen with its blue head is under the status bar, so the icons there must be light. */
+internal fun AppUiState.showsBlueHead(listDetail: Boolean): Boolean {
+    val covered = !isSignedIn || mustChangePassword || fillEventId != null || trackToken != null || privacyOpen
+    if (covered || impersonating || previewRole != null || sessionOffline) return false
+    val tab = shownTab(this)
+    return when (pushedScreen(this, tab, listDetail)) {
+        null -> tab !in SHIFT_TABS
+        is PushedScreen.Event -> true
+        else -> false
+    }
+}
+
 /** The tabs, the navigation around them, and the screens that open over them. */
 @Composable
 fun MainScreens(app: AppModel, ui: AppUiState) {
     val layout = currentAdaptiveLayout()
-    val onRail = layout.navigation == NavigationStyle.RAIL
-    val allowed = remember(ui.roles) { allowedTabs(ui.roles) }
-    val tab = ui.tab.takeIf { it in allowed } ?: AppTab.TODAY
+    val tab = shownTab(ui)
     val now = rememberMinuteClock()
     val pushed = pushedScreen(ui, tab, layout.listDetail)
-    val profile = ProfileEntry(ui.profile?.fullName.orEmpty(), onOpen = { app.setToolsDestination(ToolsDestination.PROFILE) })
-    var dialog by remember { mutableStateOf<MoreDialog?>(null) }
-    val create = createAction(app, tab).takeIf { pushed == null }
-
-    val shiftOnScreen = pushed is PushedScreen.LiveShift || (layout.listDetail && tab in SHIFT_TABS && ui.liveShiftScreenId != null)
-    val onShift = onShiftNotice(
-        shift = ui.currentShift,
-        now = now,
-        onShiftScreen = shiftOnScreen && ui.liveShiftScreenId == ui.currentShift?.id,
-        onOpen = { app.openLiveShift() },
-        // On a phone, today already opens with the shift itself.
-    )?.takeIf { onRail || tab != AppTab.TODAY }
+    // A list keeps its place and its filter while something is open over it.
+    val places = rememberSaveableStateHolder()
+    var dialog by remember { mutableStateOf<AccountDialog?>(null) }
+    val account = AccountEntry(ui.profile?.fullName.orEmpty(), onOpen = { dialog = AccountDialog.MENU })
+    val onShift = onShiftNotice(ui.currentShift, now, onShiftScreen = false, onOpen = { app.openLiveShift() })
 
     MainNavigation(
         layout = layout,
-        destinations = remember(ui.roles, onRail) { mainDestinations(ui.roles, onRail) },
-        selected = selectedDestination(ui, tab, onRail),
-        onSelect = { app.openDestination(it) },
-        profile = profile,
-        onShift = onShift,
-        // Beside an open item the button belongs to the list, not to the item.
-        create = create.takeUnless { layout.listDetail },
-        pushed = pushed != null,
+        places = MainPlaces(
+            places = remember(ui.roles) { mainPlaces(ui.roles) },
+            selected = mainPlaces(ui.roles).firstOrNull { appTabForMobileView(it.view) == tab }?.view,
+            waiting = if (ui.canManageUnit) mapOf("mine" to waitingReports(ui).size) else emptyMap(),
+        ),
+        onSelect = { view -> appTabForMobileView(view)?.let(app::setTab) },
+        create = CreateAction(NEW_EVENT_TITLE) { app.setToolsDestination(ToolsDestination.NEW_EVENT) }.takeIf { ui.canManageUnit },
+        pushed = pushed != null || tab in SHIFT_TABS,
+        pushedOnSign = pushed is PushedScreen.Event,
     ) {
         if (pushed != null) {
             PushedBody(app, ui, pushed)
         } else {
+            BackHandler(enabled = tab in SHIFT_TABS) { app.setTab(frontTab(ui.roles)) }
             Crossfade(
                 targetState = tab,
                 animationSpec = tween(if (rememberReducedMotion()) 0 else 200),
                 label = "main-tab",
             ) { shown ->
-                TabWithDetail(app, ui, shown, layout, create) {
-                    TabBody(app, ui, shown, now, profile.takeUnless { onRail }) { dialog = it }
+                places.SaveableStateProvider(shown.name) {
+                    TabWithDetail(app, ui, shown, layout) { TabBody(app, ui, shown, now, account, onShift) }
                 }
             }
         }
     }
-    MoreDialogs(app, ui, dialog, onClose = { dialog = null })
-}
-
-private fun createAction(app: AppModel, tab: AppTab): CreateAction? = when (tab) {
-    AppTab.UNIT_EVENTS -> CreateAction(NEW_EVENT_TITLE) { app.setToolsDestination(ToolsDestination.NEW_EVENT) }
-    AppTab.UNIT_SHIFTS -> CreateAction(NEW_SHIFT_TITLE) { app.setToolsDestination(ToolsDestination.NEW_SHIFT) }
-    else -> null
-}
-
-private fun selectedDestination(ui: AppUiState, tab: AppTab, onRail: Boolean): MainDestination? = when {
-    onRail && ui.toolsDestination == ToolsDestination.COCKPIT -> MainDestination.COCKPIT
-    onRail && ui.toolsDestination == ToolsDestination.MAP -> MainDestination.MAP
-    else -> MainDestination.entries.firstOrNull { destination -> destination.views.any { appTabForMobileView(it) == tab } }
-}
-
-/** A destination with two lists opens the person's own one. */
-private fun AppModel.openDestination(destination: MainDestination) {
-    when (destination) {
-        MainDestination.COCKPIT -> openTool(ToolsDestination.COCKPIT)
-        MainDestination.MAP -> openTool(ToolsDestination.MAP)
-        else -> destination.views.firstNotNullOfOrNull(::appTabForMobileView)?.let(::setTab)
-    }
-}
-
-private fun AppModel.openTool(destination: ToolsDestination) {
-    setTab(AppTab.MORE)
-    setToolsDestination(destination)
+    AccountDialogs(app, ui, dialog, onShow = { dialog = it })
 }
 
 /** On a wide screen, the events and shifts lists keep their open item beside them. */
@@ -138,7 +122,6 @@ private fun TabWithDetail(
     ui: AppUiState,
     tab: AppTab,
     layout: AdaptiveLayout,
-    create: CreateAction?,
     list: @Composable () -> Unit,
 ) {
     val eventId = ui.openEventId
@@ -148,24 +131,27 @@ private fun TabWithDetail(
             layout = layout,
             detailPane = eventId?.let { id -> { EventDetailScreen(id, ui, rememberEventActions(app), besideList = true) } },
             onCloseDetail = app::closeEvent,
-            list = { ListWithCreate(layout, create, list) },
+            list = list,
         )
         in SHIFT_TABS -> ListDetailLayout(
             layout = layout,
             detailPane = shiftId?.let { id -> { LiveShiftScreen(id, app, ui, onBack = app::closeLiveShift, besideList = true) } },
             onCloseDetail = app::closeLiveShift,
-            list = { ListWithCreate(layout, create, list) },
+            list = { ShiftsWithCreate(app, tab, list) },
         )
         else -> list()
     }
 }
 
 @Composable
-private fun ListWithCreate(layout: AdaptiveLayout, create: CreateAction?, list: @Composable () -> Unit) {
-    if (!layout.listDetail || create == null) return list()
+private fun ShiftsWithCreate(app: AppModel, tab: AppTab, list: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         list()
-        PrimaryCreateFab(create.label, Modifier.align(Alignment.BottomEnd).padding(16.dp), create.onClick)
+        if (tab == AppTab.UNIT_SHIFTS) {
+            PrimaryCreateFab(NEW_SHIFT_TITLE, Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                app.setToolsDestination(ToolsDestination.NEW_SHIFT)
+            }
+        }
     }
 }
 
@@ -180,48 +166,60 @@ private fun TabBody(
     ui: AppUiState,
     tab: AppTab,
     now: Instant,
-    profile: ProfileEntry?,
-    onDialog: (MoreDialog) -> Unit,
+    account: AccountEntry,
+    onShift: OnShiftNotice?,
 ) {
-    val context = LocalContext.current
-    val header: @Composable () -> Unit = { TabHead(app, ui, tab, profile) }
+    val head: PageHead = { below -> TabHead(ui, tab, account, onShift, below) }
     when (tab) {
-        AppTab.TODAY -> TodayScreen(app, ui, now, header)
-        AppTab.INBOX -> InboxScreen(app, ui, header)
-        AppTab.UNIT_EVENTS -> UnitEventsScreen(app, ui, header)
-        AppTab.SHIFTS -> MyShiftsScreen(app, ui, now, header)
-        AppTab.UNIT_SHIFTS -> UnitShiftsScreen(app, ui, now, header)
-        AppTab.CONTACTS -> ContactsScreen(app, ui, header)
-        AppTab.MORE -> MoreScreen(
-            ui = ui,
-            actions = MoreActions(
-                open = app::setToolsDestination,
-                feedback = { onDialog(MoreDialog.FEEDBACK) },
-                support = { openSupportWhatsapp(context) },
-                viewAsUser = { onDialog(MoreDialog.VIEW_AS_USER) },
-                viewAsRole = { onDialog(MoreDialog.VIEW_AS_ROLE) },
-                privacy = app::openPrivacy,
-            ),
-            header = header,
-        )
+        AppTab.TODAY -> HomeScreen(app, ui, now, head)
+        AppTab.INBOX -> if (ui.canManageUnit) LeadDocumentation(app, ui, now, head) else OwnEventsScreen(app, ui, head)
+        AppTab.UNIT_EVENTS -> UnitEventsScreen(app, ui, now, head)
+        AppTab.SHIFTS -> MyShiftsScreen(app, ui, now) { ShiftsHead(app, ui, tab) }
+        AppTab.UNIT_SHIFTS -> UnitShiftsScreen(app, ui, now) { ShiftsHead(app, ui, tab) }
+        AppTab.CONTACTS -> ContactsScreen(app, ui, head)
+    }
+}
+
+/** A shift lead's own reports, with the finished ones one step behind them. */
+@Composable
+private fun LeadDocumentation(app: AppModel, ui: AppUiState, now: Instant, head: PageHead) {
+    var showsDocumented by rememberSaveable { mutableStateOf(false) }
+    if (showsDocumented) {
+        DocumentedEventsScreen(app, ui, onBack = { showsDocumented = false })
+    } else {
+        HomeScreen(app, ui, now, head, onDocumented = { showsDocumented = true })
+    }
+}
+
+/** The place's name, the account, and the running shift. */
+@Composable
+private fun TabHead(
+    ui: AppUiState,
+    tab: AppTab,
+    account: AccountEntry,
+    onShift: OnShiftNotice?,
+    below: @Composable () -> Unit,
+) {
+    val place = mainPlaces(ui.roles).firstOrNull { appTabForMobileView(it.view) == tab }
+    SignHead(place?.label.orEmpty(), account) {
+        if (onShift != null && tab != AppTab.CONTACTS) {
+            OnShiftBar(onShift, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
+        }
+        below()
     }
 }
 
 private const val OWN_LIST_LABEL = "שלי"
 private const val UNIT_LIST_LABEL = "היחידה"
 
-/** The tab's name, the way to the profile, and for events and shifts the choice between own and unit. */
+/** The way back, and for whoever manages the unit the choice between own shifts and all of them. */
 @Composable
-private fun TabHead(app: AppModel, ui: AppUiState, tab: AppTab, profile: ProfileEntry?) {
-    val destination = MainDestination.entries.first { destination -> destination.views.any { appTabForMobileView(it) == tab } }
-    val lists = destinationViews(destination, ui.roles).mapNotNull(::appTabForMobileView)
-    MainHead(
-        title = destination.label,
-        sub = if (tab == AppTab.TODAY) hebrewLongDate(israelTodayDate()) else null,
-        actions = { if (profile != null) ProfileButton(profile) },
-    )
-    if (lists.size > 1) {
-        UnderlineTabs(listOf(OWN_LIST_LABEL, UNIT_LIST_LABEL), lists.indexOf(tab), onSelect = { app.setTab(lists[it]) })
+private fun ShiftsHead(app: AppModel, ui: AppUiState, tab: AppTab) {
+    ScreenBar("משמרות", onBack = { app.setTab(frontTab(ui.roles)) })
+    if (!ui.canManageUnit) return
+    ChipRow(edge = 20) {
+        YzChip(OWN_LIST_LABEL, tab == AppTab.SHIFTS, { app.setTab(AppTab.SHIFTS) })
+        YzChip(UNIT_LIST_LABEL, tab == AppTab.UNIT_SHIFTS, { app.setTab(AppTab.UNIT_SHIFTS) })
     }
 }
 
@@ -232,7 +230,8 @@ private fun PushedBody(app: AppModel, ui: AppUiState, pushed: PushedScreen) {
     when (pushed) {
         is PushedScreen.Event -> {
             BackHandler(onBack = app::closeEvent)
-            AdaptiveContentFrame(currentAdaptiveLayout()) { EventDetailScreen(pushed.id, ui, rememberEventActions(app)) }
+            // Its blue head runs edge to edge, so the page takes the full width like the list does.
+            EventDetailScreen(pushed.id, ui, rememberEventActions(app))
         }
         is PushedScreen.LiveShift -> {
             BackHandler(onBack = app::closeLiveShift)
@@ -272,21 +271,40 @@ private fun ToolBody(app: AppModel, ui: AppUiState, destination: ToolsDestinatio
 }
 
 @Composable
-private fun MoreDialogs(app: AppModel, ui: AppUiState, dialog: MoreDialog?, onClose: () -> Unit) {
+private fun AccountDialogs(app: AppModel, ui: AppUiState, dialog: AccountDialog?, onShow: (AccountDialog?) -> Unit) {
+    val context = LocalContext.current
+    val close = { onShow(null) }
+    fun leaving(action: () -> Unit): () -> Unit = {
+        close()
+        action()
+    }
     when (dialog) {
         null -> {}
-        MoreDialog.VIEW_AS_ROLE -> RolePreviewSheet(
-            onClose = onClose,
+        AccountDialog.MENU -> AccountSheet(
+            ui = ui,
+            actions = AccountActions(
+                openTool = { tool -> leaving { app.setToolsDestination(tool) }() },
+                openShifts = leaving { app.setTab(AppTab.SHIFTS) },
+                feedback = { onShow(AccountDialog.FEEDBACK) },
+                support = leaving { openSupportWhatsapp(context) },
+                viewAsUser = { onShow(AccountDialog.VIEW_AS_USER) },
+                viewAsRole = { onShow(AccountDialog.VIEW_AS_ROLE) },
+                privacy = leaving(app::openPrivacy),
+            ),
+            onDismiss = close,
+        )
+        AccountDialog.VIEW_AS_ROLE -> RolePreviewSheet(
+            onClose = close,
             onPick = { role ->
-                onClose()
+                close()
                 app.startRolePreview(role)
             },
         )
-        MoreDialog.VIEW_AS_USER -> ui.userId?.let { actorId ->
-            ImpersonationSheet(actorUserId = actorId, onClose = onClose, onConfirm = app::startImpersonation)
+        AccountDialog.VIEW_AS_USER -> ui.userId?.let { actorId ->
+            ImpersonationSheet(actorUserId = actorId, onClose = close, onConfirm = app::startImpersonation)
         }
-        MoreDialog.FEEDBACK -> FeedbackSheet(
-            onDismiss = onClose,
+        AccountDialog.FEEDBACK -> FeedbackSheet(
+            onDismiss = close,
             onSubmit = { kind, body, audio, mime, attachments ->
                 app.submitUserFeedback(kind, body, feedbackPagePathForUi(ui), audio, mime, attachments)
             },

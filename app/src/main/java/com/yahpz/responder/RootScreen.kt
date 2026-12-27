@@ -5,14 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -49,7 +47,7 @@ fun RootScreen(
                     .weight(1f)
                     .fillMaxSize()
                     // The banner already sits under the status bar; the screen below must not leave that room again.
-                    .then(if (bannerShown) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
+                    .then(if (bannerShown) Modifier.consumeWindowInsets(topRoom) else Modifier),
             ) {
                 CurrentScreen(app, ui, onPlayUpdate)
                 val ready = ui.isSignedIn && ui.forceUpdate == null && !ui.mustChangePassword
@@ -93,10 +91,10 @@ private fun TopBanners(app: AppModel, ui: AppUiState): Boolean {
     if (!ui.isSignedIn || ui.forceUpdate != null) return false
     val viewAs = viewAsBanner(app, ui)
     if (viewAs != null) {
-        TopBanner(viewAs.text, viewAs.stopLabel, viewAs.onStop, Modifier.statusBarsPadding(), YzIcons.Eye, navy = true)
+        TopBanner(viewAs.text, viewAs.stopLabel, viewAs.onStop, Modifier.windowInsetsPadding(topRoom), YzIcons.Eye, navy = true)
     }
     if (ui.sessionOffline) {
-        val room = if (viewAs == null) Modifier.statusBarsPadding() else Modifier
+        val room = if (viewAs == null) Modifier.windowInsetsPadding(topRoom) else Modifier
         TopBanner(OFFLINE_RETRY_BANNER, OFFLINE_RETRY_ACTION, app::retrySession, room, YzIcons.Offline)
     }
     return viewAs != null || ui.sessionOffline

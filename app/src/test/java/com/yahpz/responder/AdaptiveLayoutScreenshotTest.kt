@@ -1,10 +1,10 @@
 package com.yahpz.responder
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.background
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,11 +25,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.yahpz.domain.MOBILE_MORE_LABEL
-import com.yahpz.domain.MainDestination
 import com.yahpz.domain.NavigationStyle
 import com.yahpz.domain.adaptiveLayoutFor
-import com.yahpz.domain.mainDestinations
+import com.yahpz.domain.mainPlaces
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -71,7 +69,7 @@ class PhoneLayoutScreenshotTest {
     fun aPhoneDrawsTheListAlone() {
         compose.setContent { YahpazTheme { EventsFixture() } }
         compose.waitForIdle()
-        compose.onNodeWithText("מחלף לטרון", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("מחלף שורק", substring = true).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(DETAIL_PANE_TAG).assertDoesNotExist()
     }
@@ -111,14 +109,14 @@ class FoldLayoutScreenshotTest {
         compose.setContent { YahpazTheme { EventsFixture() } }
         compose.waitForIdle()
         compose.onNodeWithTag(DETAIL_PANE_TAG).assertDoesNotExist()
-        compose.onNodeWithText("מחלף לטרון", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("מחלף שורק", substring = true).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(DETAIL_PANE_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LIST_PANE_TAG).assertIsDisplayed()
         compose.onNodeWithTag(EVENT_DETAIL_TAG).assertIsDisplayed()
         val list = compose.onNodeWithTag(LIST_PANE_TAG).getUnclippedBoundsInRoot()
         val detail = compose.onNodeWithTag(DETAIL_PANE_TAG).getUnclippedBoundsInRoot()
-        assertEquals(360f, list.width.value, 8f)
+        assertEquals(380f, list.width.value, 8f)
         assertPanesSideBySide(list.left.value, list.right.value, detail.left.value, detail.right.value)
         compose.onRoot().captureRoboImage("$LAYOUT_OUT/fold-events-detail.png")
     }
@@ -138,7 +136,7 @@ class FoldLayoutScreenshotTest {
 
 private const val LAYOUT_OUT = "build/outputs/roborazzi"
 private const val CAPPED_CONTENT_TAG = "capped-content"
-private val MAIN_TAB_LABELS = listOf("היום", "אירועים", "משמרות", "אנשי קשר", MOBILE_MORE_LABEL)
+private val MAIN_TAB_LABELS = listOf("אירועים", "התיעוד שלי", "אנשי קשר")
 
 private fun assertPanesSideBySide(listLeft: Float, listRight: Float, detailLeft: Float, detailRight: Float) {
     val detailBeforeList = detailRight <= listLeft + 1f
@@ -171,12 +169,9 @@ private fun NavigationFixture() {
     val layout = currentLayout()
     MainNavigation(
         layout = layout,
-        destinations = mainDestinations(listOf("responder"), onRail = layout.navigation == NavigationStyle.RAIL),
-        selected = MainDestination.EVENTS,
+        places = MainPlaces(mainPlaces(listOf("shift_lead")), selected = "events", waiting = mapOf("mine" to 2)),
         onSelect = {},
-        profile = ProfileEntry("עמרי לנדמן", onOpen = {}),
-        onShift = null,
-        create = null,
+        create = CreateAction("אירוע חדש", onClick = {}),
     ) {
         Box(Modifier.fillMaxSize().background(FieldTheme.page)) { Text("תוכן") }
     }

@@ -24,7 +24,7 @@ private const val TWO_PANE_MIN_HEIGHT_DP = 480
 
 const val CONTENT_MAX_WIDTH_DP = 600
 const val SHEET_MAX_WIDTH_DP = 560
-const val LIST_PANE_WIDTH_DP = 360
+const val LIST_PANE_WIDTH_DP = 380
 
 const val LIST_DETAIL_EMPTY_HINT = "בחרו פריט מהרשימה כדי לראות את הפרטים"
 

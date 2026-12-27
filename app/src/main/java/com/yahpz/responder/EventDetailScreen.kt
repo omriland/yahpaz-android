@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -23,12 +24,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.yahpz.domain.COCKPIT_MAPS_FAILED
 import com.yahpz.domain.DOCUMENTED_EVENT_KM_LABEL
 import com.yahpz.domain.EVENT_DELETE_ACTION
 import com.yahpz.domain.EVENT_DELETE_CONFIRM
@@ -36,21 +35,18 @@ import com.yahpz.domain.EVENT_DELETE_CONFIRM_WITH_RESPONDERS
 import com.yahpz.domain.EVENT_DELETE_TITLE
 import com.yahpz.domain.EVENT_EDIT_LOCKED_TOOLTIP
 import com.yahpz.domain.EVENT_EDIT_TITLE
-import com.yahpz.domain.IncompleteField
-import com.yahpz.domain.LEAD_ENTERED_LABEL
-import com.yahpz.domain.LEAD_KM_VIEW_LABEL
+import com.yahpz.domain.LeadGap
+import com.yahpz.domain.LeadGapField
 import com.yahpz.domain.MY_ACTIVE_REMOVE_LOCKED
 import com.yahpz.domain.ParticipationStatus
 import com.yahpz.domain.RESPONDERS_HELD_FOR_POLICE_ID_NOTE
+import com.yahpz.domain.ReportProgress
 import com.yahpz.domain.SECONDARY_LEAD_LABEL
-import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.StampTone
 import com.yahpz.domain.blocksAssignedVolunteerEdit
 import com.yahpz.domain.canDeleteUnassignedEvent
-import com.yahpz.domain.cockpitMapsOpenUris
 import com.yahpz.domain.documentedEventKmTotal
 import com.yahpz.domain.eventLeadFieldLabel
-import com.yahpz.domain.eventMissingLeadDoneDetails
 import com.yahpz.domain.formatDate
 import com.yahpz.domain.formatNumber
 import com.yahpz.domain.formatPatrolCallsign
@@ -58,16 +54,14 @@ import com.yahpz.domain.formatPlate
 import com.yahpz.domain.formatTime
 import com.yahpz.domain.isEventEditAgeLocked
 import com.yahpz.domain.israelTodayDate
-import com.yahpz.domain.leadEnteredStamp
-import com.yahpz.domain.mineParticipationStamp
-import com.yahpz.domain.missingEventFields
-import com.yahpz.domain.participationStamp
+import com.yahpz.domain.leadFillActionName
 import com.yahpz.domain.plateDigits
 import com.yahpz.domain.plateLabel
 import com.yahpz.domain.plateTypeFrom
 import com.yahpz.domain.resolvePatrolCallsign
 import com.yahpz.domain.responderCardShowsLeadKm
 import com.yahpz.domain.viewerSeesDocumentedEventKm
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -83,6 +77,9 @@ class EventDetailActions(
     val showToast: (text: String, tone: StampTone) -> Unit,
     val loadResponders: suspend (eventId: String) -> UnitEventDetailRespondersWrap,
     val enrichments: EnrichmentActions,
+    val lead: LeadFillActions,
+    val report: ReportFillActions,
+    val assigningOpened: () -> Unit = {},
 ) {
     companion object {
         fun of(app: AppModel) = EventDetailActions(
@@ -95,6 +92,9 @@ class EventDetailActions(
             showToast = app::showToast,
             loadResponders = YahpazAPI::fetchUnitEventDetailResponders,
             enrichments = EnrichmentActions.live,
+            lead = LeadFillActions.of(app),
+            report = ReportFillActions.of(app),
+            assigningOpened = app::assigningOpened,
         )
     }
 }
@@ -112,7 +112,8 @@ fun EventDetailScreen(eventId: String, ui: AppUiState, actions: EventDetailActio
     val event = findEvent(ui, eventId)
     Column(Modifier.fillMaxSize().background(FieldTheme.page).testTag(EVENT_DETAIL_TAG)) {
         if (event == null) {
-            ScreenBar("", onBack = actions.close)
+            RecordBar(onBack = actions.close, beside = besideList)
+            RecordSign()
             EmptyState("האירוע לא נמצא", Modifier.padding(horizontal = 16.dp), actionTitle = BACK_LABEL, onAction = actions.close)
         } else {
             EventRecord(event, ui, actions, besideList)
@@ -122,79 +123,80 @@ fun EventDetailScreen(eventId: String, ui: AppUiState, actions: EventDetailActio
 
 internal const val EVENT_DETAIL_TAG = "event-detail"
 
+/** What is open over the event page. */
+private sealed interface EventOverlay {
+    data class Lead(val request: LeadFillRequest) : EventOverlay
+    data class Report(val request: ReportFillRequest) : EventOverlay
+    data class Contact(val contact: UnitContact) : EventOverlay
+    data object EditBlocked : EventOverlay
+    data object Delete : EventOverlay
+}
+
 @Composable
 private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, actions: EventDetailActions, besideList: Boolean) {
-    var editBlocked by remember(event.id) { mutableStateOf(false) }
-    var asksDelete by remember(event.id) { mutableStateOf(false) }
+    var overlay by remember(event.id) { mutableStateOf<EventOverlay?>(null) }
+    val close = { overlay = null }
     val leads = ui.canManageUnit
-    val ownPart = ui.userId?.let(event::ownParticipation)
+    val lead = remember(event, ui.userId, ui.roles) { leadEvent(event, ui) }
     val crew = rememberEventCrew(event.id, enabled = leads && event.responders.isNotEmpty(), load = actions.loadResponders)
+    val progress = rememberReportProgress(listOf(event), ui.userId, actions.report)
+    val openPerson: (String?) -> Unit = { id -> ui.contacts.firstOrNull { it.id == id }?.let { overlay = EventOverlay.Contact(it) } }
+    val fillLead: (List<LeadGap>) -> Unit = { overlay = EventOverlay.Lead(LeadFillRequest(event.id, it)) }
 
-    ScreenBar(
-        title = "",
-        onBack = actions.close,
-        backLabel = if (besideList) "סגירה" else BACK_LABEL,
-        backIcon = if (besideList) YzIcons.Close else YzIcons.Back,
-        actions = { if (leads) EventMenu(event, ui, actions, onAskDelete = { asksDelete = true }) },
-    )
-    Column(
-        Modifier
-            .weight(1f)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        RecordHead(
-            title = event.typeLabel.ifEmpty { "אירוע" },
-            meta = listOfNotNull(
-                eventWhenLabel(event.eventDate, event.startedAt, israelTodayDate()),
-                event.road?.name?.let(::roadLabel),
-                event.location?.takeIf { it.isNotBlank() },
-            ).joinToString(" · "),
-            stamp = if (leads && ownPart == null) unitEventStamp(event, ui.userId) else recordStamp(event, ui),
-        )
-        EventNotes(event, ui, leads)
-        if (leads) {
-            CrewSection(event, ui, crew, actions)
-            FieldCard { EventFacts(event, ui, crew.loaded) }
-        } else {
-            FieldCard { EventFacts(event, ui, loaded = null) }
-            CrewSection(event, ui, crew, actions)
+    LaunchedEffect(ui.assignEventId) {
+        if (ui.assignEventId == event.id) {
+            fillLead(emptyList())
+            actions.assigningOpened()
         }
-        RecordGroup { EnrichmentsRow(event.id, ui.userId, actions.enrichments, actions.showToast) }
     }
-    EventDock(
-        event = event,
-        ui = ui,
-        ownPart = ownPart,
-        onEdit = { if (event.blocksAssignedVolunteerEdit(ui.userId)) editBlocked = true else actions.edit(event.id) },
-        actions = actions,
+    RecordBar(
+        onBack = actions.close,
+        beside = besideList,
+        actions = {
+            if (leads) {
+                val ageLocked = isEventEditAgeLocked(event.createdAt, ui.roles)
+                YzIconButton(
+                    YzIcons.Edit,
+                    EVENT_EDIT_TITLE,
+                    onClick = {
+                        if (event.blocksAssignedVolunteerEdit(ui.userId)) overlay = EventOverlay.EditBlocked else actions.edit(event.id)
+                    },
+                    tint = if (ageLocked) FieldTheme.onNavyMuted else FieldTheme.onNavy,
+                    enabled = !ageLocked,
+                )
+                EventMenu(event, ui, actions, onAskDelete = { overlay = EventOverlay.Delete })
+            } else if (event.shiftLeadId != ui.userId) {
+                YzIconButton(YzIcons.Phone, "אחמ״ש האירוע", { openPerson(event.shiftLeadId) }, tint = FieldTheme.onNavy)
+            }
+        },
     )
-
-    if (editBlocked) AssignedVolunteerEditBlockedSheet(onDismiss = { editBlocked = false })
-    if (asksDelete) DeleteEventDialog(event, actions, onClose = { asksDelete = false })
-}
-
-private fun recordStamp(event: EventListItem, ui: AppUiState): StampDescriptor {
-    val mine = ui.userId?.let(event::ownParticipation)
-    return if (mine != null || event.isShiftBorn) mineEventStamp(event, ui.userId) else unitEventStamp(event, ui.userId)
-}
-
-/** A record's name in large, its stamp pressed across the corner, and a line under them. */
-@Composable
-fun RecordHead(title: String, meta: String, stamp: StampDescriptor?) {
-    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Text(
-                title,
-                style = TypeScale.display,
-                color = FieldTheme.textPrimary,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            if (stamp != null) BigStamp(stamp.label, stamp.tone.ink)
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        RecordSign { EventSignBody(event, lead) }
+        Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            EventNotes(event, ui, leads)
+            CrewSection(event, ui, crew, lead, actions, openPerson, fillLead)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHead("פרטי האירוע")
+                Column(Modifier.padding(horizontal = 4.dp)) { EventFacts(event, ui, crew.loaded.takeIf { leads }, lead, fillLead) }
+            }
+            RecordGroup { EnrichmentsRow(event.id, ui.userId, actions.enrichments, actions.showToast) }
         }
-        Text(meta, style = TypeScale.body, color = FieldTheme.textSecondary)
-        stamp?.caption?.let { Text(it, style = TypeScale.meta, color = FieldTheme.textSecondary) }
+    }
+    EventDock(event, ui, lead, progress[event.id], fillLead, onReport = { overlay = EventOverlay.Report(it) }, actions)
+
+    when (val shown = overlay) {
+        null -> {}
+        is EventOverlay.Lead -> LeadFillSheet(shown.request, ui, actions.lead, onDismiss = {
+            close()
+            crew.retry()
+        })
+        is EventOverlay.Report -> ReportFillSheet(shown.request, ui, actions.report, onDismiss = close)
+        is EventOverlay.Contact -> ContactCard(shown.contact, shown.contact.id == ui.userId, leads, actions.showToast, close)
+        EventOverlay.EditBlocked -> AssignedVolunteerEditBlockedSheet(onDismiss = close)
+        EventOverlay.Delete -> DeleteEventDialog(event, actions, onClose = close)
     }
 }
 
@@ -204,6 +206,7 @@ private fun EventNotes(event: EventListItem, ui: AppUiState, leads: Boolean) {
     if (leads && !event.releasedToResponders()) {
         NoteBox(RESPONDERS_HELD_FOR_POLICE_ID_NOTE, tone = NoteTone.WARN)
     }
+    if (leads && isEventEditAgeLocked(event.createdAt, ui.roles)) NoteBox(EVENT_EDIT_LOCKED_TOOLTIP, icon = YzIcons.Lock)
     val mine = mineEventNote(event, ui.userId)?.takeIf { it.icon != YzIcons.Frozen }
     if (mine != null) NoteBox(mine.text, tone = mine.tone, icon = mine.icon)
 }
@@ -211,27 +214,50 @@ private fun EventNotes(event: EventListItem, ui: AppUiState, leads: Boolean) {
 // ---------- the facts ----------
 
 @Composable
-private fun EventFacts(event: EventListItem, ui: AppUiState, loaded: UnitEventDetailRespondersWrap?) {
-    val missing = missingEventFields(event.asIncompleteSnapshot())
+private fun EventFacts(
+    event: EventListItem,
+    ui: AppUiState,
+    loaded: UnitEventDetailRespondersWrap?,
+    lead: LeadEvent,
+    onFill: (List<LeadGap>) -> Unit,
+) {
     val callsign = resolvePatrolCallsign(event.patrolCallsignPrefix, event.patrolCallsignNumber, event.patrolCallsign)
+    @Composable
+    fun fact(label: String, field: LeadGapField, value: String?) {
+        val gap = lead.fillable.firstOrNull { it.field == field }
+        if (gap == null) LedgerRow(label, value.orEmpty()) else GapRow(label) { onFill(listOf(gap)) }
+    }
     LedgerRow("תאריך", formatDate(event.eventDate))
-    LedgerRow("מספר אירוע", event.policeEventId.orEmpty(), missing = IncompleteField.POLICE_EVENT_ID in missing)
-    LedgerRow(
-        "או״ק",
-        formatPatrolCallsign(callsign.prefix, callsign.number),
-        missing = IncompleteField.PATROL_CALLSIGN in missing,
-    )
-    LedgerRow("שעת התחלה", formatTime(event.startedAt).orEmpty(), missing = event.startedAt.isNullOrBlank())
-    LedgerRow("שעת סיום", formatTime(event.endedAt).orEmpty(), missing = event.endedAt.isNullOrBlank())
-    LedgerRow("סוג אירוע", event.typeLabel, missing = IncompleteField.EVENT_TYPE in missing)
-    event.district?.name?.let { LedgerRow("שלוחה", it) }
-    LedgerRow("כביש", event.road?.name.orEmpty(), missing = IncompleteField.ROAD in missing)
-    LedgerRow("מיקום", event.location.orEmpty(), missing = IncompleteField.LOCATION in missing)
+    fact("מספר אירוע", LeadGapField.POLICE_EVENT_ID, event.policeEventId)
+    fact("או״ק", LeadGapField.PATROL_CALLSIGN, formatPatrolCallsign(callsign.prefix, callsign.number))
+    fact("שעת התחלה", LeadGapField.START_TIME, formatTime(event.startedAt))
+    fact("שעת סיום", LeadGapField.END_TIME, formatTime(event.endedAt))
+    fact("סוג אירוע", LeadGapField.EVENT_TYPE, event.typeLabel)
+    fact("שלוחה", LeadGapField.DISTRICT, event.district?.name)
+    fact("כביש", LeadGapField.ROAD, event.road?.name)
+    fact("מיקום", LeadGapField.LOCATION, event.location)
     LedgerRow("נת״צ", if (event.busLane) "כן" else "לא")
     KmFacts(event, ui, loaded)
     if (event.isShiftBorn && loaded != null) {
         shiftEventPlates(loaded).takeIf { it.isNotEmpty() }?.let { LedgerRow("מספרי כלי רכב", treatedPlatesLabel(it)) }
     }
+}
+
+/** A detail that is missing, with the button that asks only for it. */
+@Composable
+private fun GapRow(label: String, onFill: () -> Unit) = Row(
+    Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(label, style = TypeScale.meta, color = FieldTheme.textSecondary, modifier = Modifier.weight(1f))
+    YzButton(
+        "השלמה",
+        onFill,
+        Modifier.semantics { contentDescription = "השלמת $label" },
+        look = ButtonLook.TONAL,
+        icon = YzIcons.Plus,
+        small = true,
+    )
 }
 
 @Composable
@@ -282,21 +308,55 @@ private fun rememberEventCrew(
 }
 
 @Composable
-private fun CrewSection(event: EventListItem, ui: AppUiState, crew: EventCrew, actions: EventDetailActions) {
+private fun CrewSection(
+    event: EventListItem,
+    ui: AppUiState,
+    crew: EventCrew,
+    lead: LeadEvent,
+    actions: EventDetailActions,
+    onPerson: (String?) -> Unit,
+    onFill: (List<LeadGap>) -> Unit,
+) {
     val phones = remember(ui.contacts) { ui.contacts.associate { it.id to it.phone } }
-    RecordGroup {
-        LeadRow(event.shiftLead, eventLeadFieldLabel(event.secondaryLeads.isNotEmpty()), phones[event.shiftLeadId], actions)
-        event.secondaryLeads.forEach { LeadRow(it.profile, SECONDARY_LEAD_LABEL, phones[it.userId], actions) }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHead("מתנדבים", count = event.responders.size)
+        SectionHead("מתנדבים", count = event.responders.size.takeIf { it > 0 })
         if (crew.failed) NoteBox(EVENT_RESPONDERS_LOAD_FAILED, tone = NoteTone.BAD, actionTitle = "ניסיון נוסף", onAction = crew.retry)
         val details = crew.loaded?.responders.orEmpty().associateBy { it.id }
         RecordGroup {
             if (event.responders.isEmpty()) EmptyLine("טרם שובצו מתנדבים לאירוע")
             event.responders.forEach { person ->
-                ResponderRow(person, event, ui, details[person.id], phones[person.responderId], actions)
+                val gap = lead.fillable.firstOrNull { it.field == LeadGapField.KM && it.responderId == person.responderId }
+                ResponderRow(
+                    person = person,
+                    event = event,
+                    ui = ui,
+                    details = details[person.id],
+                    phone = phones[person.responderId],
+                    onPerson = { onPerson(person.responderId) },
+                    onKm = gap?.let { { onFill(listOf(it)) } },
+                    onError = { actions.showToast(it, StampTone.PENDING) },
+                )
             }
+        }
+        val mayAssign = lead.isMine && !lead.isBlockedAsVolunteer && !event.isCancelled &&
+            !isEventEditAgeLocked(event.createdAt, ui.roles)
+        if (mayAssign) {
+            YzButton(
+                if (event.responders.isEmpty()) "שיבוץ מתנדבים" else "מתנדב נוסף",
+                { onFill(emptyList()) },
+                Modifier.padding(horizontal = 4.dp),
+                look = ButtonLook.TONAL,
+                icon = YzIcons.Assign,
+                small = true,
+            )
+        }
+    }
+    RecordGroup {
+        LeadRow(event.shiftLead, eventLeadFieldLabel(event.secondaryLeads.isNotEmpty()), phones[event.shiftLeadId], actions) {
+            onPerson(event.shiftLeadId)
+        }
+        event.secondaryLeads.forEach { other ->
+            LeadRow(other.profile, SECONDARY_LEAD_LABEL, phones[other.userId], actions) { onPerson(other.userId) }
         }
     }
 }
@@ -304,16 +364,18 @@ private fun CrewSection(event: EventListItem, ui: AppUiState, crew: EventCrew, a
 private const val EVENT_RESPONDERS_LOAD_FAILED = "לא הצלחנו לטעון את המתנדבים."
 
 @Composable
-private fun LeadRow(person: PersonName?, role: String, phone: String?, actions: EventDetailActions) {
+private fun LeadRow(person: PersonName?, role: String, phone: String?, actions: EventDetailActions, onPerson: () -> Unit) {
     val name = person?.fullName?.trim().orEmpty().ifEmpty { "—" }
     RecordRow(
         title = name,
         meta = listOfNotNull(role, person?.callsign?.takeIf { it.isNotBlank() }?.let { "או״ק $it" }).joinToString(" · "),
+        onClick = onPerson,
         leading = { Avatar(name) },
         trailing = { CallButton(name, phone, onError = { actions.showToast(it, StampTone.PENDING) }) },
     )
 }
 
+/** One volunteer. For a lead the row opens their report; for anyone else, their contact card. */
 @Composable
 private fun ResponderRow(
     person: ResponderSummary,
@@ -321,45 +383,55 @@ private fun ResponderRow(
     ui: AppUiState,
     details: UnitEventDetailResponderRow?,
     phone: String?,
-    actions: EventDetailActions,
+    onPerson: () -> Unit,
+    onKm: (() -> Unit)?,
+    onError: (String) -> Unit,
 ) {
     var open by remember(person.id) { mutableStateOf(false) }
     val isViewer = person.responderId == ui.userId
     val name = person.profile?.fullName?.trim().orEmpty().ifEmpty { "מתנדב" }
-    val showsKm = responderCardShowsLeadKm(ui.canManageUnit) && !event.isShiftBorn
-    val callsign = person.profile?.callsign?.trim()?.takeIf { it.isNotEmpty() }?.let { "או״ק $it" }
+    val km = person.totalKm?.takeIf { (responderCardShowsLeadKm(ui.canManageUnit) || isViewer) && !event.isShiftBorn }
     RecordRow(
         title = if (isViewer) "$name (הפרופיל שלי)" else name,
-        meta = callsign,
-        onClick = if (details != null) ({ open = !open }) else null,
-        onClickLabel = if (open) "הסתרת הדיווח" else "הצגת הדיווח",
+        meta = listOfNotNull(
+            person.profile?.callsign?.trim()?.takeIf { it.isNotEmpty() }?.let { "או״ק $it" },
+            km?.let { "${formatNumber(it)} ק״מ" },
+        ).joinToString(" · "),
+        onClick = if (details != null) ({ open = !open }) else onPerson,
+        onClickLabel = when {
+            details == null -> "פרטי קשר"
+            open -> "הסתרת הדיווח"
+            else -> "הצגת הדיווח"
+        },
         topAligned = true,
         leading = { Avatar(name) },
-        titleEnd = {
-            // One report for the whole crew: no stamp of its own for each person.
-            if (!event.isShiftBorn) StampChip(responderStamp(person, event, ui, isViewer))
-        },
-        trailing = if (isViewer) null else ({ CallButton(name, phone, onError = { actions.showToast(it, StampTone.PENDING) }) }),
-        below = {
-            if (showsKm) {
-                val km = person.totalKm
-                Text(
-                    if (km == null) "ק״מ עוד לא נרשם" else "$LEAD_KM_VIEW_LABEL: ${formatNumber(km)}",
-                    style = if (km == null) TypeScale.metaStrong else TypeScale.meta,
-                    color = if (km == null) FieldTheme.partialOnTint else FieldTheme.textSecondary,
+        trailing = {
+            when {
+                onKm != null -> YzButton(
+                    "ק״מ",
+                    onKm,
+                    Modifier.semantics { contentDescription = "השלמת ק״מ של $name" },
+                    look = ButtonLook.TONAL,
+                    icon = YzIcons.Plus,
+                    small = true,
                 )
+                !isViewer -> CallButton(name, phone, onError)
             }
-            if (open && details != null) ResponderReport(details, event.isShiftBorn)
+        },
+        below = {
+            // One report for the whole crew: no status of its own for each person.
+            if (!event.isShiftBorn && !event.isCancelled) StatusLine(responderStatus(person, isViewer))
+            if (open && details != null) {
+                ResponderReport(details, event.isShiftBorn)
+                if (!isViewer) YzButton("פרטי קשר", onPerson, look = ButtonLook.TEXT, icon = YzIcons.User)
+            }
         },
     )
 }
 
-private fun responderStamp(person: ResponderSummary, event: EventListItem, ui: AppUiState, isViewer: Boolean): StampDescriptor {
-    val missingLeadDetails = eventMissingLeadDoneDetails(event.endedAt)
-    if (isViewer) return mineParticipationStamp(person.status, person.totalKm, missingLeadDetails)
-    val leadIsDone = ui.canManageUnit && unitEventStamp(event, ui.userId).label == LEAD_ENTERED_LABEL
-    if (leadIsDone && person.status != ParticipationStatus.DONE) return leadEnteredStamp(1)
-    return participationStamp(person.status, false)
+private fun responderStatus(person: ResponderSummary, isViewer: Boolean): WorkStatus = when (person.status) {
+    ParticipationStatus.DONE -> WorkStatus("סיים לתעד", StatusTone.DONE, YzIcons.Check)
+    else -> WorkStatus(if (isViewer) "ממתין לתיעוד שלך" else "ממתין למתנדב", icon = YzIcons.Clock)
 }
 
 /** What one volunteer wrote, for the lead. */
@@ -407,40 +479,34 @@ private fun treatedPlatesLabel(plates: List<EventTreatedPlateRow>): String =
 
 // ---------- actions ----------
 
+/** One orange button: the next thing this viewer has to do here. Nothing when there is none. */
 @Composable
 private fun EventDock(
     event: EventListItem,
     ui: AppUiState,
-    ownPart: ParticipationStatus?,
-    onEdit: () -> Unit,
+    lead: LeadEvent,
+    progress: ReportProgress?,
+    onFillLead: (List<LeadGap>) -> Unit,
+    onReport: (ReportFillRequest) -> Unit,
     actions: EventDetailActions,
 ) {
-    val context = LocalContext.current
-    val fillLabel = if (ownPart != null && event.releasedToResponders()) event.fillCtaLabel(ui.userId) else null
-    val mapUris = cockpitMapsOpenUris(null, null, event.road?.name, event.location)
-    val canNavigate = fillLabel != null && mapUris.isNotEmpty()
-    if (fillLabel == null && !ui.canManageUnit) return
-    val ageLocked = ui.canManageUnit && isEventEditAgeLocked(event.createdAt, ui.roles)
-    ActionDock(summary = EVENT_EDIT_LOCKED_TOOLTIP.takeIf { ageLocked }) {
-        if (fillLabel != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (canNavigate) {
-                    YzButton(
-                        "ניווט",
-                        onClick = {
-                            if (!openFirstMap(context, mapUris)) actions.showToast(COCKPIT_MAPS_FAILED, StampTone.PENDING)
-                        },
-                        look = ButtonLook.OUTLINE,
-                        icon = YzIcons.Navigate,
-                        large = true,
-                    )
-                }
-                YzButton(fillLabel, { actions.fill(event.id) }, Modifier.weight(1f), icon = YzIcons.Edit, large = true)
-            }
-        }
-        if (ui.canManageUnit) {
-            GhostButton(EVENT_EDIT_TITLE, onEdit, enabled = !ageLocked, icon = YzIcons.Edit)
-        }
+    val gaps = lead.fillable
+    if (gaps.isNotEmpty()) {
+        val title = if (gaps.size == 1) leadFillActionName(gaps) else "השלמת ${gaps.size} פרטים"
+        ActionDock { PrimaryButton(title, { onFillLead(gaps) }, icon = YzIcons.Edit, large = true) }
+        return
+    }
+    val reportLabel = event.fillCtaLabel(ui.userId)?.takeIf { event.releasedToResponders() } ?: return
+    val asked = progress?.asked.orEmpty()
+    ActionDock {
+        PrimaryButton(
+            title = if (asked.isEmpty()) reportLabel else progress?.actionName ?: reportLabel,
+            onClick = {
+                if (asked.isEmpty()) actions.fill(event.id) else onReport(ReportFillRequest(event.id, event.isShiftBorn, asked))
+            },
+            icon = YzIcons.Edit,
+            large = true,
+        )
     }
 }
 
@@ -452,9 +518,9 @@ internal fun openFirstMap(context: Context, uris: List<String>): Boolean = uris.
 @Composable
 private fun EventMenu(event: EventListItem, ui: AppUiState, actions: EventDetailActions, onAskDelete: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val onBoard = unitEventLists(ui.copy(unitEventsQuery = "")).active.any { it.id == event.id }
+    val onBoard = leadEventLists(ui.copy(unitEventsQuery = ""), LeadListFilter.OPEN, israelTodayDate(), Instant.now()).own.any { it.event.id == event.id }
     val canDelete = canDeleteUnassignedEvent(ui.canManageUnit, ui.canAdmin, ui.userId, event.shiftLeadId)
-    OverflowMenu("פעולות לאירוע") { close ->
+    OverflowMenu("פעולות לאירוע", tint = FieldTheme.onNavy) { close ->
         if (onBoard) {
             val canLeave = canLeaveMyActive(event, ui.userId)
             MenuItem("הסרה מהאירועים הפעילים שלי", YzIcons.Minus, enabled = canLeave, note = MY_ACTIVE_REMOVE_LOCKED.takeIf { !canLeave }) {

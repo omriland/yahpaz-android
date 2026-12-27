@@ -1,5 +1,9 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.EventDraft
+import com.yahpz.domain.EventResponderDraft
+import com.yahpz.domain.ReportField
+import com.yahpz.domain.startedReportProgress
 import com.yahpz.domain.AvailabilityStatus
 import com.yahpz.domain.AssignableProfile
 import com.yahpz.domain.BroadcastCandidate
@@ -122,7 +126,7 @@ object GalleryFixtures {
         contacts = contacts,
         adminUsers = users,
         broadcastCandidates = contacts.map { BroadcastCandidate(it.id, it.email, it.phone, listOf("responder"), hasApp = true) },
-        assignableProfiles = contacts.map { AssignableProfile(it.id, it.fullName, it.callsign, hasVehicle = true) },
+        assignableProfiles = contacts.map { AssignableProfile(it.id, it.fullName, it.callsign, hasVehicle = it.id != "ron", volunteerStatus = "active_volunteer") },
         lookups = EventLookups(
             districts = listOf(LookupOption("d1", "מרכז")),
             eventTypes = listOf("תאונה", "תקוע", "נטוש", "הפוך", "גרירה").map { LookupOption(it, it) },
@@ -213,6 +217,46 @@ object GalleryFixtures {
         ),
     )
 
+    /** A report that misses only its end reading. */
+    private fun openReport() = OpenReport(
+        values = ReportValues(car = "1234567", odometerStart = "120400", route = "כביש 1", detail = "הכוונת תנועה עד הגעת הגרר"),
+        gapsOf = { if (it.odometerEnd.isBlank()) mapOf(ReportField.ODOMETER_END to "יש למלא מד אוץ סיום.") else emptyMap() },
+        finish = { ReportFinish.Done },
+        keep = {},
+    )
+
+    val reportActions = ReportFillActions(
+        load = { openReport() },
+        loadProgress = { startedReportProgress(listOf(ReportField.ODOMETER_END)) },
+        openWhole = { _, _ -> },
+        showToast = {},
+    )
+
+    private val halfFilled = EventDraft(
+        eventDate = "16/11/2026",
+        startTime = "09:12",
+        shiftLeadId = "dana",
+        responders = listOf(EventResponderDraft(responderId = "yael", hasVehicle = true)),
+    )
+
+    val leadFill = LeadFillActions(
+        load = { LeadEventDraft(halfFilled, halfFilled) },
+        save = { _, _, _ -> null },
+        loadLists = {},
+        unavailableIds = { setOf("avi") },
+        showToast = { _, _ -> },
+    )
+
+    val homeActions = HomeActions(
+        refresh = {},
+        openEvent = {},
+        openShift = {},
+        openShifts = {},
+        openKm = {},
+        saveAvailability = { _, _ -> null },
+        report = reportActions,
+    )
+
     val eventActions = EventDetailActions(
         close = {},
         edit = {},
@@ -228,5 +272,7 @@ object GalleryFixtures {
             setGold = { _, _ -> },
             imageUrl = { null },
         ),
+        lead = UnitEventsFixtures.noOpActions.fill,
+        report = reportActions,
     )
 }

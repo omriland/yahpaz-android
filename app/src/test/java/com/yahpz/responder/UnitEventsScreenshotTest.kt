@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -70,11 +70,11 @@ class UnitEventsScreenshotTest {
     }
 
     @Test
-    fun filtersSheet() {
+    fun wholeUnit() {
         render(UnitEventsFixtures.leadState())
-        compose.onNode(hasContentDescription("סינון", substring = true) and hasClickAction()).performClick()
+        compose.onNode(hasText("כל היחידה") and hasClickAction()).performClick()
         compose.waitForIdle()
-        captureScreenRoboImage("$OUT/filters-sheet.png")
+        compose.onRoot().captureRoboImage("$OUT/whole-unit.png")
     }
 
     @Test
@@ -265,12 +265,16 @@ object UnitEventsFixtures {
         reload = {},
         setShowShiftEvents = {},
         setShowOlderUnitEvents = {},
-        setShowOthersCreatedEvents = {},
-        addToMyActive = {},
-        removeFromMyActive = {},
         openEvent = onOpen,
-        showToast = { _, _ -> },
+        openMap = {},
         setQuery = {},
+        fill = LeadFillActions(
+            load = { error("no backend in screenshot tests") },
+            save = { _, _, _ -> null },
+            loadLists = {},
+            unavailableIds = { emptySet() },
+            showToast = { _, _ -> },
+        ),
     )
 
     val detailActions = EventDetailActions(
@@ -288,5 +292,7 @@ object UnitEventsFixtures {
             setGold = { _, _ -> },
             imageUrl = { null },
         ),
+        lead = noOpActions.fill,
+        report = GalleryFixtures.reportActions,
     )
 }

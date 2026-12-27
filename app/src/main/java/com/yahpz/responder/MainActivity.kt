@@ -32,8 +32,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val ui by app.state.collectAsState()
             val night = appearanceIsNight()
-            // Navy fills the top of the sign-in and update screens, whatever the hour.
-            val navyTop = ui.booting || ui.forceUpdate != null || (!ui.isSignedIn && !ui.sessionOffline)
+            // Blue fills the top of the main screens, the sign-in and the update, whatever the hour.
+            val navyTop = ui.booting || ui.forceUpdate != null || (!ui.isSignedIn && !ui.sessionOffline) || ui.showsBlueHead(currentAdaptiveLayout().listDetail)
             SideEffect { showSystemBarIcons(lightOnTop = night || navyTop, lightAtBottom = night || ui.booting || ui.forceUpdate != null) }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 YahpazTheme(night) {

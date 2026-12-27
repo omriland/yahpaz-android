@@ -35,7 +35,7 @@ const val INCOMPLETE_EVENTS_HEADING = "דורשים השלמת פרטים"
 const val INCOMPLETE_NOTICE_MARK = "פרטים חסרים:"
 const val HELD_FROM_RESPONDERS_LABEL = "לא נשלח למתנדבים"
 const val RESPONDERS_HELD_FOR_POLICE_ID_NOTE =
-    "האירוע לא יוצג למתנדב עד שאו״ק, כביש ומספר אירוע מלאים."
+    "האירוע לא יוצג למתנדב עד שסוג אירוע, או״ק, כביש ומספר אירוע מלאים."
 
 data class IncompleteResponderSnapshot(
     val totalKm: Double? = null,
@@ -43,6 +43,8 @@ data class IncompleteResponderSnapshot(
     val endedAt: String? = null,
     val responderId: String = "",
     val status: ParticipationStatus = ParticipationStatus.PENDING,
+    /** False only when the volunteer is known to have no active car, so there are no kilometres to enter. */
+    val kmApplicable: Boolean = true,
 )
 
 data class IncompleteEventSnapshot(
@@ -91,7 +93,7 @@ fun missingEventFields(event: IncompleteEventSnapshot): Set<IncompleteField> {
     }
 
     for (responder in event.responders) {
-        if (responder.totalKm == null) missing += IncompleteField.RESPONDER_KM
+        if (responder.totalKm == null && responder.kmApplicable) missing += IncompleteField.RESPONDER_KM
         if (missing.contains(IncompleteField.RESPONDER_KM)) break
     }
     return missing
@@ -123,6 +125,7 @@ fun incompleteLeadNoticeLabels(event: IncompleteEventSnapshot): List<String> {
         policeEventId = event.policeEventId,
         patrolCallsignNumber = event.patrolCallsignNumber,
         hasRoad = event.hasRoad,
+        hasEventType = event.hasEventType,
         patrolCallsignLegacy = event.patrolCallsign,
     )
     return if (held) labels + HELD_FROM_RESPONDERS_LABEL else labels

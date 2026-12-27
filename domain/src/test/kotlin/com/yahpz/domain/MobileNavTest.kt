@@ -6,37 +6,31 @@ import org.junit.Test
 
 class MobileNavTest {
     private fun views(roles: List<String>) = mobileNavEntries(roles).map { it.view }
-
-    private val everyday = listOf(
-        MainDestination.TODAY,
-        MainDestination.EVENTS,
-        MainDestination.SHIFTS,
-        MainDestination.CONTACTS,
-        MainDestination.MORE,
-    )
+    private fun places(role: String) = mainPlaces(listOf(role)).map { it.view to it.label }
 
     @Test
-    fun `the bottom bar has the same five places for every role`() {
-        listOf("responder", "shift_lead", "admin").forEach { role ->
-            assertEquals(everyday, mainDestinations(listOf(role), onRail = false))
+    fun `a volunteer opens on the home page`() {
+        assertEquals(
+            listOf("today" to "בית", "mine" to "האירועים שלי", "contacts" to "אנשי קשר"),
+            places("responder"),
+        )
+    }
+
+    @Test
+    fun `whoever manages the unit opens on its events and has no home page`() {
+        listOf("shift_lead", "shift_manager", "admin", "super_admin").forEach { role ->
+            assertEquals(
+                listOf("events" to "אירועים", "mine" to "התיעוד שלי", "contacts" to "אנשי קשר"),
+                places(role),
+            )
+            assertTrue("today" !in views(listOf(role)))
         }
     }
 
     @Test
-    fun `the rail adds the map for everyone and the cockpit for whoever manages the unit`() {
-        assertEquals(
-            everyday.toMutableList().apply { add(3, MainDestination.MAP) },
-            mainDestinations(listOf("responder"), onRail = true),
-        )
-        assertEquals(MainDestination.entries.toList(), mainDestinations(listOf("shift_lead"), onRail = true))
-    }
-
-    @Test
     fun `a responder has only own lists, whoever manages the unit has both`() {
-        assertEquals(listOf("mine"), destinationViews(MainDestination.EVENTS, listOf("responder")))
-        assertEquals(listOf("mine", "events"), destinationViews(MainDestination.EVENTS, listOf("shift_lead")))
-        assertEquals(listOf("mine", "events"), destinationViews(MainDestination.EVENTS, listOf("admin")))
-        assertEquals(listOf("my_shifts", "shifts"), destinationViews(MainDestination.SHIFTS, listOf("admin")))
+        assertTrue(views(listOf("responder")).containsAll(listOf("mine", "my_shifts")))
+        assertTrue(views(listOf("shift_lead")).containsAll(listOf("mine", "events", "my_shifts", "shifts")))
     }
 
     @Test
@@ -52,10 +46,7 @@ class MobileNavTest {
     }
 
     @Test
-    fun `a user without a role still has today, contacts and more`() {
-        assertEquals(
-            listOf(MainDestination.TODAY, MainDestination.CONTACTS, MainDestination.MORE),
-            mainDestinations(emptyList(), onRail = false),
-        )
+    fun `a user without a role still has a home page and contacts`() {
+        assertEquals(listOf("today", "contacts"), mainPlaces(emptyList()).map { it.view })
     }
 }

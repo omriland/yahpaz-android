@@ -56,8 +56,10 @@ import com.yahpz.domain.findCrewOverlapMessage
 import com.yahpz.domain.forPersistCompare
 import com.yahpz.domain.hasDetailBeyondOpen
 import com.yahpz.domain.isAdmin
+import com.yahpz.domain.isEventEditAgeLocked
 import com.yahpz.domain.isResponder
 import com.yahpz.domain.israelToday
+import com.yahpz.domain.lockedKmWrites
 import com.yahpz.domain.managesUnit
 import com.yahpz.domain.mobileNavEntries
 import com.yahpz.domain.needsPersonalVehiclePrompt
@@ -75,7 +77,6 @@ import com.yahpz.domain.shiftWindowPhase
 import com.yahpz.domain.shouldOpenShiftScreen
 import com.yahpz.domain.shouldReportAndroidSession
 import com.yahpz.domain.toBundleMap
-import com.yahpz.domain.unitEventsCreatedByFilter
 import com.yahpz.domain.validateEventDraftPartial
 import com.yahpz.domain.validateResponderFillDraft
 import java.time.Instant
@@ -91,7 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class AppTab { TODAY, INBOX, UNIT_EVENTS, SHIFTS, UNIT_SHIFTS, CONTACTS, MORE }
+enum class AppTab { TODAY, INBOX, UNIT_EVENTS, SHIFTS, UNIT_SHIFTS, CONTACTS }
 
 enum class ToolsDestination {
     /** No tool is open: the tab itself shows. */
@@ -126,7 +127,6 @@ fun appTabForMobileView(view: String): AppTab? = when (view) {
     "contacts" -> AppTab.CONTACTS
     "events" -> AppTab.UNIT_EVENTS
     "shifts" -> AppTab.UNIT_SHIFTS
-    "more" -> AppTab.MORE
     else -> null
 }
 
@@ -185,7 +185,6 @@ data class AppUiState(
     val myActivePinnedEvents: List<EventListItem> = emptyList(),
     val unitEventsFailed: Boolean = false,
     val unitEventsLoading: Boolean = false,
-    val showOthersCreatedEvents: Boolean = false,
     /** Off by default: the אירועים catalog is the last 12 hours plus this lead's open gaps. */
     val showOlderUnitEvents: Boolean = false,
     /** Off by default each session: shift-born events stay off the unit list. */
@@ -235,6 +234,8 @@ data class AppUiState(
     val unitEventsQuery: String = "",
     /** The event whose record is open: over the tabs on a phone, beside its list on a wide screen. */
     val openEventId: String? = null,
+    /** A new event that was just saved: assigning opens over it once. */
+    val assignEventId: String? = null,
     /** The profile could not load for lack of a connection: the user stays signed in and can retry. */
     val sessionOffline: Boolean = false,
 ) {
@@ -489,7 +490,23 @@ class AppModel : ViewModel() {
     }
 
     fun closeEvent() {
-        _state.update { it.copy(openEventId = null) }
+        _state.update { it.copy(openEventId = null, assignEventId = null) }
+    }
+
+    /** After saving a new event: its page, with assigning open over it unless someone is already on it. */
+    fun showNewEvent(eventId: String, assigns: Boolean) {
+        _state.update {
+            it.copy(
+                tab = AppTab.UNIT_EVENTS,
+                toolsDestination = ToolsDestination.HUB,
+                openEventId = eventId,
+                assignEventId = eventId.takeIf { assigns },
+            )
+        }
+    }
+
+    fun assigningOpened() {
+        _state.update { it.copy(assignEventId = null) }
     }
 
     fun setToolsDestination(destination: ToolsDestination) {
@@ -805,24 +822,20 @@ class AppModel : ViewModel() {
         _state.update { it.copy(showOlderUnitEvents = show) }
     }
 
-    fun setShowOthersCreatedEvents(show: Boolean) {
-        if (_state.value.showOthersCreatedEvents == show) return
-        _state.update { it.copy(showOthersCreatedEvents = show, unitEvents = emptyList()) }
-        viewModelScope.launch { reloadUnitEvents() }
-    }
-
     suspend fun reloadUnitEvents() {
         if (_state.value.userId == null) return
         val snapshot = _state.value
         val hadEvents = snapshot.unitEvents.isNotEmpty()
         _state.update { it.copy(unitEventsLoading = !hadEvents, unitEventsFailed = false) }
         try {
-            val ownOnlyId = unitEventsCreatedByFilter(
-                roles = snapshot.roles,
-                showOthersCreated = snapshot.showOthersCreatedEvents,
-                userId = snapshot.userId,
-            )
-            val events = YahpazAPI.fetchUnitEvents(shiftLeadId = ownOnlyId)
+            val recent = YahpazAPI.fetchUnitEvents()
+            // The unit's last events may not reach back to this lead's older ones.
+            val own = if (com.yahpz.domain.shouldApplyShiftLeadRecentWindow(snapshot.roles)) {
+                YahpazAPI.fetchUnitEvents(shiftLeadId = snapshot.userId)
+            } else {
+                emptyList()
+            }
+            val events = (recent + own).distinctBy { it.id }
             val active = YahpazAPI.fetchMyActiveUnitEvents()
             val prefs = YahpazAPI.fetchMyActiveEventPrefs()
             val knownIds = (events.map { it.id } + active.map { it.id }).toSet()
@@ -1101,6 +1114,45 @@ class AppModel : ViewModel() {
         }
         if (!stayOnForm && !quiet) setTab(AppTab.UNIT_EVENTS)
         null
+    }
+
+    /** The event as the server has it, ready for the drawer that fills only what is missing. */
+    suspend fun loadLeadEvent(eventId: String): LeadEventDraft {
+        val detail = YahpazAPI.fetchEventFormDetail(eventId)
+        val owners = YahpazAPI.fetchVehiclesForResponders(detail.responders.map { it.responderId }).map { it.userId }.toSet()
+        val hasStart = detail.startedAt != null || detail.responders.any { it.startedAt != null }
+        val draft = detail.toDraft(owners)
+        return LeadEventDraft(
+            stored = detail.toPersistedDraft(owners),
+            // The form offers the current time as a start; here a start that is missing must read as missing.
+            draft = if (hasStart) draft else draft.copy(startTime = ""),
+        )
+    }
+
+    /** Assigning still works when the unit's availability cannot be read; it only loses the mark. */
+    suspend fun unavailableVolunteerIds(): Set<String> = try {
+        YahpazAPI.fetchUnitMapPins().filter { it.availability == com.yahpz.domain.AvailabilityStatus.UNAVAILABLE }.map { it.userId }.toSet()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        emptySet()
+    }
+
+    suspend fun saveLeadEvent(eventId: String, stored: EventDraft, next: EventDraft): String? {
+        if (!isEventEditAgeLocked(stored.createdAt, _state.value.roles)) {
+            return updateUnitEvent(
+                eventId = eventId,
+                draft = next,
+                previousIsCancelled = stored.isCancelled,
+                allowPartial = true,
+                stayOnForm = true,
+                previousDraft = stored,
+                quiet = true,
+            )
+        }
+        return surviveNavigation {
+            YahpazAPI.saveLockedLeadKm(lockedKmWrites(stored, next), stored.isCancelled).also { if (it == null) reloadUnitEvents() }
+        }
     }
 
     /**
@@ -1529,7 +1581,6 @@ class AppModel : ViewModel() {
                     liveShiftScreenId = null,
                     unitEventsQuery = "",
                     currentShift = null,
-                    showOthersCreatedEvents = false,
                     showOlderUnitEvents = false,
                     showShiftEvents = false,
                 )

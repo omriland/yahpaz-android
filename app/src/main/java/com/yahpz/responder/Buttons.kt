@@ -24,26 +24,25 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-enum class ButtonLook { FILLED, TONAL, OUTLINE, TEXT, DANGER, DANGER_TEXT, DANGER_OUTLINE, ON_NAVY, ON_NAVY_OUTLINE }
+enum class ButtonLook { FILLED, TONAL, DUE, OUTLINE, TEXT, DANGER, DANGER_TEXT, DANGER_OUTLINE, ON_NAVY, ON_NAVY_OUTLINE }
 
 private data class ButtonPaint(val fill: Color, val ink: Color, val edge: Color? = null)
 
 private val ButtonLook.paint: ButtonPaint
     get() = when (this) {
-        ButtonLook.FILLED -> ButtonPaint(FieldTheme.accent, FieldTheme.textOnAccent)
+        ButtonLook.FILLED -> ButtonPaint(FieldTheme.go, FieldTheme.onGo)
         ButtonLook.TONAL -> ButtonPaint(FieldTheme.accentSubtle, FieldTheme.accentOnSubtle)
+        ButtonLook.DUE -> ButtonPaint(FieldTheme.partialTint, FieldTheme.partialOnTint)
         ButtonLook.OUTLINE -> ButtonPaint(Color.Transparent, FieldTheme.accent, FieldTheme.strong)
         ButtonLook.TEXT -> ButtonPaint(Color.Transparent, FieldTheme.accent)
         ButtonLook.DANGER -> ButtonPaint(FieldTheme.alert, FieldTheme.textOnAlert)
         ButtonLook.DANGER_TEXT -> ButtonPaint(Color.Transparent, FieldTheme.alert)
         ButtonLook.DANGER_OUTLINE -> ButtonPaint(Color.Transparent, FieldTheme.alert, FieldTheme.alert)
-        ButtonLook.ON_NAVY ->
-            if (FieldTheme.palette.isNight) ButtonPaint(FieldTheme.accent, FieldTheme.textOnAccent)
-            else ButtonPaint(FieldTheme.onNavy, FieldTheme.navy)
+        ButtonLook.ON_NAVY -> ButtonPaint(FieldTheme.go, FieldTheme.onGo)
         ButtonLook.ON_NAVY_OUTLINE -> ButtonPaint(Color.Transparent, FieldTheme.onNavy, Color.White.copy(alpha = 0.5f))
     }
 
-private val buttonShape = RoundedCornerShape(14.dp)
+private val buttonShape = RoundedCornerShape(28.dp)
 
 /** The app's button. As wide as its text; [PrimaryButton] and [GhostButton] fill the line. */
 @Composable
@@ -65,7 +64,7 @@ fun YzButton(
     Button(
         onClick = { if (!busy) onClick() },
         enabled = enabled,
-        shape = if (small) RoundedCornerShape(12.dp) else buttonShape,
+        shape = buttonShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = paint.fill,
             contentColor = paint.ink,
@@ -74,8 +73,8 @@ fun YzButton(
         ),
         border = paint.edge?.let { BorderStroke(1.5.dp, if (enabled) it else FieldTheme.hairline) },
         elevation = null,
-        contentPadding = PaddingValues(horizontal = if (bare) 12.dp else if (small) 14.dp else 16.dp, vertical = 10.dp),
-        modifier = modifier.heightIn(min = if (bare || small) 48.dp else if (large) 56.dp else 52.dp),
+        contentPadding = PaddingValues(horizontal = if (bare) 12.dp else if (small) 16.dp else 24.dp, vertical = 10.dp),
+        modifier = modifier.heightIn(min = if (bare || small) 48.dp else 56.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

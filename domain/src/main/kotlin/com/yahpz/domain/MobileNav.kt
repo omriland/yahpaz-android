@@ -1,69 +1,49 @@
 package com.yahpz.domain
 
-/** What each role can open, and where it sits: five places in the bar, the rest inside עוד. */
+/** What each role can open, and where it sits: three places in the bar, the rest in the account menu. */
 
-const val MOBILE_MORE_LABEL = "עוד"
-const val MOBILE_TODAY_LABEL = "היום"
+const val HOME_LABEL = "בית"
+const val UNIT_EVENTS_LABEL = "אירועים"
+const val LEAD_DOCUMENTATION_LABEL = "התיעוד שלי"
+const val OWN_EVENTS_LABEL = "האירועים שלי"
 
 data class MobileNavEntry(
     val view: String,
     val label: String,
 )
 
-/** Destinations a signed-in user can open. The role rules match web `App.tsx`. */
-fun mobileNavEntries(roles: List<String>): List<MobileNavEntry> {
-    val list = mutableListOf<MobileNavEntry>()
-    val hasMineList = isResponder(roles) || roleSet(roles).contains(AppRole.SHIFT_LEAD)
-    val manages = managesUnit(roles)
-    val admin = isAdmin(roles)
-
-    list += MobileNavEntry("today", MOBILE_TODAY_LABEL)
-    if (hasMineList) {
-        list += MobileNavEntry("mine", "האירועים שלי")
-        list += MobileNavEntry("my_shifts", "המשמרות שלי")
+/** Everything a signed-in user can open. The role rules match web `App.tsx`. */
+fun mobileNavEntries(roles: List<String>): List<MobileNavEntry> = buildList {
+    addAll(mainPlaces(roles))
+    if (hasOwnLists(roles)) add(MobileNavEntry("my_shifts", "המשמרות שלי"))
+    add(MobileNavEntry("map", "מפה"))
+    if (managesUnit(roles)) {
+        add(MobileNavEntry("cockpit", "הקוקפיט"))
+        add(MobileNavEntry("shifts", "משמרות"))
+        add(MobileNavEntry("reports", "דוחות וסטטיסטיקות"))
     }
-    list += MobileNavEntry("contacts", "אנשי קשר")
-    list += MobileNavEntry("map", "מפה")
-    if (manages) {
-        list += MobileNavEntry("cockpit", "הקוקפיט")
-        list += MobileNavEntry("events", "אירועים")
-        list += MobileNavEntry("shifts", "משמרות")
-        list += MobileNavEntry("reports", "דוחות וסטטיסטיקות")
+    if (isAdmin(roles)) {
+        add(MobileNavEntry("users", "משתמשים"))
+        add(MobileNavEntry("lists", "רשימות"))
+        add(MobileNavEntry("fuel", "ניהול דלק"))
+        add(MobileNavEntry("broadcast", "תפוצה"))
     }
-    if (admin) {
-        list += MobileNavEntry("users", "משתמשים")
-        list += MobileNavEntry("lists", "רשימות")
-        list += MobileNavEntry("fuel", "ניהול דלק")
-        list += MobileNavEntry("broadcast", "תפוצה")
-    }
-    list += MobileNavEntry("profile", "פרופיל")
-    list += MobileNavEntry("more", MOBILE_MORE_LABEL)
-    return list
+    add(MobileNavEntry("profile", "פרופיל"))
 }
 
-/** A place in the bottom bar or the side rail. Events and shifts each hold an own list and a unit list. */
-enum class MainDestination(val label: String, val views: List<String>) {
-    TODAY(MOBILE_TODAY_LABEL, listOf("today")),
-    EVENTS("אירועים", listOf("mine", "events")),
-    SHIFTS("משמרות", listOf("my_shifts", "shifts")),
-    COCKPIT("קוקפיט", listOf("cockpit")),
-    MAP("מפה", listOf("map")),
-    CONTACTS("אנשי קשר", listOf("contacts")),
-    MORE(MOBILE_MORE_LABEL, listOf("more")),
-}
-
-/** Tools that a phone keeps inside עוד and a wide screen has room for on its rail. */
-private val RAIL_ONLY = setOf(MainDestination.COCKPIT, MainDestination.MAP)
-
-fun mainDestinations(roles: List<String>, onRail: Boolean): List<MainDestination> {
-    val views = mobileNavEntries(roles).map { it.view }.toSet()
-    return MainDestination.entries.filter { destination ->
-        destination.views.any { it in views } && (onRail || destination !in RAIL_ONLY)
+/**
+ * The places in the bottom bar or the side rail, the front page first.
+ * Whoever manages the unit opens on its events; a volunteer opens on what waits for them.
+ */
+fun mainPlaces(roles: List<String>): List<MobileNavEntry> = buildList {
+    if (managesUnit(roles)) {
+        add(MobileNavEntry("events", UNIT_EVENTS_LABEL))
+        add(MobileNavEntry("mine", LEAD_DOCUMENTATION_LABEL))
+    } else {
+        add(MobileNavEntry("today", HOME_LABEL))
+        if (hasOwnLists(roles)) add(MobileNavEntry("mine", OWN_EVENTS_LABEL))
     }
+    add(MobileNavEntry("contacts", "אנשי קשר"))
 }
 
-/** The lists of one destination that these roles can open, own list first. */
-fun destinationViews(destination: MainDestination, roles: List<String>): List<String> {
-    val views = mobileNavEntries(roles).map { it.view }.toSet()
-    return destination.views.filter { it in views }
-}
+private fun hasOwnLists(roles: List<String>): Boolean = isResponder(roles)

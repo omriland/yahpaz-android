@@ -122,8 +122,9 @@ fun NeededTag(modifier: Modifier = Modifier) {
     )
 }
 
-/** The fill of a field that lies on a sheet, which is white itself. Null on a page. */
-internal val LocalFieldFill = compositionLocalOf<Color?> { null }
+
+/** On when a sheet's title already names its only field. The name stays for screen readers. */
+internal val LocalFieldLabelHidden = compositionLocalOf { false }
 
 /** Label above, control, then what is wrong or what helps. */
 @Composable
@@ -138,7 +139,7 @@ fun FieldFrame(
     control: @Composable () -> Unit,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (label.isNotEmpty() || labelEnd != null) {
+        if (labelEnd != null || (label.isNotEmpty() && !LocalFieldLabelHidden.current)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 FieldLabel(label, Modifier.weight(1f), needed = needed, optional = optional)
                 labelEnd?.invoke()
@@ -173,7 +174,7 @@ private fun InputBox(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
-            .background(if (enabled) LocalFieldFill.current ?: FieldTheme.raised else FieldTheme.sunken, fieldShape)
+            .background(FieldTheme.sunken, fieldShape)
             .fieldOutline(focused, error, needed && !focused)
             .padding(start = 14.dp, end = if (trailing == null) 14.dp else 4.dp),
         verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Bottom,
@@ -545,7 +546,7 @@ fun PickerField(
                 .fillMaxWidth()
                 .heightIn(min = FormControlHeight)
                 .clip(fieldShape)
-                .background(if (enabled) LocalFieldFill.current ?: FieldTheme.raised else FieldTheme.sunken)
+                .background(FieldTheme.sunken)
                 .fieldOutline(error = error != null, needed = missing)
                 .clickable(enabled = enabled, onClickLabel = label, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -574,17 +575,23 @@ fun SearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    /** Inside the blue head of a page. */
+    onSign: Boolean = false,
 ) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    val ink = if (onSign) FieldTheme.onNavy else FieldTheme.textPrimary
+    val quiet = if (onSign) FieldTheme.onNavyMuted else FieldTheme.textMuted
+    val fill = if (onSign) FieldTheme.navyRaised else FieldTheme.sunken
+    val ring = if (onSign) FieldTheme.go else FieldTheme.accent
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = TypeScale.body.copy(color = FieldTheme.textPrimary),
-        cursorBrush = SolidColor(FieldTheme.accent),
+        textStyle = TypeScale.body.copy(color = ink),
+        cursorBrush = SolidColor(ring),
         interactionSource = interactions,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(
@@ -598,24 +605,20 @@ fun SearchField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .background(FieldTheme.raised, CircleShape)
-                    .border(
-                        if (focused) 2.dp else 1.dp,
-                        if (focused) FieldTheme.accent else FieldTheme.hairline,
-                        CircleShape,
-                    )
+                    .heightIn(min = 56.dp)
+                    .background(fill, CircleShape)
+                    .then(if (focused) Modifier.border(3.dp, ring, CircleShape) else Modifier)
                     .padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(YzIcons.Search, contentDescription = null, tint = FieldTheme.textMuted, modifier = Modifier.size(20.dp))
+                Icon(YzIcons.Search, contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
                         Text(
                             placeholder,
                             style = TypeScale.body,
-                            color = FieldTheme.textMuted,
+                            color = quiet,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -623,7 +626,7 @@ fun SearchField(
                     inner()
                 }
                 if (value.isNotEmpty()) {
-                    YzIconButton(YzIcons.Close, "ניקוי חיפוש", onClick = { onValueChange("") }, size = 20)
+                    YzIconButton(YzIcons.Close, "ניקוי חיפוש", onClick = { onValueChange("") }, tint = ink, size = 20)
                 }
             }
         },

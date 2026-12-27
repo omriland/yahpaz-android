@@ -355,7 +355,7 @@ object YahpazAPI {
           shift_date, shift_kind, vehicle_type,
           personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
         ),
-        responders:event_responders(id, responder_id, status, fill_completable_at, total_km, started_at, ended_at, profile:profiles(full_name, callsign)),
+        responders:event_responders(id, responder_id, status, fill_completable_at, total_km, started_at, ended_at, profile:profiles(full_name, callsign, vehicles(id, archived))),
         treatment_detail, treatment_notes, on_site_patrol,
         shared_treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id)
     """.trimIndent()
@@ -1396,6 +1396,25 @@ object YahpazAPI {
         if (ViewAsStore.isImpersonating()) {
             append("x-yahpaz-impersonating", "1")
         }
+    }
+
+    /** After the 7 day lock a shift lead may still add kilometres that were never written. Everything else is refused. */
+    suspend fun saveLockedLeadKm(kmByAssignment: Map<String, Double>, isCancelled: Boolean): String? = try {
+        kmByAssignment.forEach { (assignmentId, km) ->
+            client.postgrest.rpc(
+                "set_locked_event_lead_km",
+                buildJsonObject {
+                    put("p_event_responder_id", assignmentId)
+                    put("p_total_km", km)
+                },
+            )
+        }
+        if (kmByAssignment.isNotEmpty() && !isCancelled) notifyFillReady(kmByAssignment.keys.toList())
+        null
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        EVENT_DRAFT_SAVE_FAILED
     }
 
     private suspend fun notifyFillReady(eventResponderIds: List<String>) {

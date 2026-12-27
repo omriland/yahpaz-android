@@ -1,0 +1,177 @@
+package com.yahpz.responder
+
+import com.yahpz.domain.canRemoveFromMyActive
+import com.yahpz.domain.EventStatus
+import com.yahpz.domain.HELD_FROM_RESPONDERS_LABEL
+import com.yahpz.domain.LEAD_ENTERED_LABEL
+import com.yahpz.domain.LeadGap
+import com.yahpz.domain.LeadGapField
+import com.yahpz.domain.LeadGapPerson
+import com.yahpz.domain.LeadGapSource
+import com.yahpz.domain.ParticipationStatus
+import com.yahpz.domain.fieldsMatchQuery
+import com.yahpz.domain.fillableLeadGaps
+import com.yahpz.domain.filterShiftEvents
+import com.yahpz.domain.isEventEditAgeLocked
+import com.yahpz.domain.isInUnitFrontWindow
+import com.yahpz.domain.leadGaps
+import com.yahpz.domain.leadGapsLine
+import com.yahpz.domain.resolvePatrolCallsign
+import java.time.Instant
+import java.time.LocalDate
+
+/** The filters over the shift lead's front page. */
+enum class LeadListFilter(val label: String) {
+    OPEN("פתוחים"),
+    KM("חסר ק״מ"),
+    MINE("כל שלי"),
+    ALL("כל היחידה"),
+}
+
+/** An event as its shift lead reads it: what is missing, and what of it this viewer may fill. */
+internal class LeadEvent(
+    val event: EventListItem,
+    val isMine: Boolean,
+    val gaps: List<LeadGap>,
+    val fillable: List<LeadGap>,
+    /** This viewer leads the event but also went out to it, so another lead has to fill it. */
+    val isBlockedAsVolunteer: Boolean,
+) {
+    val waitingFor: List<ResponderSummary> = event.responders.filter { it.status != ParticipationStatus.DONE }
+
+    val isClosed: Boolean
+        get() = event.isCancelled ||
+            (gaps.isEmpty() && (event.status == EventStatus.DONE || (event.responders.isNotEmpty() && waitingFor.isEmpty())))
+
+    /** Open work of this viewer. A locked event with nothing left to fill is nobody's work any more. */
+    val isOpenForMe: Boolean
+        get() = isMine && !isClosed && (gaps.isEmpty() || fillable.isNotEmpty() || isBlockedAsVolunteer)
+}
+
+internal fun EventListItem.leadGapSource(): LeadGapSource {
+    val eventHasTimes = startedAt != null || endedAt != null
+    // Older events kept their hours on the volunteers only.
+    fun hours(own: String?, ofResponder: (ResponderSummary) -> String?): String? =
+        own ?: responders.takeIf { !eventHasTimes }?.map(ofResponder)?.takeIf { all -> all.all { !it.isNullOrBlank() } }?.firstOrNull()
+    return LeadGapSource(
+        hasEventType = eventType != null,
+        hasRoad = road != null,
+        policeEventId = policeEventId,
+        patrolCallsignNumber = resolvePatrolCallsign(null, patrolCallsignNumber, patrolCallsign).number,
+        hasDistrict = district != null,
+        location = location,
+        startTime = hours(startedAt) { it.startedAt },
+        endTime = hours(endedAt) { it.endedAt },
+        people = responders.map { LeadGapPerson(it.responderId, it.profile?.fullName, owesKm = it.totalKm == null && it.kmApplicable) },
+        isCancelled = isCancelled,
+        isShiftBorn = isShiftBorn,
+    )
+}
+
+internal fun EventListItem.isLedBy(userId: String?): Boolean =
+    userId != null && !isShiftBorn && (shiftLeadId == userId || secondaryLeads.any { it.userId == userId })
+
+internal fun leadEvent(event: EventListItem, ui: AppUiState, now: Instant = Instant.now()): LeadEvent {
+    val isMine = event.isLedBy(ui.userId)
+    val gaps = leadGaps(event.leadGapSource())
+    val blocked = event.blocksAssignedVolunteerEdit(ui.userId)
+    val fillable = if (!isMine || blocked) {
+        emptyList()
+    } else {
+        fillableLeadGaps(gaps, isEventEditAgeLocked(event.createdAt, ui.roles, now.toEpochMilli()))
+    }
+    return LeadEvent(event, isMine, gaps, fillable, isBlockedAsVolunteer = isMine && blocked)
+}
+
+/** What the front page shows under one filter. [own] and [unit] are split only for [LeadListFilter.OPEN]. */
+internal class LeadEventLists(val own: List<LeadEvent>, val unit: List<LeadEvent>, val hidesOlder: Boolean = false) {
+    val isEmpty: Boolean get() = own.isEmpty() && unit.isEmpty()
+}
+
+private val newestFirst = compareByDescending<LeadEvent> { it.event.eventDate }.thenByDescending { it.event.startedAt.orEmpty() }
+
+internal fun leadEventLists(ui: AppUiState, filter: LeadListFilter, today: LocalDate, now: Instant): LeadEventLists {
+    val query = ui.unitEventsQuery.trim()
+    val pinned = ui.myActiveEventPrefs.filter { it.kind == "pin" }.map { it.eventId }.toSet()
+    val hidden = ui.myActiveEventPrefs.filter { it.kind == "hide" }.map { it.eventId }.toSet()
+    val events = (ui.unitEvents + ui.myActiveUnitEvents + ui.myActivePinnedEvents)
+        .distinctBy { it.id }
+        .filter { query.isEmpty() || fieldsMatchQuery(it.leadSearchFields, query) }
+        .let { rows -> filterShiftEvents(rows, ui.showShiftEvents && filter == LeadListFilter.ALL) { it.origin } }
+        .map { leadEvent(it, ui, now) }
+        .sortedWith(newestFirst)
+    return when (filter) {
+        LeadListFilter.OPEN -> {
+            val own = events.filter { row ->
+                val id = row.event.id
+                // Taking an event off the list never hides details that wait for this lead.
+                (row.isOpenForMe && (id !in hidden || row.fillable.isNotEmpty())) || (id in pinned && !row.isClosed)
+            }.sortedBy { it.fillable.isEmpty() }
+            val ownIds = own.map { it.event.id }.toSet()
+            val unit = events.filter {
+                it.event.id !in ownIds && !it.isMine && !it.isClosed && isInUnitFrontWindow(it.event.createdAt, now)
+            }
+            LeadEventLists(own, unit)
+        }
+        LeadListFilter.KM -> LeadEventLists(events.filter { row -> row.gaps.any { it.field == LeadGapField.KM } }, emptyList())
+        LeadListFilter.MINE -> LeadEventLists(events.filter { it.isMine }, emptyList())
+        LeadListFilter.ALL -> {
+            val shown = if (ui.showOlderUnitEvents || query.isNotEmpty()) events else events.filter { it.event.eventDate.take(10) == today.toString() }
+            LeadEventLists(shown, emptyList(), hidesOlder = shown.size < events.size)
+        }
+    }
+}
+
+/** A lead looks for an event by its road, place, number, type, shift lead or volunteer. */
+internal val EventListItem.leadSearchFields: List<String?>
+    get() = unitSearchFields + responders.map { it.profile?.fullName }
+
+/** Small lines under the title: when and where, and who is on it. */
+internal fun LeadEvent.lines(today: LocalDate, query: String): List<String> = listOfNotNull(
+    eventRowMeta(event, today, query),
+    when {
+        !isMine -> event.leadsCaption().takeIf { it.isNotBlank() }?.let { if (it.startsWith("אחמ״ש")) it else "אחמ״ש $it" }
+        event.responders.size > 1 || gaps.isNotEmpty() -> event.responders.mapNotNull { it.profile?.fullName }.joinToString(", ")
+        else -> null
+    },
+)
+
+internal fun LeadEvent.statuses(): List<WorkStatus> = buildList {
+    if (event.isCancelled) {
+        add(WorkStatus("בוטל"))
+        return@buildList
+    }
+    if (event.freeze.isFrozen) add(WorkStatus("ממתין לאישור מנהל", icon = YzIcons.Frozen))
+    if (event.isShiftBorn) {
+        add(WorkStatus(event.shiftBornStamp.label))
+        return@buildList
+    }
+    if (gaps.isNotEmpty()) {
+        add(if (isMine) WorkStatus(leadGapsLine(gaps), StatusTone.DUE, YzIcons.Alert) else WorkStatus(leadGapsLine(gaps)))
+        if (isMine && event.responders.isNotEmpty() && !event.releasedToResponders()) {
+            add(WorkStatus(HELD_FROM_RESPONDERS_LABEL, icon = YzIcons.Lock))
+        }
+        if (isBlockedAsVolunteer) {
+            add(WorkStatus("יצאת לאירוע כמתנדב. ההשלמה אצל אחמ״ש אחר או מנהל", icon = YzIcons.Lock))
+        } else if (isMine && fillable.isEmpty()) {
+            add(WorkStatus("נעול לעריכה. לפנות למנהל", icon = YzIcons.Lock))
+        }
+        return@buildList
+    }
+    if (isClosed) {
+        add(WorkStatus("הושלם", StatusTone.DONE, YzIcons.Check))
+    } else {
+        add(WorkStatus(LEAD_ENTERED_LABEL, StatusTone.DONE, YzIcons.Check))
+        waitingLabel(waitingFor)?.let { add(WorkStatus(it)) }
+    }
+}
+
+private fun waitingLabel(people: List<ResponderSummary>): String? = when (people.size) {
+    0 -> null
+    1 -> "ממתין ל${people.first().profile?.fullName?.substringBefore(' ')?.takeIf { it.isNotBlank() } ?: "מתנדב אחד"}"
+    else -> "ממתין ל־${people.size} מתנדבים"
+}
+
+/** An event this lead still answers for stays on the board. */
+internal fun canLeaveMyActive(event: EventListItem, viewerId: String?): Boolean =
+    viewerId == null || canRemoveFromMyActive(viewerId, event.shiftLeadId, event.status, event.isCancelled)

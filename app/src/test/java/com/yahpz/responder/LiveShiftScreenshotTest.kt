@@ -118,7 +118,7 @@ class LiveShiftScreenshotTest {
         compose.onNodeWithText("אירועי המשמרת").assertIsDisplayed()
         compose.onNodeWithText("תאונה").assertIsDisplayed()
         compose.onNodeWithText("גרירה").assertIsDisplayed()
-        compose.onNodeWithText("מחלף שורק").assertIsDisplayed()
+        compose.onNodeWithText("מחלף שורק", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -416,7 +416,7 @@ object LiveShiftFixtures {
         phase = phase,
         now = nowFor(phase),
         events = events,
-        crew = listOf(LiveShiftPerson("יוסי לוי", "41", "0501234567"), LiveShiftPerson("מיכל אברהם", "52", "0507654321", isViewer = true)),
+        crew = listOf(LiveShiftPerson(null, "יוסי לוי", "41", "0501234567"), LiveShiftPerson(null, "מיכל אברהם", "52", "0507654321", isViewer = true)),
         canManage = canManage,
     )
 

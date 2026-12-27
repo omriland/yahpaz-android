@@ -21,6 +21,9 @@ if (localPropertiesFile.exists()) {
 val mapsApiKey = localProperties.getProperty("MAPS_API_KEY").orEmpty()
 // Crash reports stay off in a build without a project token.
 val postHogToken = localProperties.getProperty("POSTHOG_PROJECT_TOKEN").orEmpty()
+// A debug build can be pointed at a private test server. Without these it uses the real one, as a release always does.
+val testServerUrl = localProperties.getProperty("TEST_SERVER_URL").orEmpty()
+val testServerKey = localProperties.getProperty("TEST_SERVER_KEY").orEmpty()
 val postHogHost = localProperties.getProperty("POSTHOG_HOST").orEmpty().ifBlank { "https://us.i.posthog.com" }
 
 android {
@@ -36,6 +39,8 @@ android {
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"$postHogToken\"")
         buildConfigField("String", "POSTHOG_HOST", "\"$postHogHost\"")
+        buildConfigField("String", "TEST_SERVER_URL", "\"\"")
+        buildConfigField("String", "TEST_SERVER_KEY", "\"\"")
         buildConfigField("String", "MAPS_API_KEY", "\"${mapsApiKey.replace("\"", "\\\"")}\"")
     }
 
@@ -59,6 +64,8 @@ android {
         debug {
             applicationIdSuffix = ".trial"
             versionNameSuffix = "-trial"
+            buildConfigField("String", "TEST_SERVER_URL", "\"$testServerUrl\"")
+            buildConfigField("String", "TEST_SERVER_KEY", "\"$testServerKey\"")
         }
         release {
             isMinifyEnabled = false

@@ -546,7 +546,6 @@ private fun NearbyPanel(
                     itemsIndexed(nearby, key = { _, row -> row.userId }) { index, row ->
                         RecordRow(
                             title = row.name,
-                            modifier = Modifier.recordRules(first = index == 0, last = index == nearby.lastIndex),
                             meta = listOf(formatMapDistanceKm(row.km), row.callsign, row.formattedAddress)
                                 .filter { it.isNotBlank() }.joinToString(" · "),
                             onClick = { onFocus(row) },

@@ -248,7 +248,6 @@ internal fun ClosedListContent(
                     query = query,
                     locked = isLocked(item),
                     onClick = { onItem(item) },
-                    modifier = Modifier.recordRules(first = index == 0, last = index == filtered.lastIndex),
                 )
             }
         }
@@ -256,7 +255,7 @@ internal fun ClosedListContent(
 }
 
 @Composable
-private fun ClosedListRow(item: ClosedListItem, query: String, locked: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun ClosedListRow(item: ClosedListItem, query: String, locked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     RecordRow(
         title = item.name,
         modifier = modifier,

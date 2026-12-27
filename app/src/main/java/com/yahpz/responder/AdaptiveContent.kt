@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
@@ -73,7 +75,7 @@ internal fun AdaptiveBottomSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
+        modifier = modifier.windowInsetsPadding(topRoom),
         sheetState = sheetState,
         sheetMaxWidth = SHEET_MAX_WIDTH_DP.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -84,13 +86,11 @@ internal fun AdaptiveBottomSheet(
             Box(
                 Modifier
                     .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 36.dp, height = 4.dp)
+                    .size(width = 44.dp, height = 5.dp)
                     .background(FieldTheme.strong, CircleShape),
             )
         },
-        content = {
-            CompositionLocalProvider(LocalFieldFill provides FieldTheme.page) { content() }
-        },
+        content = content,
     )
 }
 
@@ -173,12 +173,14 @@ internal fun ListDetailLayout(
     BackHandler(enabled = detailPane != null, onBack = onCloseDetail)
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.width(LIST_PANE_WIDTH_DP.dp).fillMaxHeight().testTag(LIST_PANE_TAG)) { list() }
-        val line = FieldTheme.hairline
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .drawBehind { drawLine(line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) },
+                .background(FieldTheme.sunken)
+                .padding(14.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(FieldTheme.page),
         ) {
             if (detailPane == null) {
                 Column(
