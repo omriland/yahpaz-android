@@ -171,6 +171,8 @@ import com.yahpz.domain.isRecognizedMapAddress
 import com.yahpz.domain.isShiftOverlapRefusal
 import com.yahpz.domain.isSystemClosedListItem
 import com.yahpz.domain.israelToday
+import com.yahpz.domain.keepsCrewRows
+import com.yahpz.domain.keepsPoliceEventId
 import com.yahpz.domain.kmDiscrepancyReportRows
 import com.yahpz.domain.kmExceptionReportRows
 import com.yahpz.domain.knownLiveShiftMessage
@@ -268,9 +270,13 @@ import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -334,6 +340,9 @@ data class FakeSignedInSession(
 )
 
 object YahpazAPI {
+    /** Work that follows a save and that no screen waits for. */
+    private val afterSave = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** Test seam: while set, the session calls answer from it and the list fetches return nothing, offline. */
     @Volatile
     internal var fakeSignedInSession: FakeSignedInSession? = null
@@ -698,16 +707,16 @@ object YahpazAPI {
         }.firstOrNull()
 
     /** Event ids that have at least one photo or video, in chunks of 100. */
-    suspend fun fetchEventIdsWithMedia(eventIds: List<String>): Set<String> {
-        val found = mutableSetOf<String>()
-        for (chunk in eventIds.filter { it.isNotEmpty() }.distinct().chunked(100)) {
-            runCatching {
-                client.from("event_media").select(Columns.raw("event_id")) {
-                    filter { isIn("event_id", chunk) }
-                }.decodeList<EventMediaEventIdRow>()
-            }.getOrNull()?.forEach { found += it.eventId }
-        }
-        return found
+    suspend fun fetchEventIdsWithMedia(eventIds: List<String>): Set<String> = coroutineScope {
+        eventIds.filter { it.isNotEmpty() }.distinct().chunked(100).map { chunk ->
+            async {
+                runCatching {
+                    client.from("event_media").select(Columns.raw("event_id")) {
+                        filter { isIn("event_id", chunk) }
+                    }.decodeList<EventMediaEventIdRow>()
+                }.getOrDefault(emptyList())
+            }
+        }.awaitAll().flatten().map { it.eventId }.toSet()
     }
 
     suspend fun fetchUnitContacts(): List<UnitContact> {
@@ -816,6 +825,9 @@ object YahpazAPI {
         return fetchByIds(ids, "events", eventListSelect)
     }
 
+    /** One event as the lists show it, or null when the caller cannot see it. */
+    suspend fun fetchUnitEvent(eventId: String): EventListItem? = fetchUnitEventsByIds(listOf(eventId)).firstOrNull()
+
     suspend fun addEventToMyActive(eventId: String, alreadyAuto: Boolean): String? {
         val userId = sessionUserId() ?: return MY_ACTIVE_PREF_FAILED
         return try {
@@ -917,7 +929,16 @@ object YahpazAPI {
             limit(limit.toLong())
         }.decodeList<ShiftListItem>()
 
-    suspend fun fetchAdminUsers(): List<AdminUserListItem> {
+    suspend fun fetchAdminUsers(): List<AdminUserListItem> = coroutineScope {
+        val roleRows = async { client.from("user_roles").select(Columns.raw("user_id, role")).decodeList<AdminRoleRow>() }
+        val vehicleRows = async {
+            client.from("vehicles").select(Columns.raw("id, user_id, plate_number, model, archived")).decodeList<AdminVehicleRow>()
+        }
+        val addressRows = async {
+            client.from("user_addresses").select(
+                Columns.raw("user_id, kind, label, formatted_address, place_id, lat, lng"),
+            ).decodeList<AdminAddressRow>()
+        }
         val profiles = client.from("profiles").select(
             Columns.raw(
                 "id, full_name, email, callsign, phone, active, invite_pending, " +
@@ -926,16 +947,10 @@ object YahpazAPI {
         ) {
             order("full_name", Order.ASCENDING)
         }.decodeList<AdminProfileRow>()
-        val roles = client.from("user_roles").select(Columns.raw("user_id, role"))
-            .decodeList<AdminRoleRow>()
-            .groupBy({ it.userId }, { it.role })
-        val vehiclesByUser = client.from("vehicles").select(Columns.raw("id, user_id, plate_number, model, archived"))
-            .decodeList<AdminVehicleRow>()
-            .groupBy { it.userId }
-        val addressesByUser = client.from("user_addresses").select(
-            Columns.raw("user_id, kind, label, formatted_address, place_id, lat, lng"),
-        ).decodeList<AdminAddressRow>().groupBy { it.userId }
-        return profiles.map { row ->
+        val roles = roleRows.await().groupBy({ it.userId }, { it.role })
+        val vehiclesByUser = vehicleRows.await().groupBy { it.userId }
+        val addressesByUser = addressRows.await().groupBy { it.userId }
+        profiles.map { row ->
             AdminUserListItem(
                 id = row.id,
                 fullName = row.fullName,
@@ -1417,8 +1432,9 @@ object YahpazAPI {
         EVENT_DRAFT_SAVE_FAILED
     }
 
-    private suspend fun notifyFillReady(eventResponderIds: List<String>) {
-        runCatching {
+    /** The event is saved by now, so nobody waits for the message to go out. */
+    private fun notifyFillReady(eventResponderIds: List<String>) {
+        afterSave.launch {
             invokeEdge<NotifyFillReadyCall, NotifyFillReadyResponse>(
                 "responder-fill",
                 NotifyFillReadyCall(eventResponderIds = eventResponderIds),
@@ -1509,19 +1525,22 @@ object YahpazAPI {
         return start to end
     }
 
-    suspend fun fetchEventLookups(): EventLookups {
+    suspend fun fetchEventLookups(): EventLookups = coroutineScope {
         suspend fun lookup(table: String, columns: String): List<LookupOption> =
             client.from(table).select(Columns.raw(columns)) {
                 filter { eq("active", true) }
                 order("sort_order", Order.ASCENDING)
                 order("name", Order.ASCENDING)
             }.decodeList<LookupRow>().map { it.asOption }
-        val roads = lookup("roads", "id, name")
-        return EventLookups(
-            districts = sortLookupsBySortOrder(lookup("districts", "id, name, code, sort_order")),
-            eventTypes = lookup("event_types", "id, name"),
-            roads = sortByRoadName(roads) { it.name },
-            vehicleKinds = lookup("vehicle_kinds", "id, name"),
+        val roads = async { lookup("roads", "id, name") }
+        val districts = async { lookup("districts", "id, name, code, sort_order") }
+        val eventTypes = async { lookup("event_types", "id, name") }
+        val vehicleKinds = async { lookup("vehicle_kinds", "id, name") }
+        EventLookups(
+            districts = sortLookupsBySortOrder(districts.await()),
+            eventTypes = eventTypes.await(),
+            roads = sortByRoadName(roads.await()) { it.name },
+            vehicleKinds = vehicleKinds.await(),
         )
     }
 
@@ -1738,6 +1757,7 @@ object YahpazAPI {
                 eventDate = eventDate,
                 responders = draft.responders,
                 previousResponders = null,
+                isNewEvent = true,
                 vehicleKinds = vehicleKinds,
                 isCancelled = draft.isCancelled,
                 eventStartedAt = eventStartedAt,
@@ -1746,12 +1766,15 @@ object YahpazAPI {
             promoteEventToDoneIfNeeded(inserted.id, nextStatus)?.let {
                 return EventWriteOutcome(error = it)
             }
-            syncEventSecondaryLeads(
-                eventId = inserted.id,
-                desired = draft.secondaryLeads,
-                creatorSecondary = createTimeCreatorSecondary(userId, mainLeadId),
-                mainLeadId = mainLeadId,
-            )?.let { return EventWriteOutcome(error = it) }
+            val creatorSecondary = createTimeCreatorSecondary(userId, mainLeadId)
+            if (creatorSecondary != null || draft.secondaryLeads.isNotEmpty()) {
+                syncEventSecondaryLeads(
+                    eventId = inserted.id,
+                    desired = draft.secondaryLeads,
+                    creatorSecondary = creatorSecondary,
+                    mainLeadId = mainLeadId,
+                )?.let { return EventWriteOutcome(error = it) }
+            }
             EventWriteOutcome(eventId = inserted.id)
         } catch (error: Exception) {
             EventWriteOutcome(
@@ -1925,11 +1948,13 @@ object YahpazAPI {
         }
         val eventDate = normalizeReturnDate(draft.eventDate) ?: return EVENT_DRAFT_DATE_ERROR
         val mainLeadId = draft.shiftLeadId.ifBlank { return "אין אחמ״ש ראשי." }
-        sameDayPoliceEventIdCollision(
-            eventDate = eventDate,
-            policeEventId = draft.policeEventId,
-            currentEventId = eventId,
-        )?.let { return it }
+        if (previousDraft == null || !keepsPoliceEventId(previousDraft, draft)) {
+            sameDayPoliceEventIdCollision(
+                eventDate = eventDate,
+                policeEventId = draft.policeEventId,
+                currentEventId = eventId,
+            )?.let { return it }
+        }
         return try {
             val nextStatus = deriveEventStatusFromDraft(draft.responders, draft.isCancelled, draft.endTime)
             val rowStatus = eventStatusForRowWriteBeforeResponders(nextStatus)
@@ -1962,18 +1987,20 @@ object YahpazAPI {
                 val previousOvernight = isOvernightEnd(it.startTime, it.endTime)
                 wallTimestamp(previousDate, it.endTime, if (previousOvernight) 1 else 0)
             }
-            syncEventResponders(
-                eventId = eventId,
-                eventDate = eventDate,
-                responders = draft.responders,
-                previousResponders = previousDraft?.responders,
-                vehicleKinds = vehicleKinds,
-                isCancelled = draft.isCancelled,
-                eventStartedAt = eventStartedAt,
-                eventEndedAt = eventEndedAt,
-                previousStartedAt = previousStartedAt,
-                previousEndedAt = previousEndedAt,
-            )?.let { return it }
+            if (previousDraft == null || !keepsCrewRows(previousDraft, draft)) {
+                syncEventResponders(
+                    eventId = eventId,
+                    eventDate = eventDate,
+                    responders = draft.responders,
+                    previousResponders = previousDraft?.responders,
+                    vehicleKinds = vehicleKinds,
+                    isCancelled = draft.isCancelled,
+                    eventStartedAt = eventStartedAt,
+                    eventEndedAt = eventEndedAt,
+                    previousStartedAt = previousStartedAt,
+                    previousEndedAt = previousEndedAt,
+                )?.let { return it }
+            }
             promoteEventToDoneIfNeeded(eventId, nextStatus)?.let { return it }
             if (
                 previousDraft != null &&
@@ -2150,13 +2177,18 @@ object YahpazAPI {
         isCancelled: Boolean,
         eventStartedAt: String?,
         eventEndedAt: String?,
+        isNewEvent: Boolean = false,
         previousStartedAt: String? = null,
         previousEndedAt: String? = null,
     ): String? {
-        val existing = client.from("event_responders")
-            .select(Columns.raw("id, responder_id, status, total_km, ended_at")) {
-                filter { eq("event_id", eventId) }
-            }.decodeList<EventFormResponderRow>()
+        val existing = if (isNewEvent) {
+            emptyList()
+        } else {
+            client.from("event_responders")
+                .select(Columns.raw("id, responder_id, status, total_km, ended_at")) {
+                    filter { eq("event_id", eventId) }
+                }.decodeList<EventFormResponderRow>()
+        }
         val keepIds = responders.map { it.responderId }.distinct().toSet()
         val toRemove = existing.filter { it.responderId !in keepIds }
         if (toRemove.isNotEmpty()) {

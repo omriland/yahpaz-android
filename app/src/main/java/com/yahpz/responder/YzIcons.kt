@@ -91,6 +91,12 @@ object YzIcons {
             "m14 6-6 6 6 6",
         )
     }
+    val Up: ImageVector by lazy {
+        lineIcon(
+            "Up",
+            "m6 15 6-6 6 6",
+        )
+    }
     val Down: ImageVector by lazy {
         lineIcon(
             "Down",

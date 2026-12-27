@@ -44,14 +44,12 @@ fun OwnEventsScreen(app: AppModel, ui: AppUiState, head: PageHead) {
 /** What a shift lead already documented, opened from under the reports that wait. */
 @Composable
 fun DocumentedEventsScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+    // An event open beside the list closes first.
+    BackHandler(enabled = LocalBesideList.current?.open == null, onBack = onBack)
     OwnEventsContent(
         ui = ui,
         actions = remember(app) { HomeActions.of(app) },
-        head = { below ->
-            ScreenBar("האירועים שתיעדת", onBack = onBack)
-            below()
-        },
+        head = { below -> PushedSignHead(DOCUMENTED_LINK, onBack) { below() } },
         only = OwnListFilter.DOCUMENTED,
     )
 }
@@ -86,7 +84,7 @@ internal fun OwnEventsContent(ui: AppUiState, actions: HomeActions, head: PageHe
                 { query = it },
                 OWN_SEARCH_HINT,
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
-                onSign = only == null,
+                onSign = true,
             )
         }
     }

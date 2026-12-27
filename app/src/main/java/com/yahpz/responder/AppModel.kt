@@ -68,6 +68,7 @@ import com.yahpz.domain.otpFlagToast
 import com.yahpz.domain.parseRolePreviewRole
 import com.yahpz.domain.parseTrackToken
 import com.yahpz.domain.prefsAfterAddToMyActive
+import com.yahpz.domain.prefsAfterRemoveFromMyActive
 import com.yahpz.domain.prefsRestoringEvent
 import com.yahpz.domain.reportSpec
 import com.yahpz.domain.restoreNavSnapshot
@@ -83,6 +84,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -218,6 +220,12 @@ data class AppUiState(
     val fuelQuarterQuarter: Int? = null,
     val tab: AppTab = AppTab.TODAY,
     val toolsDestination: ToolsDestination = ToolsDestination.HUB,
+    /** The screens under [toolsDestination], the nearest last. */
+    val toolsBehind: List<ToolsDestination> = emptyList(),
+    /** Where back from the shifts leads. */
+    val tabBehindShifts: AppTab? = null,
+    /** The reports a shift lead already finished are open, over their own documentation tab. */
+    val documentedOpen: Boolean = false,
     val toast: String? = null,
     val toastTone: StampTone = StampTone.DONE,
     val trackToken: String? = null,
@@ -482,7 +490,15 @@ class AppModel : ViewModel() {
     }
 
     fun setTab(tab: AppTab) {
-        _state.update { it.copy(tab = tab, toolsDestination = ToolsDestination.HUB, openEventId = null, liveShiftScreenId = null) }
+        _state.update { it.withTab(tab) }
+    }
+
+    fun closeShifts() {
+        _state.update { it.withShiftsClosed() }
+    }
+
+    fun showDocumented(open: Boolean) {
+        _state.update { it.copy(documentedOpen = open) }
     }
 
     fun openEvent(eventId: String) {
@@ -510,33 +526,19 @@ class AppModel : ViewModel() {
     }
 
     fun setToolsDestination(destination: ToolsDestination) {
-        _state.update {
-            it.copy(
-                toolsDestination = destination,
-                editingEventId = if (destination == ToolsDestination.EDIT_EVENT) it.editingEventId else null,
-                editingShiftId = if (destination == ToolsDestination.EDIT_SHIFT) it.editingShiftId else null,
-            )
-        }
+        _state.update { it.withTool(destination) }
+    }
+
+    fun closeTool() {
+        _state.update { it.withToolClosed() }
     }
 
     fun openEditEvent(eventId: String) {
-        _state.update {
-            it.copy(
-                tab = AppTab.UNIT_EVENTS,
-                toolsDestination = ToolsDestination.EDIT_EVENT,
-                editingEventId = eventId,
-            )
-        }
+        _state.update { it.withTool(ToolsDestination.EDIT_EVENT).copy(editingEventId = eventId) }
     }
 
     fun openEditShift(shiftId: String) {
-        _state.update {
-            it.copy(
-                tab = AppTab.UNIT_SHIFTS,
-                toolsDestination = ToolsDestination.EDIT_SHIFT,
-                editingShiftId = shiftId,
-            )
-        }
+        _state.update { it.withTool(ToolsDestination.EDIT_SHIFT).copy(editingShiftId = shiftId) }
     }
 
     /**
@@ -822,35 +824,80 @@ class AppModel : ViewModel() {
         _state.update { it.copy(showOlderUnitEvents = show) }
     }
 
+    private val unitEventReads = ReadOrder()
+
+    private class UnitEventLists(
+        val unit: List<EventListItem>,
+        val active: List<EventListItem>,
+        val prefs: List<MyActiveEventPrefRow>,
+        val pinned: List<EventListItem>,
+    )
+
+    private suspend fun fetchUnitEventLists(viewer: AppUiState): UnitEventLists = coroutineScope {
+        val recent = async { YahpazAPI.fetchUnitEvents() }
+        // The unit's last events may not reach back to this lead's older ones.
+        val own = async {
+            if (com.yahpz.domain.shouldApplyShiftLeadRecentWindow(viewer.roles)) {
+                YahpazAPI.fetchUnitEvents(shiftLeadId = viewer.userId)
+            } else {
+                emptyList()
+            }
+        }
+        val activeRead = async { YahpazAPI.fetchMyActiveUnitEvents() }
+        val prefsRead = async { YahpazAPI.fetchMyActiveEventPrefs() }
+        val unit = (recent.await() + own.await()).distinctBy { it.id }
+        val active = activeRead.await()
+        val prefs = prefsRead.await()
+        val knownIds = (unit + active).map { it.id }.toSet()
+        val pinnedIds = prefs.filter { it.kind == "pin" }.map { it.eventId }.toSet()
+        val pinned = YahpazAPI.fetchUnitEventsByIds((pinnedIds - knownIds).toList())
+        val withMedia = YahpazAPI.fetchEventIdsWithMedia((unit + active + pinned).map { it.id })
+        fun List<EventListItem>.markImages() = map { if (it.id in withMedia) it.copy(hasImage = true) else it }
+        UnitEventLists(unit.markImages(), active.markImages(), prefs, pinned.markImages())
+    }
+
+    /** After a save: the one event that changed, as the server has it. If that fails, the refresh that follows brings it. */
+    private suspend fun showSavedEvent(eventId: String) {
+        val ticket = unitEventReads.take()
+        val saved = try {
+            YahpazAPI.fetchUnitEvent(eventId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        if (saved != null && unitEventReads.mayShow(ticket)) _state.update { it.withSavedEvent(saved) }
+    }
+
+    private var eventsRefresh: Job? = null
+
+    /** Brings the lists up to date while the person goes on working. A newer save restarts it. */
+    private fun refreshEventsInBackground() {
+        eventsRefresh?.cancel()
+        eventsRefresh = viewModelScope.launch {
+            launch { reloadUnitEvents() }
+            launch { reloadEvents() }
+        }
+    }
+
     suspend fun reloadUnitEvents() {
         if (_state.value.userId == null) return
         val snapshot = _state.value
         val hadEvents = snapshot.unitEvents.isNotEmpty()
+        val ticket = unitEventReads.take()
         _state.update { it.copy(unitEventsLoading = !hadEvents, unitEventsFailed = false) }
         try {
-            val recent = YahpazAPI.fetchUnitEvents()
-            // The unit's last events may not reach back to this lead's older ones.
-            val own = if (com.yahpz.domain.shouldApplyShiftLeadRecentWindow(snapshot.roles)) {
-                YahpazAPI.fetchUnitEvents(shiftLeadId = snapshot.userId)
-            } else {
-                emptyList()
-            }
-            val events = (recent + own).distinctBy { it.id }
-            val active = YahpazAPI.fetchMyActiveUnitEvents()
-            val prefs = YahpazAPI.fetchMyActiveEventPrefs()
-            val knownIds = (events.map { it.id } + active.map { it.id }).toSet()
-            val pinnedIds = prefs.filter { it.kind == "pin" }.map { it.eventId }.toSet()
-            val extra = YahpazAPI.fetchUnitEventsByIds((pinnedIds - knownIds).toList())
-            val withMedia = YahpazAPI.fetchEventIdsWithMedia((events + active + extra).map { it.id })
-            fun List<EventListItem>.markImages() = map { e -> if (e.id in withMedia) e.copy(hasImage = true) else e }
-            _state.update {
-                it.copy(
-                    unitEvents = events.markImages(),
-                    myActiveUnitEvents = active.markImages(),
-                    myActiveEventPrefs = prefs,
-                    myActivePinnedEvents = extra.markImages(),
-                    unitEventsFailed = false,
-                )
+            val lists = fetchUnitEventLists(snapshot)
+            if (unitEventReads.mayShow(ticket)) {
+                _state.update {
+                    it.copy(
+                        unitEvents = lists.unit,
+                        myActiveUnitEvents = lists.active,
+                        myActiveEventPrefs = lists.prefs,
+                        myActivePinnedEvents = lists.pinned,
+                        unitEventsFailed = false,
+                    )
+                }
             }
         } catch (error: CancellationException) {
             throw error
@@ -992,8 +1039,7 @@ class AppModel : ViewModel() {
     fun openReport(kind: ReportKindId) {
         _state.update { current ->
             val switching = current.reportKind != kind
-            current.copy(
-                toolsDestination = ToolsDestination.REPORT,
+            current.withTool(ToolsDestination.REPORT).copy(
                 reportKind = kind,
                 reportRows = if (switching) emptyList() else current.reportRows,
                 reportFrom = if (switching) null else current.reportFrom,
@@ -1041,8 +1087,10 @@ class AppModel : ViewModel() {
         if (_state.value.userId == null) return
         _state.update { it.copy(lookupsLoading = true, lookupsFailed = false) }
         try {
-            val lookups = YahpazAPI.fetchEventLookups()
-            val profiles = YahpazAPI.fetchAssignableProfiles()
+            val (lookups, profiles) = coroutineScope {
+                val profilesRead = async { YahpazAPI.fetchAssignableProfiles() }
+                YahpazAPI.fetchEventLookups() to profilesRead.await()
+            }
             _state.update {
                 it.copy(lookups = lookups, assignableProfiles = profiles, lookupsFailed = false)
             }
@@ -1077,8 +1125,8 @@ class AppModel : ViewModel() {
         if (formSession != null && createdId != null) {
             autosavedEventIds[formSession] = createdId
         }
-        reloadUnitEvents()
-        viewModelScope.launch { reloadEvents() }
+        if (!quiet && createdId != null) showSavedEvent(createdId)
+        refreshEventsInBackground()
         if (!quiet) {
             showToast(if (allowPartial) EVENT_DRAFT_PARTIAL_SAVED else EVENT_DRAFT_SAVED, StampTone.DONE)
         }
@@ -1094,6 +1142,8 @@ class AppModel : ViewModel() {
         stayOnForm: Boolean = false,
         previousDraft: EventDraft? = null,
         quiet: Boolean = false,
+        /** The person sees the event right after this save, so its page must have it. */
+        showsResult: Boolean = !quiet,
     ): String? = surviveNavigation {
         YahpazAPI.updateUnitEvent(
             eventId = eventId,
@@ -1107,12 +1157,14 @@ class AppModel : ViewModel() {
             previousDraft = previousDraft,
             eventTypes = _state.value.lookups.eventTypes,
         )?.let { return@surviveNavigation it }
-        reloadUnitEvents()
-        viewModelScope.launch { reloadEvents() }
+        if (showsResult) showSavedEvent(eventId)
+        refreshEventsInBackground()
         if (!quiet) {
             showToast(if (allowPartial) EVENT_DRAFT_PARTIAL_SAVED else EVENT_DRAFT_SAVED, StampTone.DONE)
         }
-        if (!stayOnForm && !quiet) setTab(AppTab.UNIT_EVENTS)
+        if (!stayOnForm && !quiet) {
+            if (_state.value.toolsDestination == ToolsDestination.EDIT_EVENT) closeTool() else setTab(AppTab.UNIT_EVENTS)
+        }
         null
     }
 
@@ -1148,10 +1200,14 @@ class AppModel : ViewModel() {
                 stayOnForm = true,
                 previousDraft = stored,
                 quiet = true,
+                showsResult = true,
             )
         }
         return surviveNavigation {
-            YahpazAPI.saveLockedLeadKm(lockedKmWrites(stored, next), stored.isCancelled).also { if (it == null) reloadUnitEvents() }
+            YahpazAPI.saveLockedLeadKm(lockedKmWrites(stored, next), stored.isCancelled)?.let { return@surviveNavigation it }
+            showSavedEvent(eventId)
+            refreshEventsInBackground()
+            null
         }
     }
 
@@ -1183,7 +1239,7 @@ class AppModel : ViewModel() {
                     val createdId = outcome.eventId
                     if (outcome.error == null && createdId != null) {
                         autosavedEventIds[formSession] = createdId
-                        reloadUnitEvents()
+                        refreshEventsInBackground()
                     }
                     return@withLock
                 }
@@ -1203,7 +1259,7 @@ class AppModel : ViewModel() {
                     previousDraft = previousDraft,
                     eventTypes = _state.value.lookups.eventTypes,
                 )
-                if (error == null) reloadUnitEvents()
+                if (error == null) refreshEventsInBackground()
             }
         }
     }
@@ -1229,8 +1285,10 @@ class AppModel : ViewModel() {
 
     suspend fun deleteUnitEvent(eventId: String): String? {
         YahpazAPI.deleteUnitEvent(eventId)?.let { return it }
-        reloadUnitEvents()
-        viewModelScope.launch { reloadEvents() }
+        // A list that left the server before the delete must not bring the event back.
+        unitEventReads.mayShow(unitEventReads.take())
+        _state.update { it.withoutEvent(eventId) }
+        refreshEventsInBackground()
         showToast(EVENT_DELETED, StampTone.DONE)
         return null
     }
@@ -1309,7 +1367,16 @@ class AppModel : ViewModel() {
             showToast(error, StampTone.PENDING)
             return
         }
-        reloadUnitEvents()
+        unitEventReads.mayShow(unitEventReads.take())
+        _state.update { current ->
+            val left = prefsAfterRemoveFromMyActive(
+                prefs = current.myActiveEventPrefs.map { ActivePref(it.eventId, it.kind) },
+                eventId = eventId,
+                isAuto = eventId in autoIds,
+            )
+            current.copy(myActiveEventPrefs = left.toPrefRows(current.myActiveEventPrefs, viewerId.orEmpty()))
+        }
+        refreshEventsInBackground()
         showToast(MY_ACTIVE_EVENT_DISMISSED, StampTone.DONE)
     }
 
@@ -1349,7 +1416,7 @@ class AppModel : ViewModel() {
         reloadUnitShifts()
         viewModelScope.launch { reloadShifts() }
         showToast(SHIFT_DRAFT_SAVED, StampTone.DONE)
-        setTab(AppTab.UNIT_SHIFTS)
+        closeTool()
         return null
     }
 
@@ -1503,7 +1570,8 @@ class AppModel : ViewModel() {
     suspend fun setEventCancelled(eventId: String, isCancelled: Boolean): String? {
         canToggleEventCancelled(isCancelled, _state.value.canManageUnit)?.let { return it }
         YahpazAPI.setEventCancelled(eventId, isCancelled)?.let { return it }
-        reloadUnitEvents()
+        showSavedEvent(eventId)
+        refreshEventsInBackground()
         showToast(eventCancelToast(isCancelled), StampTone.DONE)
         return null
     }

@@ -51,7 +51,7 @@ private const val OWN_TITLE = "אזור אישי"
 private const val ALL_DONE_TITLE = "הכול מתועד"
 private const val ALL_DONE_CAPTION = "אירוע חדש יופיע כאן כשישויך אליך."
 internal const val FUEL_NEEDS_REPORT_NOTE = "אירוע שלא תועד, או ללא ק״מ, לא נכלל בהחזר הדלק הרבעוני."
-private const val DOCUMENTED_LINK = "האירועים שכבר תיעדת"
+internal const val DOCUMENTED_LINK = "האירועים שכבר תיעדת"
 
 /** What the front page does to the app. */
 class HomeActions(

@@ -136,6 +136,8 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
         LiveShiftContent(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions())
     }
 
+    @Test fun leadDocumented() = shootMain("18-lead-documented", volunteerAsLead.copy(tab = AppTab.INBOX, documentedOpen = true))
+
     @Test fun leadDocumentation() = shootMain("14-lead-documentation", volunteerAsLead.copy(tab = AppTab.INBOX))
 
     @Test fun allDocumented() = shootMain("15-all-documented", volunteer.copy(events = volunteer.events.filter { it.id.startsWith("mine-o").not() && it.id != "mine-draft" }))

@@ -13,6 +13,12 @@ fun prefsAfterAddToMyActive(
     return if (alreadyAuto) others else others + ActivePref(eventId, "pin")
 }
 
+/** An event that is on the board by itself is hidden from it; any other only loses its pin. */
+fun prefsAfterRemoveFromMyActive(prefs: List<ActivePref>, eventId: String, isAuto: Boolean): List<ActivePref> {
+    val others = prefs.filterNot { it.eventId == eventId }
+    return if (isAuto) others + ActivePref(eventId, "hide") else others
+}
+
 fun prefsRestoringEvent(
     prefs: List<ActivePref>,
     eventId: String,

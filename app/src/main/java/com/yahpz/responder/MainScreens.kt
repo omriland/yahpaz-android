@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,9 +31,6 @@ private val FORM_DESTINATIONS = setOf(
 )
 
 private val EVENT_TABS = setOf(AppTab.TODAY, AppTab.INBOX, AppTab.UNIT_EVENTS)
-
-/** Opened from the account menu, so they have a way back and stand over the bar. */
-private val SHIFT_TABS = setOf(AppTab.SHIFTS, AppTab.UNIT_SHIFTS)
 
 private enum class AccountDialog { MENU, VIEW_AS_USER, VIEW_AS_ROLE, FEEDBACK }
 
@@ -103,7 +99,7 @@ fun MainScreens(app: AppModel, ui: AppUiState) {
         if (pushed != null) {
             PushedBody(app, ui, pushed)
         } else {
-            BackHandler(enabled = tab in SHIFT_TABS) { app.setTab(frontTab(ui.roles)) }
+            BackHandler(enabled = tab in SHIFT_TABS, onBack = app::closeShifts)
             Crossfade(
                 targetState = tab,
                 animationSpec = tween(if (rememberReducedMotion()) 0 else 200),
@@ -186,11 +182,10 @@ private fun TabBody(
 /** A shift lead's own reports, with the finished ones one step behind them. */
 @Composable
 private fun LeadDocumentation(app: AppModel, ui: AppUiState, now: Instant, head: PageHead) {
-    var showsDocumented by rememberSaveable { mutableStateOf(false) }
-    if (showsDocumented) {
-        DocumentedEventsScreen(app, ui, onBack = { showsDocumented = false })
+    if (ui.documentedOpen) {
+        DocumentedEventsScreen(app, ui, onBack = { app.showDocumented(false) })
     } else {
-        HomeScreen(app, ui, now, head, onDocumented = { showsDocumented = true })
+        HomeScreen(app, ui, now, head, onDocumented = { app.showDocumented(true) })
     }
 }
 
@@ -218,7 +213,7 @@ private const val UNIT_LIST_LABEL = "היחידה"
 /** The way back, and for whoever manages the unit the choice between own shifts and all of them. */
 @Composable
 private fun ShiftsHead(app: AppModel, ui: AppUiState, tab: AppTab) {
-    ScreenBar("משמרות", onBack = { app.setTab(frontTab(ui.roles)) })
+    ScreenBar("משמרות", onBack = app::closeShifts)
     if (!ui.canManageUnit) return
     ChipRow(edge = 20) {
         YzChip(OWN_LIST_LABEL, tab == AppTab.SHIFTS, { app.setTab(AppTab.SHIFTS) })
@@ -241,15 +236,11 @@ private fun PushedBody(app: AppModel, ui: AppUiState, pushed: PushedScreen) {
             AdaptiveContentFrame(currentAdaptiveLayout()) { LiveShiftScreen(pushed.id, app, ui, onBack = app::closeLiveShift) }
         }
         is PushedScreen.Tool -> {
-            val goBack = { app.setToolsDestination(destinationBehind(pushed.destination)) }
-            BackHandler(onBack = goBack)
-            ToolBody(app, ui, pushed.destination, goBack)
+            BackHandler(onBack = app::closeTool)
+            ToolBody(app, ui, pushed.destination, app::closeTool)
         }
     }
 }
-
-private fun destinationBehind(destination: ToolsDestination): ToolsDestination =
-    if (destination == ToolsDestination.REPORT) ToolsDestination.REPORT_CATALOG else ToolsDestination.HUB
 
 @Composable
 private fun ToolBody(app: AppModel, ui: AppUiState, destination: ToolsDestination, onBack: () -> Unit) {

@@ -115,7 +115,7 @@ internal fun eventSteps(lead: LeadEvent): List<EventStep> {
         EventStep(label, if (done) StepState.DONE else otherwise)
     return listOf(
         step("פרטים", (missing - setOf(LeadGapField.KM, LeadGapField.RESPONDERS)).isEmpty()),
-        step("מתנדב", hasCrew),
+        step("הצבה", hasCrew),
         step("תיעוד", hasCrew && lead.waitingFor.isEmpty(), StepState.WAITING),
         step("ק״מ", hasCrew && LeadGapField.KM !in missing),
     )

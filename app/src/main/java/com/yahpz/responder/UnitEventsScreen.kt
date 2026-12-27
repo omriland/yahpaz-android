@@ -113,7 +113,7 @@ internal fun UnitEventsContent(
             },
             modifier = Modifier.fillMaxSize().background(FieldTheme.page),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 80.dp)) {
                 item(key = "head") {
                     headInList()
                     ChipRow(edge = 20) {
@@ -137,6 +137,7 @@ internal fun UnitEventsContent(
                     else -> allEvents(lists, filter, ui, actions, row)
                 }
             }
+            BackToTopButton(listState, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
         }
     }
     filling?.let { LeadFillSheet(it, ui, actions.fill, onDismiss = { filling = null }) }

@@ -130,6 +130,30 @@ fun SignHead(title: String, account: AccountEntry, modifier: Modifier = Modifier
     }
 }
 
+/** The blue head of a page opened from a tab: the way back in place of the account. */
+@Composable
+fun PushedSignHead(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().background(FieldTheme.navy)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 20.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            YzIconButton(YzIcons.Back, BACK_LABEL, onBack, tint = FieldTheme.onNavy)
+            Text(
+                title,
+                style = TypeScale.title,
+                color = FieldTheme.onNavy,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+        }
+        content()
+        SheetEdge(Modifier.padding(top = 16.dp))
+    }
+}
+
 /** The rounded top edge of the page, where it covers the blue. */
 @Composable
 fun SheetEdge(modifier: Modifier = Modifier) {
