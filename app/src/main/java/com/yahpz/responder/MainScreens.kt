@@ -30,7 +30,7 @@ private val FORM_DESTINATIONS = setOf(
     ToolsDestination.EDIT_SHIFT,
 )
 
-private val EVENT_TABS = setOf(AppTab.TODAY, AppTab.INBOX, AppTab.UNIT_EVENTS)
+private val EVENT_TABS = setOf(AppTab.TODAY, AppTab.COCKPIT, AppTab.INBOX, AppTab.UNIT_EVENTS)
 
 private enum class AccountDialog { MENU, VIEW_AS_USER, VIEW_AS_ROLE, FEEDBACK }
 
@@ -171,6 +171,7 @@ private fun TabBody(
     val head: PageHead = { below -> TabHead(ui, tab, account, onShift, below) }
     when (tab) {
         AppTab.TODAY -> HomeScreen(app, ui, now, head)
+        AppTab.COCKPIT -> CockpitScreen(app, ui, now, head)
         AppTab.INBOX -> if (ui.canManageUnit) LeadDocumentation(app, ui, now, head) else OwnEventsScreen(app, ui, head)
         AppTab.UNIT_EVENTS -> UnitEventsScreen(app, ui, now, head)
         AppTab.SHIFTS -> MyShiftsScreen(app, ui, now) { ShiftsHead(app, ui, tab) }
@@ -250,7 +251,6 @@ private fun ToolBody(app: AppModel, ui: AppUiState, destination: ToolsDestinatio
         ToolsDestination.PROFILE -> capped { ProfileScreen(app, ui, onBack) }
         ToolsDestination.MY_KM -> capped { MyKmScreen(ui.userId, onBack) }
         ToolsDestination.MAP -> MapScreen(app, ui, onBack)
-        ToolsDestination.COCKPIT -> CockpitScreen(app, ui, onBack)
         ToolsDestination.REPORT_CATALOG -> capped { ReportsCatalogScreen(app, ui, onBack) }
         ToolsDestination.REPORT -> ReportScreen(app, ui, onBack)
         ToolsDestination.ADMIN_USERS -> AdminUsersScreen(app, ui, onBack)

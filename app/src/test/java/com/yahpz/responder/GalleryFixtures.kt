@@ -9,6 +9,9 @@ import com.yahpz.domain.AssignableProfile
 import com.yahpz.domain.BroadcastCandidate
 import com.yahpz.domain.ClosedListItem
 import com.yahpz.domain.CurrentShift
+import com.yahpz.domain.EventMedia
+import com.yahpz.domain.EventMediaPlateOption
+import com.yahpz.domain.EventMediaTakenWhen
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.FuelQuarterRow
 import com.yahpz.domain.LookupOption
@@ -158,25 +161,6 @@ object GalleryFixtures {
         addresses = listOf(AdminAddressItem("home", null, "הרצל 10, תל אביב", onMap = true)),
     )
 
-    fun cockpitEvents() = listOf(
-        cockpitEvent("c1", "תאונת דרכים", "כביש 1", "מחלף שורק", -1, "4471822"),
-        cockpitEvent("c2", "רכב תקוע", "כביש 6", "מחלף ניצני עוז", -2, null),
-        cockpitEvent("c3", "פינוי מפגע", "כביש 443", "מחסום מכבים", -4, "4471790").copy(status = EventStatus.DONE),
-    )
-
-    private fun cockpitEvent(id: String, type: String, road: String, location: String, hoursAgo: Long, policeId: String?) = CockpitEventListItem(
-        id = id,
-        createdAt = hoursFromNow(hoursAgo).toString(),
-        policeEventId = policeId,
-        status = EventStatus.IN_PROGRESS,
-        location = location,
-        eventType = Named(type),
-        road = Named(road),
-        shiftLead = dana,
-        shiftLeadId = "dana",
-        responders = listOf(CockpitResponderRow("r1", "yael"), CockpitResponderRow("r2", ME)),
-    )
-
     val reportRows = listOf(
         ReportRow("r1", "יעל מזרחי · 227", "תאונת דרכים · כביש 1, מחלף שורק", "אחמ״ש: דנה לוי", "לפני 3 ימים", "e1", "ממתין לתיעוד", StampTone.PENDING),
         ReportRow("r2", "אבי בן־דוד · 104", "רכב תקוע · כביש 6, מחלף ניצני עוז", "אחמ״ש: דנה לוי", "לפני 5 ימים", "e2", "הדיווח התחיל", StampTone.PENDING),
@@ -257,6 +241,32 @@ object GalleryFixtures {
         report = reportActions,
     )
 
+    private fun photo(id: String, takenWhen: EventMediaTakenWhen, caption: String?, mimeType: String = "image/jpeg") = EventMedia(
+        id = id,
+        eventId = "e1",
+        uploadedBy = "yael",
+        uploaderName = "יעל מזרחי",
+        treatedPlateIds = listOf("p1"),
+        caption = caption,
+        takenWhen = takenWhen,
+        storagePath = "e1/$id",
+        mimeType = mimeType,
+        byteSize = 1,
+        width = 400,
+        height = 400,
+        createdAt = hoursFromNow(-1).toString(),
+        signedUrl = "https://example.com/$id",
+    )
+
+    val photos = EventPhotoSet(
+        items = listOf(
+            photo("before", EventMediaTakenWhen.BEFORE_TREATMENT, "הרכב לפני הפינוי"),
+            photo("after", EventMediaTakenWhen.DURING_AFTER_TREATMENT, null),
+            photo("video", EventMediaTakenWhen.DURING_AFTER_TREATMENT, null, "video/mp4"),
+        ),
+        vehicles = listOf(EventMediaPlateOption("p1", "1234567", "TOYOTA COROLLA", null, null)),
+    )
+
     val eventActions = EventDetailActions(
         close = {},
         edit = {},
@@ -266,6 +276,7 @@ object GalleryFixtures {
         removeFromMyActive = {},
         showToast = { _, _ -> },
         loadResponders = { reports },
+        loadPhotos = { photos },
         enrichments = EnrichmentActions(
             load = { emptyList() },
             add = { _, _, _ -> null },

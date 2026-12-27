@@ -95,12 +95,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class AppTab { TODAY, INBOX, UNIT_EVENTS, SHIFTS, UNIT_SHIFTS, CONTACTS }
+enum class AppTab { TODAY, COCKPIT, INBOX, UNIT_EVENTS, SHIFTS, UNIT_SHIFTS, CONTACTS }
 
 enum class ToolsDestination {
     /** No tool is open: the tab itself shows. */
     HUB,
-    PROFILE, MY_KM, MAP, COCKPIT,
+    PROFILE, MY_KM, MAP,
     REPORT_CATALOG, REPORT,
     ADMIN_USERS, CLOSED_LISTS, FUEL_QUARTER, BROADCAST,
     NEW_EVENT, EDIT_EVENT, NEW_SHIFT, EDIT_SHIFT
@@ -119,12 +119,12 @@ private val RESTORABLE_TOOLS_DESTINATIONS = listOf(
     ToolsDestination.BROADCAST,
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.CLOSED_LISTS,
-    ToolsDestination.COCKPIT,
 )
 
 /** The tab of a mobile view, or null for a view that opens over the tabs instead. */
 fun appTabForMobileView(view: String): AppTab? = when (view) {
     "today" -> AppTab.TODAY
+    "cockpit" -> AppTab.COCKPIT
     "mine" -> AppTab.INBOX
     "my_shifts" -> AppTab.SHIFTS
     "contacts" -> AppTab.CONTACTS
@@ -143,7 +143,6 @@ private fun ToolsDestination.isAllowed(ui: AppUiState): Boolean = when (this) {
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.BROADCAST,
     -> ui.canAdmin
-    ToolsDestination.COCKPIT,
     ToolsDestination.REPORT_CATALOG,
     ToolsDestination.REPORT,
     ToolsDestination.NEW_EVENT,
@@ -514,7 +513,7 @@ class AppModel : ViewModel() {
     fun showNewEvent(eventId: String, assigns: Boolean) {
         _state.update {
             it.copy(
-                tab = AppTab.UNIT_EVENTS,
+                tab = frontTab(it.roles),
                 toolsDestination = ToolsDestination.HUB,
                 openEventId = eventId,
                 assignEventId = eventId.takeIf { assigns },
@@ -1134,7 +1133,7 @@ class AppModel : ViewModel() {
         if (!quiet) {
             showToast(if (allowPartial) EVENT_DRAFT_PARTIAL_SAVED else EVENT_DRAFT_SAVED, StampTone.DONE)
         }
-        if (!stayOnForm && !quiet) setTab(AppTab.UNIT_EVENTS)
+        if (!stayOnForm && !quiet) setTab(frontTab(_state.value.roles))
         outcome
     }
 
@@ -1167,7 +1166,7 @@ class AppModel : ViewModel() {
             showToast(if (allowPartial) EVENT_DRAFT_PARTIAL_SAVED else EVENT_DRAFT_SAVED, StampTone.DONE)
         }
         if (!stayOnForm && !quiet) {
-            if (_state.value.toolsDestination == ToolsDestination.EDIT_EVENT) closeTool() else setTab(AppTab.UNIT_EVENTS)
+            if (_state.value.toolsDestination == ToolsDestination.EDIT_EVENT) closeTool() else setTab(frontTab(_state.value.roles))
         }
         null
     }

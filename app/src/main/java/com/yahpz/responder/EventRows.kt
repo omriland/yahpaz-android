@@ -7,6 +7,7 @@ import com.yahpz.domain.StampDescriptor
 import com.yahpz.domain.formatDate
 import com.yahpz.domain.formatTime
 import com.yahpz.domain.israelTodayDate
+import com.yahpz.domain.placeDisplay
 import java.time.LocalDate
 
 /** A line under an event row: what is stuck, and on whom. */
@@ -43,15 +44,17 @@ fun EventRecordRow(
     )
 }
 
-/** When and where. The road is on the sign, so its name shows only when the sign has no number for it. */
+/** The road is on the sign, so its name shows only when the sign has no number for it. */
+internal fun eventPlace(event: EventListItem): String =
+    placeDisplay(event.road?.name?.takeIf { roadSignMark(it) == RoadSignMark.Named }, event.location)
+
+/** When and where. */
 internal fun eventRowMeta(event: EventListItem, today: LocalDate, query: String = ""): String {
-    val road = event.road?.name?.takeIf { roadSignMark(it) == RoadSignMark.Named }
     // The number is not on the row; a search that found the event by it shows why.
     val policeId = event.policeEventId?.takeIf { query.isNotBlank() && it.contains(query.trim()) }
     return listOfNotNull(
         eventWhenLabel(event.eventDate, event.startedAt, today),
-        road,
-        event.location?.takeIf { it.isNotBlank() },
+        eventPlace(event).takeIf { it.isNotEmpty() },
         policeId,
     ).joinToString(" · ")
 }

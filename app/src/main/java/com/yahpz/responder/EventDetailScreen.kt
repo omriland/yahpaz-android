@@ -79,6 +79,7 @@ class EventDetailActions(
     val removeFromMyActive: suspend (eventId: String) -> Unit,
     val showToast: (text: String, tone: StampTone) -> Unit,
     val loadResponders: suspend (eventId: String) -> UnitEventDetailRespondersWrap,
+    val loadPhotos: suspend (eventId: String) -> EventPhotoSet,
     val enrichments: EnrichmentActions,
     val lead: LeadFillActions,
     val report: ReportFillActions,
@@ -94,6 +95,7 @@ class EventDetailActions(
             removeFromMyActive = app::removeEventFromMyActiveBoard,
             showToast = app::showToast,
             loadResponders = YahpazAPI::fetchUnitEventDetailResponders,
+            loadPhotos = EventPhotoSet::load,
             enrichments = EnrichmentActions.live,
             lead = LeadFillActions.of(app),
             report = ReportFillActions.of(app),
@@ -186,6 +188,7 @@ private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, action
                 SectionHead("פרטי האירוע")
                 Column(Modifier.padding(horizontal = 4.dp)) { EventFacts(event, ui, crew.loaded.takeIf { leads }, lead, fillLead) }
             }
+            EventPhotos(event.id, ui.userId, actions.loadPhotos)
             RecordGroup { EnrichmentsRow(event.id, ui.userId, actions.enrichments, actions.showToast) }
         }
     }
@@ -542,7 +545,7 @@ private fun EventMenu(event: EventListItem, ui: AppUiState, actions: EventDetail
                 close()
                 scope.launch { actions.removeFromMyActive(event.id) }
             }
-        } else {
+        } else if (leadEvent(event, ui).waitsForLead) {
             MenuItem("הוספה לאירועים הפעילים שלי", YzIcons.Plus) {
                 close()
                 scope.launch { actions.addToMyActive(event.id) }

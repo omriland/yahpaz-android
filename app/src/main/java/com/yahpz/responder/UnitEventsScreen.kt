@@ -93,7 +93,7 @@ internal fun UnitEventsContent(
     val row: @Composable (LeadEvent) -> Unit = { item ->
         LeadEventRow(
             item = item,
-            today = today,
+            lines = item.lines(today, ui.unitEventsQuery),
             query = ui.unitEventsQuery,
             selected = ui.openEventId == item.event.id,
             onOpen = { actions.openEvent(item.event.id) },
@@ -101,7 +101,7 @@ internal fun UnitEventsContent(
         )
     }
 
-    HeadedList(head = { head { SearchWithMap(ui.unitEventsQuery, actions) } }) { headInList ->
+    HeadedList(head = { head { SearchWithMap(ui.unitEventsQuery, actions.setQuery, actions.openMap) } }) { headInList ->
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -202,24 +202,24 @@ private fun LazyListScope.nothingFound() = item(key = "none") {
 }
 
 @Composable
-private fun SearchWithMap(query: String, actions: UnitEventsActions) {
+internal fun SearchWithMap(query: String, onQuery: (String) -> Unit, onMap: () -> Unit) {
     Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        SearchField(query, actions.setQuery, UNIT_EVENTS_SEARCH_HINT, Modifier.weight(1f), onSign = true)
-        YzIconButton(YzIcons.Map, "תצוגת מפה", actions.openMap, Modifier.padding(start = 4.dp), tint = FieldTheme.onNavy)
+        SearchField(query, onQuery, UNIT_EVENTS_SEARCH_HINT, Modifier.weight(1f), onSign = true)
+        YzIconButton(YzIcons.Map, "תצוגת מפה", onMap, Modifier.padding(start = 4.dp), tint = FieldTheme.onNavy)
     }
 }
 
 @Composable
-private fun LeadEventRow(
+internal fun LeadEventRow(
     item: LeadEvent,
-    today: LocalDate,
+    lines: List<String>,
     query: String,
     selected: Boolean,
     onOpen: () -> Unit,
     onFill: () -> Unit,
 ) = WorkItem(
     title = item.event.typeLabel.ifEmpty { "אירוע" },
-    lines = item.lines(today, query),
+    lines = lines,
     statuses = item.statuses(),
     onOpen = onOpen,
     leading = { RoadSign(item.event.road?.name) },
