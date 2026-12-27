@@ -173,6 +173,8 @@ fun EventFormScreen(
     var vehicleOwnerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var detailResponderId by remember { mutableStateOf<String?>(null) }
     var removeResponderId by remember { mutableStateOf<String?>(null) }
+    /** While the removal can still be taken back nothing saves by itself: the server would delete what the volunteer wrote. */
+    var removed by remember { mutableStateOf<RemovedResponder?>(null) }
     var createdEventId by remember { mutableStateOf<String?>(null) }
     var quietSaving by remember { mutableStateOf(false) }
     var quietPending by remember { mutableStateOf(false) }
@@ -328,6 +330,7 @@ fun EventFormScreen(
 
     fun persist(allowPartial: Boolean, quiet: Boolean = false) {
         if (deleting || discarded) return
+        if (quiet && removed != null) return
         if (saving || quietSaving) {
             if (quiet) quietPending = true else pendingSave = allowPartial
             return
@@ -454,7 +457,7 @@ fun EventFormScreen(
         }
     }
 
-    LaunchedEffect(autosaveDraft, loaded, foreignEditAcked, assignedBlocked) {
+    LaunchedEffect(autosaveDraft, loaded, foreignEditAcked, assignedBlocked, removed) {
         if (editing && !loaded) return@LaunchedEffect
         if (assignedBlocked || foreignEditPending) return@LaunchedEffect
         if (editing && isEventEditAgeLocked(createdAt, ui.roles)) return@LaunchedEffect
@@ -465,12 +468,19 @@ fun EventFormScreen(
                 return@LaunchedEffect
             }
         }
+        if (removed != null) return@LaunchedEffect
         val stored = persistedDraft
         if (stored != null && stored.forPersistCompare() == autosaveDraft.forPersistCompare()) {
             return@LaunchedEffect
         }
         delay(800)
         persist(allowPartial = true, quiet = true)
+    }
+
+    fun removeFromCrew(id: String) {
+        removed = responders.removalOf(id)
+        responders = responders.filterNot { it.responderId == id }
+        if (detailResponderId == id) detailResponderId = null
     }
 
     val mayDeleteEvent = !editing ||
@@ -721,9 +731,19 @@ fun EventFormScreen(
                             if (row != null && eventResponderHasFilledFields(row)) {
                                 removeResponderId = id
                             } else {
-                                responders = toggleEventResponder(responders, id)
-                                if (detailResponderId == id) detailResponderId = null
+                                removeFromCrew(id)
                             }
+                        },
+                        undo = removed?.let { gone ->
+                            UndoOffer(
+                                id = gone.row.responderId,
+                                name = ui.assignableProfiles.firstOrNull { it.id == gone.row.responderId }?.fullName ?: "המתנדב",
+                                onUndo = {
+                                    responders = responders.withRestored(gone)
+                                    removed = null
+                                },
+                                onEnd = { removed = null },
+                            )
                         },
                         onResponderClick = { detailResponderId = it },
                         rowCaptions = responders.associate { row ->
@@ -879,6 +899,7 @@ fun EventFormScreen(
                     onClick = {
                         // A new event may open with what is known. The rest is completed later.
                         opensAssigning = !editing
+                        removed = null
                         persist(allowPartial = !editing)
                     },
                 )
@@ -915,9 +936,7 @@ fun EventFormScreen(
             text = eventResponderRemoveConfirm(removeProfile?.fullName.orEmpty()),
             confirmTitle = "הסרה",
             onConfirm = {
-                val id = removeResponder.responderId
-                responders = toggleEventResponder(responders, id)
-                if (detailResponderId == id) detailResponderId = null
+                removeFromCrew(removeResponder.responderId)
                 removeResponderId = null
             },
             dismissTitle = EVENT_ASSIGN_REMOVE_CANCEL,

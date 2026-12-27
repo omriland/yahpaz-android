@@ -187,57 +187,6 @@ fun highlighted(text: String, query: String): AnnotatedString {
     }
 }
 
-/** The road's number on a road shield, the opening mark of every event row. Hollow while the road is missing. */
-@Composable
-fun RoadSign(roadName: String?, modifier: Modifier = Modifier, onSign: Boolean = false) {
-    val shape = RoundedCornerShape(if (onSign) 14.dp else 12.dp)
-    val mark = roadSignMark(roadName)
-    val spoken = if (roadName.isNullOrBlank()) "כביש חסר" else roadName
-    val night = FieldTheme.palette.isNight
-    val (fill, ink) = when {
-        onSign -> Color.White to Color(0xFF0B3D84)
-        night -> FieldTheme.accentSubtle to FieldTheme.accentOnSubtle
-        else -> FieldTheme.navy to FieldTheme.onNavy
-    }
-    val missingInk = if (onSign) FieldTheme.onNavy else FieldTheme.partial
-    val side = if (onSign) 58.dp else 48.dp
-    Box(
-        modifier = modifier
-            .height(side)
-            .widthIn(min = side)
-            .then(
-                if (mark == RoadSignMark.Missing) Modifier.border(2.dp, missingInk, shape) else Modifier.background(fill, shape),
-            )
-            .padding(horizontal = 6.dp)
-            .clearAndSetSemantics { contentDescription = spoken },
-        contentAlignment = Alignment.Center,
-    ) {
-        when (mark) {
-            RoadSignMark.Missing -> Text("?", style = TypeScale.section, color = missingInk)
-            RoadSignMark.Named -> Icon(YzIcons.Route, null, tint = ink)
-            is RoadSignMark.Number ->
-                Text(mark.text, style = if (onSign) TypeScale.title else TypeScale.section, color = ink, maxLines = 1)
-        }
-    }
-}
-
-internal sealed interface RoadSignMark {
-    data object Missing : RoadSignMark
-
-    /** A road known by a name and not by a number. */
-    data object Named : RoadSignMark
-    data class Number(val text: String) : RoadSignMark
-}
-
-private val roadNumber = Regex("""^(?:כביש\s*)?(\d{1,5})$""")
-
-internal fun roadSignMark(roadName: String?): RoadSignMark {
-    val name = roadName?.trim().orEmpty()
-    if (name.isEmpty()) return RoadSignMark.Missing
-    val number = roadNumber.find(name)?.groupValues?.get(1) ?: return RoadSignMark.Named
-    return RoadSignMark.Number(number)
-}
-
 /** "כביש 1", or the name of a road that has one. */
 internal fun roadLabel(roadName: String): String = if (roadName.isNotEmpty() && roadName.all(Char::isDigit)) "כביש $roadName" else roadName
 

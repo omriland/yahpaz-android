@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -113,7 +114,7 @@ fun EventDetailScreen(eventId: String, ui: AppUiState, actions: EventDetailActio
     Column(Modifier.fillMaxSize().background(FieldTheme.page).testTag(EVENT_DETAIL_TAG)) {
         if (event == null) {
             RecordBar(onBack = actions.close, beside = besideList)
-            RecordSign()
+            RecordSign(besideList)
             EmptyState("האירוע לא נמצא", Modifier.padding(horizontal = 16.dp), actionTitle = BACK_LABEL, onAction = actions.close)
         } else {
             EventRecord(event, ui, actions, besideList)
@@ -149,6 +150,7 @@ private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, action
             actions.assigningOpened()
         }
     }
+    val paint = signPaint(besideList)
     RecordBar(
         onBack = actions.close,
         beside = besideList,
@@ -161,17 +163,17 @@ private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, action
                     onClick = {
                         if (event.blocksAssignedVolunteerEdit(ui.userId)) overlay = EventOverlay.EditBlocked else actions.edit(event.id)
                     },
-                    tint = if (ageLocked) FieldTheme.onNavyMuted else FieldTheme.onNavy,
+                    tint = if (ageLocked) paint.mutedInk else paint.ink,
                     enabled = !ageLocked,
                 )
-                EventMenu(event, ui, actions, onAskDelete = { overlay = EventOverlay.Delete })
+                EventMenu(event, ui, actions, paint.ink, onAskDelete = { overlay = EventOverlay.Delete })
             } else if (event.shiftLeadId != ui.userId) {
-                YzIconButton(YzIcons.Phone, "אחמ״ש האירוע", { openPerson(event.shiftLeadId) }, tint = FieldTheme.onNavy)
+                YzIconButton(YzIcons.Phone, "אחמ״ש האירוע", { openPerson(event.shiftLeadId) }, tint = paint.ink)
             }
         },
     )
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        RecordSign { EventSignBody(event, lead) }
+        RecordSign(besideList) { EventSignBody(event, lead, besideList) }
         Column(
             Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -516,11 +518,11 @@ internal fun openFirstMap(context: Context, uris: List<String>): Boolean = uris.
 }
 
 @Composable
-private fun EventMenu(event: EventListItem, ui: AppUiState, actions: EventDetailActions, onAskDelete: () -> Unit) {
+private fun EventMenu(event: EventListItem, ui: AppUiState, actions: EventDetailActions, tint: Color, onAskDelete: () -> Unit) {
     val scope = rememberCoroutineScope()
     val onBoard = leadEventLists(ui.copy(unitEventsQuery = ""), LeadListFilter.OPEN, israelTodayDate(), Instant.now()).own.any { it.event.id == event.id }
     val canDelete = canDeleteUnassignedEvent(ui.canManageUnit, ui.canAdmin, ui.userId, event.shiftLeadId)
-    OverflowMenu("פעולות לאירוע", tint = FieldTheme.onNavy) { close ->
+    OverflowMenu("פעולות לאירוע", tint = tint) { close ->
         if (onBoard) {
             val canLeave = canLeaveMyActive(event, ui.userId)
             MenuItem("הסרה מהאירועים הפעילים שלי", YzIcons.Minus, enabled = canLeave, note = MY_ACTIVE_REMOVE_LOCKED.takeIf { !canLeave }) {

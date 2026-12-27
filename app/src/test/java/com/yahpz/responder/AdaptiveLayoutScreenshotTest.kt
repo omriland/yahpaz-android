@@ -181,11 +181,11 @@ private fun NavigationFixture() {
 private fun EventsFixture() {
     var openId by remember { mutableStateOf<String?>(null) }
     val ui = UnitEventsFixtures.leadState()
-    ListDetailLayout(
+    HeadedListDetail(
         layout = currentLayout(),
         detailPane = openId?.let { id -> { EventDetailScreen(id, ui, UnitEventsFixtures.detailActions, besideList = true) } },
         onCloseDetail = { openId = null },
-        list = { UnitEventsContent(ui, UnitEventsFixtures.actions(onOpen = { openId = it }), today = UnitEventsFixtures.TODAY) },
+        page = { UnitEventsContent(ui, UnitEventsFixtures.actions(onOpen = { openId = it }), today = UnitEventsFixtures.TODAY) },
     )
 }
 

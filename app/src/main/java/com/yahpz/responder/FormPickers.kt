@@ -230,7 +230,7 @@ fun FormCheckbox(
  * sheet with the rest. The sheet stays open while several people are added.
  */
 @Composable
-fun CrewAssignmentSection(
+internal fun CrewAssignmentSection(
     assignOpenLabel: String,
     assignCloseLabel: String,
     profiles: List<AssignableProfile>,
@@ -255,6 +255,8 @@ fun CrewAssignmentSection(
     pickerNote: String? = null,
     /** Replaces [emptyQuery] when [candidates] is empty and the roster is not. */
     emptyCandidates: String? = null,
+    /** Someone removed a moment ago. Null for a crew whose removals cannot be taken back. */
+    undo: UndoOffer? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     val selectedPeople = selectedIds.map { id ->
@@ -278,6 +280,7 @@ fun CrewAssignmentSection(
             error != null -> InlineNote(error, tone = NoteTone.BAD)
             selectedPeople.isEmpty() -> FieldNote(note = emptyHint)
         }
+        if (undo != null && !open) UndoBar(undo)
     }
     if (open) {
         val pool = candidates ?: profiles.filter { it.id !in selectedIds }
@@ -298,6 +301,9 @@ fun CrewAssignmentSection(
             disabledHint = disabledHint,
             onAdd = { onAdd(it.id) },
             onDismiss = { open = false },
+            chosen = selectedPeople,
+            onRemove = { onRemove(it.id) },
+            undo = undo,
         )
     }
 }
@@ -331,30 +337,62 @@ internal fun PeopleSheet(
     note: String? = null,
     disabledIds: Set<String> = emptySet(),
     disabledHint: String? = null,
+    /** People already picked. Those picked before the sheet opened come first, marked, and can be removed here too. */
+    chosen: List<AssignableProfile> = emptyList(),
+    onRemove: (AssignableProfile) -> Unit = {},
+    undo: UndoOffer? = null,
 ) {
     var query by remember { mutableStateOf("") }
-    val visible = filterAssignableProfiles(people, query)
+    val before = remember { chosen }
+    val chosenIds = chosen.map { it.id }.toSet()
+    val beforeIds = before.map { it.id }.toSet()
+    // Someone picked just now stays in their place, so no row moves under the finger.
+    val rest = remember(people, chosen) { (people + chosen).distinctBy { it.id }.filter { it.id !in beforeIds }.sortedBy { it.fullName } }
+    val visibleBefore = filterAssignableProfiles(before, query)
+    val visible = filterAssignableProfiles(rest, query)
+    val row: @Composable (AssignableProfile) -> Unit = { person ->
+        PersonToPick(
+            person = person,
+            isChosen = person.id in chosenIds,
+            disabledHint = if (person.id in disabledIds) disabledHint ?: "לא ניתן לשבץ" else null,
+            onAdd = { onAdd(person) },
+            onRemove = { onRemove(person) },
+        )
+    }
     AdaptiveBottomSheet(onDismissRequest = onDismiss) {
         SheetBody(title, sub = note, scrolls = false) {
             SearchField(query, { query = it }, "חיפוש לפי שם או או״ק")
             SheetList {
-                items(visible, key = { it.id }) { person ->
-                    val disabled = person.id in disabledIds
-                    RecordRow(
-                        title = person.fullName,
-                        meta = if (disabled) disabledHint ?: "לא ניתן לשבץ" else person.callsign,
-                        titleColor = if (disabled) FieldTheme.textMuted else FieldTheme.textPrimary,
-                        onClick = { onAdd(person) }.takeUnless { disabled },
-                        onClickLabel = "הוספה",
-                        leading = { Avatar(person.fullName) },
-                        trailing = {
-                            if (!disabled) Icon(YzIcons.Plus, contentDescription = null, tint = FieldTheme.accent, modifier = Modifier.size(24.dp))
-                        },
-                    )
+                if (visibleBefore.isNotEmpty()) {
+                    item(key = CHOSEN_TITLE) { SectionHead("כבר שובצו", Modifier.padding(vertical = 6.dp)) }
+                    items(visibleBefore, key = { it.id }) { row(it) }
+                    if (visible.isNotEmpty()) item(key = OTHERS_TITLE) { SectionHead(OTHERS_TITLE, Modifier.padding(top = 16.dp, bottom = 6.dp)) }
                 }
-                if (visible.isEmpty()) item { SheetEmpty(emptyText(query)) }
+                items(visible, key = { it.id }) { row(it) }
+                if (visible.isEmpty() && (visibleBefore.isEmpty() || query.isBlank())) item { SheetEmpty(emptyText(query)) }
             }
+            if (undo != null) UndoBar(undo)
             GhostButton(title = closeLabel, onClick = onDismiss)
         }
     }
+}
+
+@Composable
+private fun PersonToPick(person: AssignableProfile, isChosen: Boolean, disabledHint: String?, onAdd: () -> Unit, onRemove: () -> Unit) {
+    val disabled = disabledHint != null && !isChosen
+    RecordRow(
+        title = person.fullName,
+        meta = if (disabled) disabledHint else person.callsign,
+        titleColor = if (disabled) FieldTheme.textMuted else FieldTheme.textPrimary,
+        selected = isChosen,
+        onClick = onAdd.takeUnless { disabled || isChosen },
+        onClickLabel = "הוספה",
+        leading = { if (isChosen) ChosenMark() else Avatar(person.fullName) },
+        trailing = {
+            when {
+                isChosen -> YzButton("הסרה", onRemove, look = ButtonLook.OUTLINE, small = true)
+                !disabled -> Icon(YzIcons.Plus, contentDescription = null, tint = FieldTheme.accent, modifier = Modifier.size(24.dp))
+            }
+        },
+    )
 }

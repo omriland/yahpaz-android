@@ -36,6 +36,7 @@ internal const val UNIT_EVENTS_SEARCH_HINT = "כביש, מיקום, מספר א�
 internal const val OWN_OPEN_TITLE = "האירועים הפתוחים שלי"
 internal const val OWN_OPEN_EMPTY = "אין אירועים שלך שמחכים לפרטים."
 internal const val UNIT_RECENT_TITLE = "אירועים מהשעתיים האחרונות"
+private const val OTHER_LEADS_TITLE = "אירועים של אחמ״שים אחרים"
 private const val NOTHING_FOUND = "לא נמצאו אירועים העונים לסינון"
 
 /** Everything the shift lead's front page does to the app, so the UI can run on plain state (and in tests). */
@@ -100,38 +101,41 @@ internal fun UnitEventsContent(
         )
     }
 
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            scope.launch {
-                refreshing = true
-                actions.reload()
-                refreshing = false
-            }
-        },
-        modifier = Modifier.fillMaxSize().background(FieldTheme.page),
-    ) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-            item(key = "head") {
-                head { SearchWithMap(ui.unitEventsQuery, actions) }
-                ChipRow(edge = 20) {
-                    LeadListFilter.entries.forEach { YzChip(it.label, filter == it, { filter = it }) }
+    HeadedList(head = { head { SearchWithMap(ui.unitEventsQuery, actions) } }) { headInList ->
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    actions.reload()
+                    refreshing = false
                 }
-            }
-            when {
-                ui.unitEventsFailed -> item(key = "failed") {
-                    EmptyState(
-                        title = UNIT_EVENTS_LOAD_FAILED,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        actionTitle = "ניסיון נוסף",
-                        onAction = { scope.launch { actions.reload() } },
-                    )
+            },
+            modifier = Modifier.fillMaxSize().background(FieldTheme.page),
+        ) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+                item(key = "head") {
+                    headInList()
+                    ChipRow(edge = 20) {
+                        LeadListFilter.entries.forEach { YzChip(it.label, filter == it, { filter = it }) }
+                    }
                 }
-                ui.unitEventsLoading && ui.unitEvents.isEmpty() && ui.myActiveUnitEvents.isEmpty() -> item(key = "loading") {
-                    LoadingBlock("טוען אירועים…", Modifier.padding(horizontal = 16.dp))
+                when {
+                    ui.unitEventsFailed -> item(key = "failed") {
+                        EmptyState(
+                            title = UNIT_EVENTS_LOAD_FAILED,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            actionTitle = "ניסיון נוסף",
+                            onAction = { scope.launch { actions.reload() } },
+                        )
+                    }
+                    ui.unitEventsLoading && ui.unitEvents.isEmpty() && ui.myActiveUnitEvents.isEmpty() -> item(key = "loading") {
+                        LoadingBlock("טוען אירועים…", Modifier.padding(horizontal = 16.dp))
+                    }
+                    filter == LeadListFilter.OPEN -> openEvents(lists, searching = ui.unitEventsQuery.isNotBlank(), row)
+                    filter == LeadListFilter.DETAILS -> eventsToComplete(lists, row)
+                    else -> allEvents(lists, filter, ui, actions, row)
                 }
-                filter == LeadListFilter.OPEN -> openEvents(lists, searching = ui.unitEventsQuery.isNotBlank(), row)
-                else -> allEvents(lists, filter, ui, actions, row)
             }
         }
     }
@@ -155,6 +159,15 @@ private fun LazyListScope.openEvents(lists: LeadEventLists, searching: Boolean, 
     if (lists.unit.isNotEmpty()) {
         item(key = "unit-title") { WorkHeading(UNIT_RECENT_TITLE, lists.unit.size) }
         items(lists.unit, key = { it.event.id }) { row(it) }
+    }
+}
+
+/** Every event with a detail missing: this lead's own first, then the ones other leads have to complete. */
+private fun LazyListScope.eventsToComplete(lists: LeadEventLists, row: @Composable (LeadEvent) -> Unit) {
+    if (lists.isEmpty) nothingFound()
+    listOf(LeadListFilter.MINE.label to lists.own, OTHER_LEADS_TITLE to lists.unit).filter { it.second.isNotEmpty() }.forEach { (title, events) ->
+        item(key = title) { WorkHeading(title, events.size) }
+        items(events, key = { it.event.id }) { row(it) }
     }
 }
 

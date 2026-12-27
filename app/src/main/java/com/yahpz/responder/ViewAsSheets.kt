@@ -34,6 +34,10 @@ import kotlinx.coroutines.launch
 /** What the line over the app says while someone looks through another person's eyes, and how to stop. */
 class ViewAsBanner(val text: String, val stopLabel: String, val onStop: () -> Unit)
 
+/** Whether [viewAsBanner] has something to say. */
+internal val AppUiState.showsViewAsBanner: Boolean
+    get() = (impersonating && impersonationName != null) || parseRolePreviewRole(previewRole) != null
+
 fun viewAsBanner(app: AppModel, ui: AppUiState): ViewAsBanner? {
     val preview = parseRolePreviewRole(ui.previewRole)
     return when {

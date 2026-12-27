@@ -79,69 +79,74 @@ internal fun OwnEventsContent(ui: AppUiState, actions: HomeActions, head: PageHe
     fun found(events: List<EventListItem>) =
         if (wanted.isEmpty()) events else events.filter { mineEventMatchesQuery(it.searchFields, wanted) }
 
-    PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize().background(FieldTheme.page)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item(key = "head") {
-                head {
-                    SearchField(
-                        query,
-                        { query = it },
-                        OWN_SEARCH_HINT,
-                        Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
-                        onSign = only == null,
-                    )
+    val pageHead: @Composable () -> Unit = {
+        head {
+            SearchField(
+                query,
+                { query = it },
+                OWN_SEARCH_HINT,
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
+                onSign = only == null,
+            )
+        }
+    }
+    HeadedList(pageHead) { headInList ->
+        PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize().background(FieldTheme.page)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item(key = "head") {
+                    headInList()
+                    if (only == null) {
+                        ChipRow(edge = 20) { OwnListFilter.entries.forEach { YzChip(it.label, filter == it, { chosen = it }) } }
+                    }
                 }
-                if (only == null) {
-                    ChipRow(edge = 20) { OwnListFilter.entries.forEach { YzChip(it.label, filter == it, { chosen = it }) } }
-                }
-            }
-            when {
-                ui.eventsFailed -> item(key = "failed") {
-                    EmptyState(
-                        title = "טעינת האירועים נכשלה",
-                        caption = "בדקו את החיבור ונסו שוב.",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        actionTitle = "ניסיון נוסף",
-                        onAction = refresh,
-                    )
-                }
-                ui.eventsLoading && ui.events.isEmpty() ->
-                    item(key = "loading") { LoadingBlock("טוען את הדיווחים שלך…", Modifier.padding(horizontal = 16.dp)) }
-                filter == OwnListFilter.WAITING -> {
-                    val events = found(waiting.events)
-                    val shifts = waiting.shiftEvents.filterValues { found(it).isNotEmpty() }
-                    if (events.isEmpty() && shifts.isEmpty()) nothing(wanted, "אין אירועים שממתינים לתיעוד.", "אירוע חדש יופיע כאן כשישויך אליך.")
-                    items(events, key = { it.id }) { event ->
-                        WaitingReportRow(
-                            event = event,
-                            userId = ui.userId,
-                            known = progress,
-                            onOpen = { actions.openEvent(event.id) },
-                            onFill = { filling = it },
-                            onReport = { actions.report.openWhole(event.id, false) },
-                            selected = ui.openEventId == event.id,
-                            query = wanted,
+                when {
+                    ui.eventsFailed -> item(key = "failed") {
+                        EmptyState(
+                            title = "טעינת האירועים נכשלה",
+                            caption = "בדקו את החיבור ונסו שוב.",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            actionTitle = "ניסיון נוסף",
+                            onAction = refresh,
                         )
                     }
-                    items(shifts.entries.toList(), key = { "shift-${it.key}" }) { (shiftId, open) ->
-                        WaitingShiftRow(shiftId, open, ui) { actions.openShift(shiftId) }
-                    }
-                }
-                else -> {
-                    val events = found(documented.events)
-                    if (events.isEmpty()) nothing(wanted, "עוד לא תיעדת אירועים.", null)
-                    items(events, key = { it.id }) { event ->
-                        DocumentedRow(event, ui.userId, { actions.openEvent(event.id) }, ui.openEventId == event.id, wanted)
-                    }
-                    if (documented.hasMore) {
-                        item(key = "more") {
-                            YzButton(
-                                "הצגת 30 יום נוספים",
-                                { windowsLoaded += 1 },
-                                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                                look = ButtonLook.TONAL,
-                                small = true,
+                    ui.eventsLoading && ui.events.isEmpty() ->
+                        item(key = "loading") { LoadingBlock("טוען את הדיווחים שלך…", Modifier.padding(horizontal = 16.dp)) }
+                    filter == OwnListFilter.WAITING -> {
+                        val events = found(waiting.events)
+                        val shifts = waiting.shiftEvents.filterValues { found(it).isNotEmpty() }
+                        if (events.isEmpty() && shifts.isEmpty()) nothing(wanted, "אין אירועים שממתינים לתיעוד.", "אירוע חדש יופיע כאן כשישויך אליך.")
+                        items(events, key = { it.id }) { event ->
+                            WaitingReportRow(
+                                event = event,
+                                userId = ui.userId,
+                                known = progress,
+                                onOpen = { actions.openEvent(event.id) },
+                                onFill = { filling = it },
+                                onReport = { actions.report.openWhole(event.id, false) },
+                                selected = ui.openEventId == event.id,
+                                query = wanted,
                             )
+                        }
+                        items(shifts.entries.toList(), key = { "shift-${it.key}" }) { (shiftId, open) ->
+                            WaitingShiftRow(shiftId, open, ui) { actions.openShift(shiftId) }
+                        }
+                    }
+                    else -> {
+                        val events = found(documented.events)
+                        if (events.isEmpty()) nothing(wanted, "עוד לא תיעדת אירועים.", null)
+                        items(events, key = { it.id }) { event ->
+                            DocumentedRow(event, ui.userId, { actions.openEvent(event.id) }, ui.openEventId == event.id, wanted)
+                        }
+                        if (documented.hasMore) {
+                            item(key = "more") {
+                                YzButton(
+                                    "הצגת 30 יום נוספים",
+                                    { windowsLoaded += 1 },
+                                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                                    look = ButtonLook.TONAL,
+                                    small = true,
+                                )
+                            }
                         }
                     }
                 }

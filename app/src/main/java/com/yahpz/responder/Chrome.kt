@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -389,12 +390,19 @@ fun TopBanner(
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector,
+    /** The first thing on the screen, so its colour also fills the strip behind the clock. */
+    underClock: Boolean = false,
     navy: Boolean = false,
 ) {
+    val field = if (navy) FieldTheme.navyRaised else FieldTheme.partialTint
     val ink = if (navy) FieldTheme.onNavy else FieldTheme.partialOnTint
     val shape = RoundedCornerShape(10.dp)
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .background(field)
+            .then(if (underClock) Modifier.windowInsetsPadding(topRoom) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

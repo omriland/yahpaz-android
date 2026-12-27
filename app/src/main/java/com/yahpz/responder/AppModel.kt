@@ -228,7 +228,6 @@ data class AppUiState(
     val signingIn: Boolean = false,
     val signInError: String? = null,
     val privacyOpen: Boolean = false,
-    val welcomeFilmOpen: Boolean = false,
     val currentShift: CurrentShift? = null,
     /** The shift whose live screen is on show: the current shift, or one opened from a shift list. */
     val liveShiftScreenId: String? = null,
@@ -460,14 +459,6 @@ class AppModel : ViewModel() {
 
     fun closePrivacy() {
         _state.update { it.copy(privacyOpen = false) }
-    }
-
-    fun openWelcomeFilm() {
-        _state.update { it.copy(welcomeFilmOpen = true) }
-    }
-
-    fun closeWelcomeFilm() {
-        _state.update { it.copy(welcomeFilmOpen = false) }
     }
 
     suspend fun submitUserFeedback(

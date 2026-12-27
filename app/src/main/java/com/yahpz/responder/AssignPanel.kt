@@ -3,6 +3,7 @@ package com.yahpz.responder
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -31,18 +32,28 @@ internal const val ASSIGN_SEARCH_HINT = "חיפוש לפי שם או או״ק"
 internal const val ASSIGN_LEAD_BLOCKED = "משובץ/ת כאחמ״ש באירוע"
 private const val ASSIGN_CAR_FIRST = "באירוע חייב להיות מתנדב עם רכב, ולכן מוצגים כרגע רק מתנדבים עם רכב."
 
-/** The people to offer: whoever is on the event stays, and the first volunteer must have a car. */
+/**
+ * The people to offer. Whoever was on the event when the drawer opened, [chosenBefore], comes first and stays there after
+ * a removal, so no row moves under the finger. Among the rest, the first volunteer must have a car.
+ */
 internal fun assignCandidates(
     draft: EventDraft,
     roster: List<AssignableProfile>,
     unavailable: Set<String>,
     query: String,
-): List<AssignableProfile> {
-    val onEvent = draft.responderIds.toSet()
+    chosenBefore: Set<String> = emptySet(),
+): AssignLists {
+    val keeps = draft.responderIds.toSet() + chosenBefore
     val needsCar = pickerNeedsVehicleResponder(draft.responders, roster)
-    val offered = roster.filter { it.id in onEvent || !needsCar || canBeVehicleResponder(it) }
-    return filterAssignableProfiles(offered, query).sortedBy { it.id in unavailable }
+    val offered = roster.filter { it.id in keeps || !needsCar || canBeVehicleResponder(it) }
+    val (chosen, others) = filterAssignableProfiles(offered, query).partition { it.id in chosenBefore }
+    return AssignLists(chosen, others.sortedBy { it.id in unavailable })
 }
+
+internal data class AssignLists(val chosen: List<AssignableProfile>, val others: List<AssignableProfile>)
+
+internal const val CHOSEN_TITLE = "משובצים לאירוע"
+internal const val OTHERS_TITLE = "מתנדבים נוספים"
 
 /** Assigning, always with a search. The drawer saves once, on סיום, so nobody is called by a slip of the finger. */
 @Composable
@@ -61,27 +72,52 @@ internal fun ColumnScope.AssignPanel(
     var unavailable by remember { mutableStateOf(emptySet<String>()) }
     var removing by remember { mutableStateOf<AssignableProfile?>(null) }
     LaunchedEffect(Unit) { unavailable = loadUnavailable() }
-    val people = assignCandidates(draft, ui.assignableProfiles, unavailable, query)
+    val chosenBefore = remember { draft.responderIds.toSet() }
+    var removed by remember { mutableStateOf<RemovedResponder?>(null) }
+    val people = assignCandidates(draft, ui.assignableProfiles, unavailable, query, chosenBefore)
 
-    fun toggle(person: AssignableProfile) =
+    fun toggle(person: AssignableProfile) {
+        removed = draft.responders.removalOf(person.id)
         onChange(draft.copy(responders = toggleEventResponder(draft.responders, person.id, hasVehicle = person.hasVehicle)))
+    }
+    val row: @Composable (AssignableProfile) -> Unit = { person ->
+        val assigned = draft.responders.firstOrNull { it.responderId == person.id }
+        AssignRow(
+            person = person,
+            isAssigned = assigned != null,
+            isEventLead = person.id == draft.shiftLeadId && assigned == null,
+            isUnavailable = person.id in unavailable,
+            onToggle = { if (assigned != null && assigned.holdsData()) removing = person else toggle(person) },
+        )
+    }
 
     SheetBody(ASSIGN_TITLE, sub = about, scrolls = false) {
         SearchField(query, { query = it }, ASSIGN_SEARCH_HINT)
         LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 460.dp)) {
-            items(people, key = { it.id }) { person ->
-                val row = draft.responders.firstOrNull { it.responderId == person.id }
-                AssignRow(
-                    person = person,
-                    isAssigned = row != null,
-                    isEventLead = person.id == draft.shiftLeadId && row == null,
-                    isUnavailable = person.id in unavailable,
-                    onToggle = { if (row != null && row.holdsData()) removing = person else toggle(person) },
-                )
+            if (people.chosen.isNotEmpty()) {
+                item(key = CHOSEN_TITLE) { SectionHead(CHOSEN_TITLE, Modifier.padding(vertical = 6.dp)) }
+                items(people.chosen, key = { it.id }) { row(it) }
+                if (people.others.isNotEmpty()) {
+                    item(key = OTHERS_TITLE) { SectionHead(OTHERS_TITLE, Modifier.padding(top = 16.dp, bottom = 6.dp)) }
+                }
             }
-            if (people.isEmpty()) {
+            items(people.others, key = { it.id }) { row(it) }
+            if (people.chosen.isEmpty() && people.others.isEmpty()) {
                 item { SheetEmpty(if (query.isBlank()) "אין מתנדבים לשיבוץ" else "לא נמצאו מתנדבים תואמים") }
             }
+        }
+        removed?.let { gone ->
+            UndoBar(
+                UndoOffer(
+                    id = gone.row.responderId,
+                    name = ui.assignableProfiles.firstOrNull { it.id == gone.row.responderId }?.fullName ?: "המתנדב",
+                    onUndo = {
+                        onChange(draft.copy(responders = draft.responders.withRestored(gone)))
+                        removed = null
+                    },
+                    onEnd = { removed = null },
+                ),
+            )
         }
         if (pickerNeedsVehicleResponder(draft.responders, ui.assignableProfiles)) FieldNote(note = ASSIGN_CAR_FIRST)
         if (error != null) NoteBox(error, tone = NoteTone.BAD)
@@ -126,15 +162,15 @@ private fun AssignRow(
     RecordRow(
         title = person.fullName,
         meta = sub,
+        selected = isAssigned,
         titleColor = if (isEventLead) FieldTheme.textMuted else FieldTheme.textPrimary,
-        leading = { Avatar(person.fullName) },
+        leading = { if (isAssigned) ChosenMark() else Avatar(person.fullName) },
         trailing = {
             if (!isEventLead) {
                 YzButton(
                     if (isAssigned) "הסרה" else "הוספה",
                     onToggle,
                     look = if (isAssigned) ButtonLook.OUTLINE else ButtonLook.TONAL,
-                    icon = YzIcons.Check.takeIf { isAssigned },
                     small = true,
                 )
             }

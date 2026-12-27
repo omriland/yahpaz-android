@@ -81,22 +81,11 @@ internal fun MainNavigation(
 ) {
     val underStatusBar = if (pushed && !pushedOnSign) FieldTheme.page else FieldTheme.navy
     if (layout.navigation == NavigationStyle.RAIL) {
-        // One colour behind the whole status bar, so its icons are readable over the rail too.
-        BelowStatusBar(underStatusBar, Modifier.fillMaxSize(), padsContent = false) {
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .background(FieldTheme.sunken)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            ) {
-                MainRail(places, onSelect, create)
-                Box(Modifier.weight(1f).fillMaxHeight().background(FieldTheme.page).safeDrawingPadding()) { content() }
-            }
-        }
+        RailFrame(places, onSelect, create, underStatusBar, content)
         return
     }
     if (pushed) {
-        BelowStatusBar(underStatusBar, Modifier.fillMaxSize(), content = content)
+        BelowStatusBar(underStatusBar, content)
         return
     }
     Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
@@ -111,11 +100,44 @@ internal val topRoom: WindowInsets
 
 /** Only the strip behind the clock takes the head's colour. The bottom edge stays the page's. */
 @Composable
-private fun BelowStatusBar(stripColor: Color, modifier: Modifier, padsContent: Boolean = true, content: @Composable () -> Unit) {
-    Column(modifier.background(FieldTheme.page)) {
+private fun BelowStatusBar(stripColor: Color, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
         Box(Modifier.fillMaxWidth().background(stripColor).windowInsetsPadding(topRoom))
-        val room = if (padsContent) Modifier.safeDrawingPadding() else Modifier
-        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(topRoom).then(room)) { content() }
+        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(topRoom).safeDrawingPadding()) { content() }
+    }
+}
+
+/** A wide screen is one blue frame, the rail and the clock's strip in it, and every page is a sheet inside. */
+@Composable
+private fun RailFrame(places: MainPlaces, onSelect: (String) -> Unit, create: CreateAction?, pageTop: Color, content: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxSize()
+            .background(FieldTheme.navy)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
+        MainRail(places, onSelect, create)
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.fillMaxWidth().windowInsetsPadding(topRoom))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    // A page with a blue head runs into the frame. Rounding it would leave a light line in the corners.
+                    .then(if (pageTop == FieldTheme.navy) Modifier else Modifier.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)))
+                    .background(pageTop)
+                    .consumeWindowInsets(topRoom),
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(FieldTheme.page)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                )
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() }
+            }
+        }
     }
 }
 
@@ -137,9 +159,9 @@ private fun MainBottomBar(places: MainPlaces, onSelect: (String) -> Unit, create
             .testTag(BOTTOM_BAR_TAG),
     ) {
         Row(Modifier.weight(places.places.size.toFloat()).selectableGroup()) {
-            places.places.forEach { place -> PlaceItem(place, places, Modifier.weight(1f)) { onSelect(place.view) } }
+            places.places.forEach { place -> PlaceItem(place, places, Modifier.weight(1f), onRail = false) { onSelect(place.view) } }
         }
-        if (create != null) CreateItem(create, Modifier.weight(1f), large = false)
+        if (create != null) CreateItem(create, Modifier.weight(1f), onRail = false)
     }
 }
 
@@ -157,16 +179,20 @@ private fun MainRail(places: MainPlaces, onSelect: (String) -> Unit, create: Cre
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (create != null) CreateItem(create, Modifier.fillMaxWidth(), large = true)
+        if (create != null) CreateItem(create, Modifier.fillMaxWidth(), onRail = true)
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            places.places.forEach { place -> PlaceItem(place, places, Modifier.fillMaxWidth()) { onSelect(place.view) } }
+            places.places.forEach { place -> PlaceItem(place, places, Modifier.fillMaxWidth(), onRail = true) { onSelect(place.view) } }
         }
     }
 }
 
 @Composable
-private fun PlaceItem(place: MobileNavEntry, places: MainPlaces, modifier: Modifier, onClick: () -> Unit) {
+private fun PlaceItem(place: MobileNavEntry, places: MainPlaces, modifier: Modifier, onRail: Boolean, onClick: () -> Unit) {
     val selected = place.view == places.selected
+    val pill = if (onRail) FieldTheme.navyRaised else FieldTheme.accentSubtle
+    val selectedIcon = if (onRail) FieldTheme.onNavy else FieldTheme.accentOnSubtle
+    val selectedInk = if (onRail) FieldTheme.onNavy else FieldTheme.textPrimary
+    val restInk = if (onRail) FieldTheme.onNavyMuted else FieldTheme.textSecondary
     val waiting = places.waiting[place.view] ?: 0
     val interaction = remember { MutableInteractionSource() }
     val spoken = if (waiting > 0) "${place.label}, $waiting ממתינים לתיעוד" else place.label
@@ -189,26 +215,26 @@ private fun PlaceItem(place: MobileNavEntry, places: MainPlaces, modifier: Modif
                 modifier = Modifier
                     .size(width = 64.dp, height = 34.dp)
                     .clip(CircleShape)
-                    .background(if (selected) FieldTheme.accentSubtle else Color.Transparent)
+                    .background(if (selected) pill else Color.Transparent)
                     .indication(interaction, ripple()),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     placeIcon(place.view),
                     contentDescription = null,
-                    tint = if (selected) FieldTheme.accentOnSubtle else FieldTheme.textSecondary,
+                    tint = if (selected) selectedIcon else restInk,
                 )
             }
             if (waiting > 0) WaitingDot(waiting, Modifier.align(Alignment.TopEnd).padding(end = 10.dp))
         }
-        PlaceLabel(place.label, if (selected) FieldTheme.textPrimary else FieldTheme.textSecondary)
+        PlaceLabel(place.label, if (selected) selectedInk else restInk)
     }
 }
 
 /** Opens something new, so it looks like a button and never like the place the person is in. */
 @Composable
-private fun CreateItem(create: CreateAction, modifier: Modifier, large: Boolean) {
-    val shape = RoundedCornerShape(if (large) 18.dp else 12.dp)
+private fun CreateItem(create: CreateAction, modifier: Modifier, onRail: Boolean) {
+    val shape = RoundedCornerShape(if (onRail) 18.dp else 12.dp)
     Column(
         modifier = modifier.clickable(role = Role.Button, onClick = create.onClick).heightIn(min = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -216,11 +242,11 @@ private fun CreateItem(create: CreateAction, modifier: Modifier, large: Boolean)
     ) {
         Box(
             modifier = Modifier
-                .then(if (large) Modifier.size(56.dp) else Modifier.size(width = 64.dp, height = 34.dp))
-                .background(FieldTheme.accent, shape),
+                .then(if (onRail) Modifier.size(56.dp) else Modifier.size(width = 64.dp, height = 34.dp))
+                .background(if (onRail) FieldTheme.onNavy else FieldTheme.accent, shape),
             contentAlignment = Alignment.Center,
-        ) { Icon(YzIcons.Plus, contentDescription = null, tint = FieldTheme.textOnAccent) }
-        PlaceLabel(create.label, FieldTheme.textPrimary)
+        ) { Icon(YzIcons.Plus, contentDescription = null, tint = if (onRail) FieldTheme.navy else FieldTheme.textOnAccent) }
+        PlaceLabel(create.label, if (onRail) FieldTheme.onNavy else FieldTheme.textPrimary)
     }
 }
 

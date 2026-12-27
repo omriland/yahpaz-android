@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AdaptiveLayout
+import com.yahpz.domain.NavigationStyle
 import com.yahpz.domain.mainPlaces
 import java.time.Instant
 
@@ -60,13 +61,14 @@ private fun pushedScreen(ui: AppUiState, tab: AppTab, listDetail: Boolean): Push
     return tool
 }
 
-/** Whether a main screen with its blue head is under the status bar, so the icons there must be light. */
-internal fun AppUiState.showsBlueHead(listDetail: Boolean): Boolean {
-    val covered = !isSignedIn || mustChangePassword || fillEventId != null || trackToken != null || privacyOpen
-    if (welcomeFilmOpen) return true
-    if (covered || impersonating || previewRole != null || sessionOffline) return false
+/** Whether blue is under the status bar, so the icons there must be light. */
+internal fun AppUiState.showsBlueTop(layout: AdaptiveLayout): Boolean {
+    if (!isSignedIn || privacyOpen) return false
+    if (showsViewAsBanner) return true
+    if (mustChangePassword || fillEventId != null || trackToken != null || sessionOffline) return false
+    if (layout.navigation == NavigationStyle.RAIL) return true
     val tab = shownTab(this)
-    return when (pushedScreen(this, tab, listDetail)) {
+    return when (pushedScreen(this, tab, layout.listDetail)) {
         null -> tab !in SHIFT_TABS
         is PushedScreen.Event -> true
         else -> false
@@ -128,11 +130,11 @@ private fun TabWithDetail(
     val eventId = ui.openEventId
     val shiftId = ui.liveShiftScreenId
     when (tab) {
-        in EVENT_TABS -> ListDetailLayout(
+        in EVENT_TABS -> HeadedListDetail(
             layout = layout,
             detailPane = eventId?.let { id -> { EventDetailScreen(id, ui, rememberEventActions(app), besideList = true) } },
             onCloseDetail = app::closeEvent,
-            list = list,
+            page = list,
         )
         in SHIFT_TABS -> ListDetailLayout(
             layout = layout,
@@ -291,7 +293,6 @@ private fun AccountDialogs(app: AppModel, ui: AppUiState, dialog: AccountDialog?
                 viewAsUser = { onShow(AccountDialog.VIEW_AS_USER) },
                 viewAsRole = { onShow(AccountDialog.VIEW_AS_ROLE) },
                 privacy = leaving(app::openPrivacy),
-                welcomeFilm = leaving(app::openWelcomeFilm),
             ),
             onDismiss = close,
         )

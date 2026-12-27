@@ -29,11 +29,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -169,6 +171,15 @@ internal fun ConfirmDialog(
 internal const val LIST_PANE_TAG = "list-pane"
 internal const val DETAIL_PANE_TAG = "detail-pane"
 
+/** What stands beside a list on a wide screen: the open item, or a line that says how to open one. */
+internal class BesideList(
+    val open: (@Composable () -> Unit)?,
+    val hint: String = LIST_DETAIL_EMPTY_HINT,
+    val hintIcon: ImageVector = YzIcons.Events,
+)
+
+internal val LocalBesideList = compositionLocalOf<BesideList?> { null }
+
 /**
  * On expanded width the list keeps [LIST_PANE_WIDTH_DP] at the start and the opened item shows beside it.
  * Otherwise only the list is drawn and the caller opens the item its own way. Back closes the pane first.
@@ -185,28 +196,63 @@ internal fun ListDetailLayout(
         return
     }
     BackHandler(enabled = detailPane != null, onBack = onCloseDetail)
-    Row(Modifier.fillMaxSize()) {
+    TwoPanes(BesideList(detailPane), list)
+}
+
+/** Like [ListDetailLayout], for a [page] whose blue head runs over both panes. The page draws them with [HeadedList]. */
+@Composable
+internal fun HeadedListDetail(
+    layout: AdaptiveLayout,
+    detailPane: (@Composable () -> Unit)?,
+    onCloseDetail: () -> Unit,
+    page: @Composable () -> Unit,
+) {
+    if (!layout.listDetail) {
+        page()
+        return
+    }
+    BackHandler(enabled = detailPane != null, onBack = onCloseDetail)
+    CompositionLocalProvider(LocalBesideList provides BesideList(detailPane), content = page)
+}
+
+/**
+ * A list with a head. On a phone the head is the first thing in the list and scrolls away with it, so [list] draws the
+ * head it is given. Beside an open item the head stays in place over both, and the one given to [list] is empty.
+ */
+@Composable
+internal fun HeadedList(
+    head: @Composable () -> Unit,
+    beside: BesideList? = LocalBesideList.current,
+    list: @Composable (head: @Composable () -> Unit) -> Unit,
+) {
+    if (beside == null) {
+        list(head)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        head()
+        TwoPanes(beside) { list {} }
+    }
+}
+
+/** Two halves of one page, with only a thin line between them. */
+@Composable
+private fun TwoPanes(beside: BesideList, list: @Composable () -> Unit) {
+    Row(Modifier.fillMaxSize().background(FieldTheme.page)) {
         Box(Modifier.width(LIST_PANE_WIDTH_DP.dp).fillMaxHeight().testTag(LIST_PANE_TAG)) { list() }
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(FieldTheme.sunken)
-                .padding(14.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(FieldTheme.page),
-        ) {
-            if (detailPane == null) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(FieldTheme.hairline))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            if (beside.open == null) {
                 Column(
                     Modifier.align(Alignment.Center).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    LeadIcon(YzIcons.Events)
-                    Text(LIST_DETAIL_EMPTY_HINT, style = TypeScale.body, color = FieldTheme.textMuted, textAlign = TextAlign.Center)
+                    LeadIcon(beside.hintIcon)
+                    Text(beside.hint, style = TypeScale.body, color = FieldTheme.textMuted, textAlign = TextAlign.Center)
                 }
             } else {
-                Box(Modifier.fillMaxSize().testTag(DETAIL_PANE_TAG)) { detailPane() }
+                Box(Modifier.fillMaxSize().testTag(DETAIL_PANE_TAG)) { beside.open.invoke() }
             }
         }
     }

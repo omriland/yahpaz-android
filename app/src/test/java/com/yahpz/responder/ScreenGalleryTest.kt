@@ -47,6 +47,8 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
             arrayOf("small", "he-w320dp-h640dp-xhdpi", false),
             arrayOf("sideways", "he-w891dp-h411dp-land-xhdpi", false),
             arrayOf("unfolded", "he-w673dp-h841dp-xhdpi", false),
+            arrayOf("fold", "he-w852dp-h883dp-xhdpi", false),
+            arrayOf("fold-night", "he-w852dp-h883dp-xhdpi", true),
             arrayOf("tablet", "he-w1280dp-h800dp-land-xhdpi", false),
         )
     }
@@ -109,7 +111,7 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     @Test fun accountMenu() = shoot("08-account-menu") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            AccountRows(lead, AccountActions({}, {}, {}, {}, {}, {}, {}, {}))
+            AccountRows(lead, AccountActions({}, {}, {}, {}, {}, {}, {}))
         }
     }
 
@@ -124,14 +126,11 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     @Test fun eventForLead() = shoot("11-event-lead") { EventDetailScreen("e1", lead, GalleryFixtures.eventActions) }
 
-    @Test fun eventBesideTheList() = shoot("12-event-beside-list") {
-        ListDetailLayout(
-            layout = currentAdaptiveLayout(),
-            detailPane = { EventDetailScreen("e1", lead, GalleryFixtures.eventActions, besideList = true) },
-            onCloseDetail = {},
-            list = { UnitEventsContent(lead, UnitEventsFixtures.noOpActions, israelTodayDate()) },
-        )
-    }
+    @Test fun eventBesideTheList() = shootMain("12-event-beside-list", lead.copy(tab = AppTab.UNIT_EVENTS, openEventId = "e1"))
+
+    @Test fun viewingAsSomeoneElse() = shoot("16-view-as-other") { RootScreen(app, volunteer.copy(impersonating = true, impersonationName = "דנה כהן")) }
+
+    @Test fun reconnecting() = shoot("17-reconnecting") { RootScreen(app, volunteer.copy(sessionOffline = true)) }
 
     @Test fun liveShift() = shootPage("13-live-shift", "משמרת בוקר") {
         LiveShiftContent(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions())

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.OFFLINE_RETRY_ACTION
 import com.yahpz.domain.OFFLINE_RETRY_BANNER
@@ -37,13 +35,8 @@ fun RootScreen(
     onPlayUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val still = rememberReducedMotion()
-    LaunchedEffect(ui.booting, ui.isSignedIn) {
-        if (!still && !WelcomeFilmPrefs.seen(context) && ui.canOpenWelcomeFilm()) app.openWelcomeFilm()
-    }
     Box(Modifier.fillMaxSize().background(FieldTheme.page)) {
-        // A screen reader must not wander into the app behind the film.
-        Column(Modifier.fillMaxSize().then(if (ui.welcomeFilmOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
+        Column(Modifier.fillMaxSize()) {
             val bannerShown = TopBanners(app, ui)
             Box(
                 Modifier
@@ -82,12 +75,6 @@ fun RootScreen(
                 },
             )
         }
-        if (ui.welcomeFilmOpen && ui.forceUpdate == null) {
-            WelcomeFilmScreen(onClose = {
-                WelcomeFilmPrefs.markSeen(context)
-                app.closeWelcomeFilm()
-            })
-        }
         OpeningScreen(loading = ui.booting)
     }
 }
@@ -101,11 +88,10 @@ private fun TopBanners(app: AppModel, ui: AppUiState): Boolean {
     if (!ui.isSignedIn || ui.forceUpdate != null) return false
     val viewAs = viewAsBanner(app, ui)
     if (viewAs != null) {
-        TopBanner(viewAs.text, viewAs.stopLabel, viewAs.onStop, Modifier.windowInsetsPadding(topRoom), YzIcons.Eye, navy = true)
+        TopBanner(viewAs.text, viewAs.stopLabel, viewAs.onStop, Modifier, YzIcons.Eye, underClock = true, navy = true)
     }
     if (ui.sessionOffline) {
-        val room = if (viewAs == null) Modifier.windowInsetsPadding(topRoom) else Modifier
-        TopBanner(OFFLINE_RETRY_BANNER, OFFLINE_RETRY_ACTION, app::retrySession, room, YzIcons.Offline)
+        TopBanner(OFFLINE_RETRY_BANNER, OFFLINE_RETRY_ACTION, app::retrySession, icon = YzIcons.Offline, underClock = viewAs == null)
     }
     return viewAs != null || ui.sessionOffline
 }

@@ -112,55 +112,55 @@ internal fun HomeContent(
         }
     }
 
-    PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize().background(FieldTheme.page)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item(key = "head") {
-                head {
-                    if (!loading && !ui.eventsFailed) WaitingSummary(waiting)
+    HeadedList(head = { head { if (!loading && !ui.eventsFailed) WaitingSummary(waiting) } }) { headInList ->
+        PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize().background(FieldTheme.page)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item(key = "head") {
+                    headInList()
                 }
-            }
-            if (ui.eventsFailed) {
-                item(key = "failed") {
-                    EmptyState(
-                        title = "טעינת האירועים נכשלה",
-                        caption = "בדקו את החיבור ונסו שוב.",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        actionTitle = "ניסיון נוסף",
-                        onAction = refresh,
-                    )
+                if (ui.eventsFailed) {
+                    item(key = "failed") {
+                        EmptyState(
+                            title = "טעינת האירועים נכשלה",
+                            caption = "בדקו את החיבור ונסו שוב.",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            actionTitle = "ניסיון נוסף",
+                            onAction = refresh,
+                        )
+                    }
                 }
-            }
-            if (loading) item(key = "loading") { LoadingBlock("טוען את הדיווחים שלך…", Modifier.padding(horizontal = 16.dp)) }
-            if (waiting.events.isNotEmpty()) {
-                item(key = "events") { WorkHeading(EVENTS_TO_REPORT_TITLE, waiting.events.size) }
-                items(waiting.events, key = { it.id }) { event ->
-                    WaitingReportRow(
-                        event = event,
-                        userId = ui.userId,
-                        known = progress,
-                        onOpen = { actions.openEvent(event.id) },
-                        onFill = { filling = it },
-                        onReport = { actions.report.openWhole(event.id, false) },
-                        selected = ui.openEventId == event.id,
-                    )
+                if (loading) item(key = "loading") { LoadingBlock("טוען את הדיווחים שלך…", Modifier.padding(horizontal = 16.dp)) }
+                if (waiting.events.isNotEmpty()) {
+                    item(key = "events") { WorkHeading(EVENTS_TO_REPORT_TITLE, waiting.events.size) }
+                    items(waiting.events, key = { it.id }) { event ->
+                        WaitingReportRow(
+                            event = event,
+                            userId = ui.userId,
+                            known = progress,
+                            onOpen = { actions.openEvent(event.id) },
+                            onFill = { filling = it },
+                            onReport = { actions.report.openWhole(event.id, false) },
+                            selected = ui.openEventId == event.id,
+                        )
+                    }
                 }
-            }
-            if (waiting.shiftEvents.isNotEmpty()) {
-                item(key = "shifts") { WorkHeading(SHIFTS_TO_REPORT_TITLE, waiting.shiftEvents.size) }
-                items(waiting.shiftEvents.entries.toList(), key = { "shift-${it.key}" }) { (shiftId, open) ->
-                    WaitingShiftRow(shiftId, open, ui) { actions.openShift(shiftId) }
+                if (waiting.shiftEvents.isNotEmpty()) {
+                    item(key = "shifts") { WorkHeading(SHIFTS_TO_REPORT_TITLE, waiting.shiftEvents.size) }
+                    items(waiting.shiftEvents.entries.toList(), key = { "shift-${it.key}" }) { (shiftId, open) ->
+                        WaitingShiftRow(shiftId, open, ui) { actions.openShift(shiftId) }
+                    }
                 }
-            }
-            if (waiting.events.isNotEmpty() && ui.canRespond) {
-                item(key = "fuel") { FieldNote(note = FUEL_NEEDS_REPORT_NOTE, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
-            }
-            if (finished.isNotEmpty()) {
-                item(key = "finished") { WorkHeading(FINISHED_TITLE) }
-                items(finished, key = { it.id }) { event ->
-                    DocumentedRow(event, ui.userId, { actions.openEvent(event.id) }, selected = ui.openEventId == event.id)
+                if (waiting.events.isNotEmpty() && ui.canRespond) {
+                    item(key = "fuel") { FieldNote(note = FUEL_NEEDS_REPORT_NOTE, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
                 }
+                if (finished.isNotEmpty()) {
+                    item(key = "finished") { WorkHeading(FINISHED_TITLE) }
+                    items(finished, key = { it.id }) { event ->
+                        DocumentedRow(event, ui.userId, { actions.openEvent(event.id) }, selected = ui.openEventId == event.id)
+                    }
+                }
+                item(key = "own") { OwnThings(ui, now, km, actions, onDocumented) }
             }
-            item(key = "own") { OwnThings(ui, now, km, actions, onDocumented) }
         }
     }
     filling?.let { ReportFillSheet(it, ui, actions.report, onDismiss = { filling = null }) }

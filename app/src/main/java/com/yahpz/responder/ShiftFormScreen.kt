@@ -83,6 +83,7 @@ fun ShiftFormScreen(
     var isLegacy by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
     var responderIds by remember { mutableStateOf(emptyList<String>()) }
+    var removedId by remember { mutableStateOf<String?>(null) }
     var crewVehicles by remember { mutableStateOf(emptyList<CrewVehicleRow>()) }
     var vehiclesLoaded by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(!editing) }
@@ -352,7 +353,21 @@ fun ShiftFormScreen(
                         profiles = ui.assignableProfiles,
                         selectedIds = responderIds,
                         onAdd = { responderIds = toggleCrewSelection(responderIds, it) },
-                        onRemove = { responderIds = toggleCrewSelection(responderIds, it) },
+                        onRemove = {
+                            responderIds = toggleCrewSelection(responderIds, it)
+                            removedId = it
+                        },
+                        undo = removedId?.let { id ->
+                            UndoOffer(
+                                id = id,
+                                name = ui.assignableProfiles.firstOrNull { it.id == id }?.fullName ?: "המתנדב",
+                                onUndo = {
+                                    if (id !in responderIds) responderIds = toggleCrewSelection(responderIds, id)
+                                    removedId = null
+                                },
+                                onEnd = { removedId = null },
+                            )
+                        },
                         title = "צוות המשמרת",
                         caption = shiftCrewSummary(responderIds.size),
                         emptyHint = SHIFT_ASSIGN_EMPTY,

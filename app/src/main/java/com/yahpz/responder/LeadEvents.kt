@@ -23,7 +23,7 @@ import java.time.LocalDate
 /** The filters over the shift lead's front page. */
 enum class LeadListFilter(val label: String) {
     OPEN("פתוחים"),
-    KM("חסר ק״מ"),
+    DETAILS("ממתין למילוי פרטים"),
     MINE("האירועים שלי"),
     ALL("כל האירועים"),
 }
@@ -83,7 +83,7 @@ internal fun leadEvent(event: EventListItem, ui: AppUiState, now: Instant = Inst
     return LeadEvent(event, isMine, gaps, fillable, isBlockedAsVolunteer = isMine && blocked)
 }
 
-/** What the front page shows under one filter. [own] and [unit] are split only for [LeadListFilter.OPEN]. */
+/** What the front page shows under one filter. [LeadListFilter.OPEN] and [LeadListFilter.DETAILS] split [own] from [unit]. */
 internal class LeadEventLists(val own: List<LeadEvent>, val unit: List<LeadEvent>, val hidesOlder: Boolean = false) {
     val isEmpty: Boolean get() = own.isEmpty() && unit.isEmpty()
 }
@@ -113,7 +113,8 @@ internal fun leadEventLists(ui: AppUiState, filter: LeadListFilter, today: Local
             }
             LeadEventLists(own, unit)
         }
-        LeadListFilter.KM -> LeadEventLists(events.filter { row -> row.gaps.any { it.field == LeadGapField.KM } }, emptyList())
+        // The rules the drawer asks by, so every event here has something to fill in.
+        LeadListFilter.DETAILS -> events.filter { it.gaps.isNotEmpty() }.partition { it.isMine }.let { (own, unit) -> LeadEventLists(own, unit) }
         LeadListFilter.MINE -> LeadEventLists(events.filter { it.isMine }, emptyList())
         LeadListFilter.ALL -> {
             val shown = if (ui.showOlderUnitEvents || query.isNotEmpty()) events else events.filter { it.event.eventDate.take(10) == today.toString() }

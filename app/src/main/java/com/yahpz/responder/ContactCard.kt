@@ -6,7 +6,12 @@ import android.provider.ContactsContract
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -17,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AddressKind
+import com.yahpz.domain.SHEET_MAX_WIDTH_DP
 import com.yahpz.domain.StampTone
 import com.yahpz.domain.formatPhone
 import com.yahpz.domain.telHref
@@ -54,25 +60,55 @@ internal fun ContactCard(
     onDismiss: () -> Unit,
     loadAddresses: suspend (userId: String) -> List<ContactAddress> = ::loadContactAddresses,
 ) {
-    val context = LocalContext.current
-    val addresses by produceState(emptyList<ContactAddress>(), contact.id) {
-        value = loadAddresses(contact.id)
-    }
-    val onError: (String) -> Unit = { showToast(it, StampTone.PENDING) }
     AdaptiveBottomSheet(onDismissRequest = onDismiss) {
-        SheetBody(
-            title = contact.shownName,
-            sub = contact.callsign.takeIf { it.isNotBlank() }?.let { "או״ק $it" },
-        ) {
-            if (!isViewer) ContactButtons(contact, onSave = { saveToPhone(context, contact, onError) }, onError)
-            Column {
-                val phone = contact.phone?.let(::formatPhone)?.takeIf { it.isNotBlank() }
-                ContactLine(YzIcons.Phone, phone ?: "אין מספר טלפון", "נייד", copies = phone, showToast)
-                val email = contact.email.takeIf { it.isNotBlank() }
-                ContactLine(YzIcons.Mail, email ?: "אין דוא״ל", "דוא״ל", copies = email, showToast)
-                addresses.forEach { ContactLine(YzIcons.Pin, it.text, it.kindLabel, copies = it.text, showToast) }
-            }
+        SheetBody(title = contact.shownName, sub = contact.callsignLine) {
+            ContactDetails(contact, isViewer, showToast, loadAddresses)
         }
+    }
+}
+
+private val UnitContact.callsignLine: String? get() = callsign.takeIf { it.isNotBlank() }?.let { "או״ק $it" }
+
+/** The same card beside the list of a wide screen. */
+@Composable
+internal fun ContactPane(
+    contact: UnitContact,
+    isViewer: Boolean,
+    showToast: (String, StampTone) -> Unit,
+    onClose: () -> Unit,
+    loadAddresses: suspend (userId: String) -> List<ContactAddress> = ::loadContactAddresses,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenBar(contact.shownName, sub = contact.callsignLine, onBack = onClose, backLabel = "סגירה", backIcon = YzIcons.Close)
+        Column(
+            Modifier.widthIn(max = SHEET_MAX_WIDTH_DP.dp).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) { ContactDetails(contact, isViewer, showToast, loadAddresses) }
+    }
+}
+
+/** The buttons, and each detail with a way to copy it. */
+@Composable
+private fun ContactDetails(
+    contact: UnitContact,
+    isViewer: Boolean,
+    showToast: (String, StampTone) -> Unit,
+    loadAddresses: suspend (userId: String) -> List<ContactAddress>,
+) {
+    val context = LocalContext.current
+    val loaded by produceState<Pair<String, List<ContactAddress>>?>(null, contact.id) {
+        value = contact.id to loadAddresses(contact.id)
+    }
+    // Another person's addresses must not show here while this one's are loading.
+    val addresses = loaded?.takeIf { it.first == contact.id }?.second.orEmpty()
+    val onError: (String) -> Unit = { showToast(it, StampTone.PENDING) }
+    if (!isViewer) ContactButtons(contact, onSave = { saveToPhone(context, contact, onError) }, onError)
+    Column {
+        val phone = contact.phone?.let(::formatPhone)?.takeIf { it.isNotBlank() }
+        ContactLine(YzIcons.Phone, phone ?: "אין מספר טלפון", "נייד", copies = phone, showToast)
+        val email = contact.email.takeIf { it.isNotBlank() }
+        ContactLine(YzIcons.Mail, email ?: "אין דוא״ל", "דוא״ל", copies = email, showToast)
+        addresses.forEach { ContactLine(YzIcons.Pin, it.text, it.kindLabel, copies = it.text, showToast) }
     }
 }
 
