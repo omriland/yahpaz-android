@@ -29,7 +29,7 @@ import com.yahpz.domain.formatNumber
 import kotlinx.coroutines.launch
 
 private const val KM_RULE_NOTE =
-    "נספרים רק אירועים שתיעדת ויש בהם ק״מ. הק״מ הוא המספר שהאחמ״ש רשם לך בכל אירוע, לא מד האוץ. לפי הסכום הזה מחושב החזר הדלק הרבעוני."
+    "נספרים רק אירועים שתיעדת ויש בהם ק״מ. הק״מ הוא המספר שהאחמ״ש רשם לך בכל אירוע, לא מד האוץ. לפי הסכום הזה מחושב החזר הדלק הרבעוני. הנתונים מתעדכנים פעמיים ביום."
 
 /** The person's own kilometres. Everyone sees theirs, by quarter or by month. */
 @Composable
