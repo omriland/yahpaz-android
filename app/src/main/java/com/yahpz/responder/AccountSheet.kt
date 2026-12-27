@@ -11,8 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.yahpz.domain.COCKPIT_CAPTION
-import com.yahpz.domain.COCKPIT_TITLE
 import com.yahpz.domain.PROFILE_KM_TITLE
 import com.yahpz.domain.SUPPORT_WHATSAPP_DISPLAY
 import com.yahpz.domain.SUPPORT_WHATSAPP_FOOTER
@@ -59,7 +57,6 @@ internal fun AccountRows(ui: AppUiState, actions: AccountActions) {
             MoreRow(if ("shifts" in views) "משמרות" else "המשמרות שלי", YzIcons.Shifts, onClick = actions.openShifts)
         }
         if ("reports" in views) MoreRow("דוחות וסטטיסטיקות", YzIcons.Chart) { actions.openTool(ToolsDestination.REPORT_CATALOG) }
-        if ("cockpit" in views) MoreRow(COCKPIT_TITLE, YzIcons.Cockpit, COCKPIT_CAPTION) { actions.openTool(ToolsDestination.COCKPIT) }
         MoreRow("מפה", YzIcons.Map) { actions.openTool(ToolsDestination.MAP) }
         MoreRow("פרופיל ורכבים", YzIcons.Car) { actions.openTool(ToolsDestination.PROFILE) }
     }

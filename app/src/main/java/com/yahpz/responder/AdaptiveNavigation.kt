@@ -143,6 +143,7 @@ private fun RailFrame(places: MainPlaces, onSelect: (String) -> Unit, create: Cr
 
 private fun placeIcon(view: String): ImageVector = when (view) {
     "today" -> YzIcons.Home
+    "cockpit" -> YzIcons.Cockpit
     "events" -> YzIcons.Events
     "mine" -> YzIcons.Edit
     else -> YzIcons.People

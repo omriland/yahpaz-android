@@ -286,6 +286,7 @@ object UnitEventsFixtures {
         removeFromMyActive = {},
         showToast = { _, _ -> },
         loadResponders = { error("no backend in screenshot tests") },
+        loadPhotos = { EventPhotoSet(emptyList(), emptyList()) },
         enrichments = EnrichmentActions(
             load = { emptyList() },
             add = { _, _, _ -> null },

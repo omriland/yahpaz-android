@@ -71,9 +71,12 @@ class NearbyPanelScreenshotTest {
             YahpazTheme { NearbyPanel(nearby = rows, roadKmStatus = status, onFocus = {}, onClear = {}) }
         }
         compose.onNodeWithText("מתנדב 1").assertIsDisplayed()
+        compose.onNodeWithText("מחשב מרחקי נסיעה…").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("$OUT/loading.png")
         rows = people.reversed().map { it.copy(isRoadKm = true) }
         status = RoadKmStatus.READY
         compose.waitForIdle()
+        compose.onNodeWithText("מחשב מרחקי נסיעה…").assertDoesNotExist()
         compose.onNodeWithText("מתנדב 8").assertIsDisplayed()
     }
 

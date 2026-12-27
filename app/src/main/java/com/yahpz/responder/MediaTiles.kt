@@ -121,10 +121,10 @@ private fun MediaTile(
             VideoTile(contentDescription = "סרטון: ${item.caption ?: heading}", modifier = tile)
         } else {
             AsyncImage(
-                model = item.signedUrl,
+                model = mediaImage(item),
                 contentDescription = item.caption ?: heading,
                 contentScale = ContentScale.Crop,
-                modifier = tile,
+                modifier = tile.background(FieldTheme.sunken),
             )
         }
         if (item.treatedPlateIds.isEmpty() && canAssign && hasMenu) TileCaption(EVENT_MEDIA_UNASSIGNED_LABEL)
