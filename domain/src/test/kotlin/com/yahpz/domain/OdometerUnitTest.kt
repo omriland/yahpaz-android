@@ -53,7 +53,7 @@ class OdometerUnitTest {
     fun `a shift with both readings keeps its unit`() {
         assertEquals(OdometerUnit.KM, shiftOdometerUnit(true, OdometerUnit.KM, OdometerUnit.MILES))
         assertEquals(OdometerUnit.MILES, shiftOdometerUnit(false, OdometerUnit.KM, OdometerUnit.MILES))
-        assertEquals(OdometerUnit.KM, shiftOdometerUnit(false, OdometerUnit.MILES, null))
+        assertEquals("the car was deleted", OdometerUnit.MILES, shiftOdometerUnit(false, OdometerUnit.MILES, null))
     }
 
     @Test

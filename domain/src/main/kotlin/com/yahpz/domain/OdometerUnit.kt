@@ -51,6 +51,6 @@ fun reportOdometerUnit(
     return chosenUnit ?: if (sameCar) savedUnit else OdometerUnit.KM
 }
 
-/** The unit of a shift's readings: its own once it has both, otherwise its car's. */
+/** The unit of a shift's readings: its own once it has both or its car is gone, otherwise its car's. */
 fun shiftOdometerUnit(hasBothReadings: Boolean, shiftUnit: OdometerUnit, carUnit: OdometerUnit?): OdometerUnit =
-    if (hasBothReadings) shiftUnit else carUnit ?: OdometerUnit.KM
+    if (hasBothReadings) shiftUnit else carUnit ?: shiftUnit
