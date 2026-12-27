@@ -18,11 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.ReportField
 import com.yahpz.domain.digitsOnly
-import com.yahpz.domain.formatNumber
 import com.yahpz.domain.formatPlate
-import com.yahpz.domain.odometerDelta
+import com.yahpz.domain.odometerFieldLabel
+import com.yahpz.domain.odometerTripLabel
 import com.yahpz.domain.treatmentDetailCounter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -113,13 +114,14 @@ internal fun ReportFillSheet(
         val event = findEvent(ui, request.eventId)
         val about = listOfNotNull(event?.typeLabel, event?.road?.name?.let(::roadLabel), event?.location?.takeIf { it.isNotBlank() })
             .joinToString(" · ")
-        SheetBody(request.asked.singleOrNull()?.label ?: "השלמת פרטים", sub = about, scrolls = false) {
+        val unit = report?.unitOf?.invoke(values) ?: OdometerUnit.KM
+        SheetBody(request.asked.singleOrNull()?.labelIn(unit) ?: "השלמת פרטים", sub = about, scrolls = false) {
             val open = report
             when {
                 failed -> GhostButton("הפרטים לא נטענו. ניסיון נוסף", onClick = { attempt++ })
                 open == null -> LoadingBlock("טוען את הדיווח…")
                 else -> {
-                    ReportFields(request.asked, values, errors, open.cars, ui, ::edit, ::finish)
+                    ReportFields(request.asked, values, unit, errors, open.cars, ui, ::edit, ::finish)
                     refusal?.let { NoteBox(it, tone = NoteTone.BAD) }
                     PrimaryButton("סיום דיווח", onClick = ::finish, busy = saving, icon = YzIcons.Check)
                 }
@@ -132,6 +134,7 @@ internal fun ReportFillSheet(
 private fun ColumnScope.ReportFields(
     asked: List<ReportField>,
     values: ReportValues,
+    unit: OdometerUnit,
     errors: Map<ReportField, String>,
     cars: List<ResponderVehicle>,
     ui: AppUiState,
@@ -145,7 +148,7 @@ private fun ColumnScope.ReportFields(
         if (asked == listOf(ReportField.ODOMETER_END)) {
             NumberPad(
                 value = values.odometerEnd,
-                status = endReadingStatus(values, errors[ReportField.ODOMETER_END]),
+                status = endReadingStatus(values, unit, errors[ReportField.ODOMETER_END]),
                 clean = { digitsOnly(it).take(ODOMETER_DIGITS) },
                 onChange = { onChange(values.copy(odometerEnd = it)) },
                 onEnter = onEnter,
@@ -153,22 +156,28 @@ private fun ColumnScope.ReportFields(
             return@Column
         }
         CompositionLocalProvider(LocalFieldLabelHidden provides (asked.size == 1)) {
-            asked.forEach { ReportFieldInput(it, values, errors[it], cars, ui, onChange) }
+            asked.forEach { ReportFieldInput(it, values, unit, errors[it], cars, ui, onChange) }
         }
     }
 }
 
-private fun endReadingStatus(values: ReportValues, error: String?): WorkStatus {
+private fun ReportField.labelIn(unit: OdometerUnit): String = when (this) {
+    ReportField.ODOMETER_START, ReportField.ODOMETER_END -> odometerFieldLabel(label, unit)
+    else -> label
+}
+
+private fun endReadingStatus(values: ReportValues, unit: OdometerUnit, error: String?): WorkStatus {
     if (error != null) return WorkStatus(error, StatusTone.BAD, YzIcons.Alert)
-    val distance = odometerDelta(values.odometerStart, values.odometerEnd)
-        ?: return WorkStatus("מד אוץ התחלה: ${values.odometerStart}")
-    return WorkStatus("${formatNumber(distance)} ק״מ לפי מד האוץ", StatusTone.DONE, YzIcons.Check)
+    val distance = odometerTripLabel(values.odometerStart, values.odometerEnd, unit)
+        ?: return WorkStatus("${ReportField.ODOMETER_START.labelIn(unit)}: ${values.odometerStart}")
+    return WorkStatus("$distance לפי מד האוץ", StatusTone.DONE, YzIcons.Check)
 }
 
 @Composable
 private fun ReportFieldInput(
     field: ReportField,
     values: ReportValues,
+    unit: OdometerUnit,
     error: String?,
     cars: List<ResponderVehicle>,
     ui: AppUiState,
@@ -183,8 +192,8 @@ private fun ReportFieldInput(
                 }
             }
         }
-        ReportField.ODOMETER_START -> ReadingField(field.label, values.odometerStart, error) { onChange(values.copy(odometerStart = it)) }
-        ReportField.ODOMETER_END -> ReadingField(field.label, values.odometerEnd, error) { onChange(values.copy(odometerEnd = it)) }
+        ReportField.ODOMETER_START -> ReadingField(field.labelIn(unit), values.odometerStart, error) { onChange(values.copy(odometerStart = it)) }
+        ReportField.ODOMETER_END -> ReadingField(field.labelIn(unit), values.odometerEnd, error) { onChange(values.copy(odometerEnd = it)) }
         ReportField.ROAD -> InlineLookup(field.label, ui.lookups.roads, values.roadId, error) { onChange(values.copy(roadId = it)) }
         ReportField.LOCATION ->
             FormField(field.label, values.location, { onChange(values.copy(location = it)) }, error = error, placeholder = "מחלף, צומת או כתובת")

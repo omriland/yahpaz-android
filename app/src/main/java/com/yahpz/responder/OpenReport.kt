@@ -1,5 +1,6 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.REPORT_STARTED
 import com.yahpz.domain.ReportField
 import com.yahpz.domain.ReportProgress
@@ -47,6 +48,8 @@ class OpenReport(
     /** Keeps what was typed when the drawer closes without finishing. */
     val keep: (ReportValues) -> Unit,
     val cars: List<ResponderVehicle> = emptyList(),
+    /** What the readings count, by the chosen car. */
+    val unitOf: (ReportValues) -> OdometerUnit = { OdometerUnit.KM },
 )
 
 /** What the report drawer does to the app. */
@@ -116,6 +119,7 @@ private suspend fun AppModel.openOwnReport(eventId: String): OpenReport? {
             }
         },
         cars = context.vehicles,
+        unitOf = { context.odometerUnit(it.car) },
     )
 }
 

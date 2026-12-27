@@ -36,6 +36,7 @@ import com.yahpz.domain.LIVE_SHIFT_ODOMETER_ACTION
 import com.yahpz.domain.LIVE_SHIFT_RETRY
 import com.yahpz.domain.LIVE_SHIFT_UNNAMED_CREW_MEMBER
 import com.yahpz.domain.LookupOption
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.ReportField
 import com.yahpz.domain.SHIFT_EVENT_CANCELLED_TOAST
 import com.yahpz.domain.SHIFT_EVENT_CANCEL_ACTION
@@ -403,7 +404,8 @@ private fun RunningShiftBoard(state: LiveShiftState, onOdometer: () -> Unit) {
 private fun odometerLine(shift: ShiftListItem): String {
     val start = shift.odometerStart?.let { "התחלה ${formatNumber(it)}" } ?: "התחלה עוד לא הוזנה"
     val end = shift.odometerEnd?.let { "סיום ${formatNumber(it)}" } ?: "סיום עוד לא הוזן"
-    return if (shift.odometerStart == null && shift.odometerEnd == null) "עוד לא הוזנו" else "$start · $end"
+    if (shift.odometerStart == null && shift.odometerEnd == null) return "עוד לא הוזנו"
+    return if (shift.readingsUnit == OdometerUnit.KM) "$start · $end" else "$start · $end (${shift.readingsUnit.label})"
 }
 
 /** A shift that is not running now: planned, waiting for its last documents, or closed. */

@@ -19,9 +19,9 @@ import com.yahpz.domain.SHIFT_ODOMETER_SAVE_TITLE
 import com.yahpz.domain.canEditShiftOdometer
 import com.yahpz.domain.digitsOnly
 import com.yahpz.domain.formatDate
-import com.yahpz.domain.formatNumber
 import com.yahpz.domain.isShiftOdometerOptional
-import com.yahpz.domain.odometerDelta
+import com.yahpz.domain.odometerFieldLabel
+import com.yahpz.domain.odometerTripLabel
 import com.yahpz.domain.shiftOdometerError
 import kotlinx.coroutines.launch
 
@@ -38,6 +38,7 @@ private fun odometerInput(value: Double?): String = when {
 @Composable
 internal fun ShiftOdometerSheet(shift: ShiftListItem, app: AppModel, roles: List<String>, onDismiss: () -> Unit) {
     val mayEdit = canEditShiftOdometer(roles, shift.vehicleType)
+    val unit = shift.readingsUnit
     val scope = rememberCoroutineScope()
     var start by remember(shift.id) { mutableStateOf(odometerInput(shift.odometerStart)) }
     var end by remember(shift.id) { mutableStateOf(odometerInput(shift.odometerEnd)) }
@@ -50,17 +51,17 @@ internal fun ShiftOdometerSheet(shift: ShiftListItem, app: AppModel, roles: List
                 isShiftOdometerOptional(shift.vehicleType) -> FieldNote(note = SHIFT_ODOMETER_OPTIONAL_HINT)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OdometerField("מד אוץ התחלה", start, mayEdit) {
+                OdometerField(odometerFieldLabel("מד אוץ התחלה", unit), start, mayEdit) {
                     start = it
                     error = null
                 }
-                OdometerField("מד אוץ סיום", end, mayEdit) {
+                OdometerField(odometerFieldLabel("מד אוץ סיום", unit), end, mayEdit) {
                     end = it
                     error = null
                 }
             }
             error?.let { NoteBox(it, tone = NoteTone.BAD) }
-            LedgerRow("קילומטרים", odometerDelta(start, end)?.let { "${formatNumber(it)} ק״מ" }.orEmpty())
+            LedgerRow("קילומטרים", odometerTripLabel(start, end, unit).orEmpty())
             if (mayEdit) {
                 PrimaryButton(
                     title = SHIFT_ODOMETER_SAVE_TITLE,
@@ -72,7 +73,7 @@ internal fun ShiftOdometerSheet(shift: ShiftListItem, app: AppModel, roles: List
                         if (error == null) {
                             scope.launch {
                                 saving = true
-                                error = app.saveShiftOdometer(shift.id, start, end)
+                                error = app.saveShiftOdometer(shift.id, start, end, unit)
                                 saving = false
                                 if (error == null) onDismiss()
                             }

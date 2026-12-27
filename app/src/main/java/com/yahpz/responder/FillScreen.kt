@@ -38,6 +38,7 @@ import com.yahpz.domain.FillBackAction
 import com.yahpz.domain.FillMode
 import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.NO_LINKED_VEHICLE_FILL_HINT
+import com.yahpz.domain.OdometerUnit
 import com.yahpz.domain.ParticipationStatus
 import com.yahpz.domain.PendingMediaLink
 import com.yahpz.domain.PlateType
@@ -60,8 +61,9 @@ import com.yahpz.domain.leadKmPendingNote
 import com.yahpz.domain.loadFailedMessage
 import com.yahpz.domain.logEditDeadline
 import com.yahpz.domain.mineParticipationStamp
-import com.yahpz.domain.odometerDelta
+import com.yahpz.domain.odometerFieldLabel
 import com.yahpz.domain.odometerRangeError
+import com.yahpz.domain.odometerTripLabel
 import com.yahpz.domain.plateDigits
 import com.yahpz.domain.removeTreatedPlate
 import com.yahpz.domain.setTreatedPlateLeftWhere
@@ -626,10 +628,11 @@ private const val KM_FOR_RECORD_NOTE = "להחזר הדלק נכנס רק המס
 private fun FillOdometerFields(state: FillDocsState, onDraftChange: (ResponderFillDraft) -> Unit) {
     val draft = state.draft
     val open = !state.readOnly && !state.fill.isCancelled
+    val unit = state.fill.odometerUnit(draft.vehiclePlate)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FormFieldRow {
             FormField(
-                label = "מד אוץ התחלה",
+                label = odometerFieldLabel("מד אוץ התחלה", unit),
                 value = draft.odometerStart,
                 onValueChange = { onDraftChange(draft.copy(odometerStart = digitsOnly(it))) },
                 modifier = Modifier.weight(1f),
@@ -640,7 +643,7 @@ private fun FillOdometerFields(state: FillDocsState, onDraftChange: (ResponderFi
                 enabled = !state.readOnly,
             )
             FormField(
-                label = "מד אוץ סיום",
+                label = odometerFieldLabel("מד אוץ סיום", unit),
                 value = draft.odometerEnd,
                 onValueChange = { onDraftChange(draft.copy(odometerEnd = digitsOnly(it))) },
                 modifier = Modifier.weight(1f),
@@ -654,17 +657,17 @@ private fun FillOdometerFields(state: FillDocsState, onDraftChange: (ResponderFi
         odometerRangeError(draft.odometerStart, draft.odometerEnd)
             ?.takeIf { it != state.errors.odometerEnd && !state.readOnly }
             ?.let { NoteBox(it, tone = NoteTone.BAD) }
-        TripKm(draft, state.fill)
+        TripKm(draft, state.fill, unit)
     }
 }
 
 /** The two numbers side by side: what the car says, and what counts. Nothing until both readings make sense. */
 @Composable
-private fun TripKm(draft: ResponderFillDraft, fill: FillContext) {
-    val distance = odometerDelta(draft.odometerStart, draft.odometerEnd)
+private fun TripKm(draft: ResponderFillDraft, fill: FillContext, unit: OdometerUnit) {
+    val distance = odometerTripLabel(draft.odometerStart, draft.odometerEnd, unit)
     if (distance == null && fill.totalKm == null) return
     Column(Modifier.padding(horizontal = 4.dp)) {
-        if (distance != null) LedgerRow("לפי מד האוץ שלך", "${formatNumber(distance)} ק״מ")
+        if (distance != null) LedgerRow("לפי מד האוץ שלך", distance)
         LedgerRow("האחמ״ש רשם לך", fill.totalKm?.let { "${formatNumber(it)} ק״מ" } ?: "עוד לא נרשם")
         FieldNote(note = KM_FOR_RECORD_NOTE)
     }
