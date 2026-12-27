@@ -17,10 +17,10 @@ class MobileNavTest {
     }
 
     @Test
-    fun `whoever manages the unit opens on its events and has no home page`() {
+    fun `whoever manages the unit opens on the cockpit and has no home page`() {
         listOf("shift_lead", "shift_manager", "admin", "super_admin").forEach { role ->
             assertEquals(
-                listOf("events" to "אירועים", "mine" to "התיעוד שלי", "contacts" to "אנשי קשר"),
+                listOf("cockpit" to "הקוקפיט", "events" to "אירועים", "mine" to "התיעוד שלי", "contacts" to "אנשי קשר"),
                 places(role),
             )
             assertTrue("today" !in views(listOf(role)))

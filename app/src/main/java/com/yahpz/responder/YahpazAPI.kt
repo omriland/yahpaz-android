@@ -13,7 +13,6 @@ import com.yahpz.domain.BroadcastLogEntry
 import com.yahpz.domain.BroadcastSendResult
 import com.yahpz.domain.CLOSED_LIST_IN_USE
 import com.yahpz.domain.CLOSED_LIST_IN_USE_CHECK_FAILED
-import com.yahpz.domain.COCKPIT_WINDOW_MS
 import com.yahpz.domain.COPY_INVITE_FAILED
 import com.yahpz.domain.ClosedListItem
 import com.yahpz.domain.ClosedListKey
@@ -157,7 +156,6 @@ import com.yahpz.domain.feedbackStoragePath
 import com.yahpz.domain.feedbackSubmitError
 import com.yahpz.domain.fillReadyNotifyIds
 import com.yahpz.domain.fillVehicleChoices
-import com.yahpz.domain.filterCockpitEvents
 import com.yahpz.domain.findDuplicatePlate
 import com.yahpz.domain.forPersistCompare
 import com.yahpz.domain.formatPatrolCallsign
@@ -368,25 +366,6 @@ object YahpazAPI {
         responders:event_responders(id, responder_id, status, fill_completable_at, total_km, started_at, ended_at, profile:profiles(full_name, callsign, vehicles(id, archived))),
         treatment_detail, treatment_notes, on_site_patrol,
         shared_treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id)
-    """.trimIndent()
-
-    private val cockpitSelect = """
-        id,
-        created_at,
-        police_event_id,
-        status,
-        is_cancelled,
-        location,
-        location_lat,
-        location_lng,
-        frozen_over_60km,
-        frozen_suspicious_duplicate,
-        event_type:event_types(name),
-        road:roads(name),
-        shift_lead_id,
-        shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
-        $EVENT_SECONDARY_LEADS_EMBED,
-        responders:event_responders(id, responder_id, status, ended_at)
     """.trimIndent()
 
     private val fillSelect = """
@@ -907,21 +886,6 @@ object YahpazAPI {
         ) {
             filter { eq("id", eventId) }
         }.decodeSingle<UnitEventDetailRespondersWrap>()
-
-    /** Ops cockpit reel — recent window, open statuses (in_progress/partial), not cancelled. */
-    suspend fun fetchCockpitEvents(now: Instant = Instant.now()): List<CockpitEventListItem> {
-        val since = now.minusMillis(COCKPIT_WINDOW_MS).toString()
-        val rows = client.from("events").select(Columns.raw(cockpitSelect)) {
-            filter {
-                gte("created_at", since)
-                eq("is_cancelled", false)
-                isIn("status", listOf(EventStatus.IN_PROGRESS.raw, EventStatus.PARTIAL.raw))
-            }
-            order("created_at", Order.DESCENDING)
-        }.decodeList<CockpitEventListItem>()
-        val kept = filterCockpitEvents(rows.map { it.asInput }, now).map { it.id }.toSet()
-        return rows.filter { it.id in kept }.sortedByDescending { it.createdAt }
-    }
 
     suspend fun fetchUnitShifts(limit: Int = 80): List<ShiftListItem> =
         client.from("shifts").select(Columns.raw(shiftListSelect)) {

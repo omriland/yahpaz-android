@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -15,8 +14,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.ASSIGNED_VOLUNTEER_EVENT_EDIT_CLOSE
 import com.yahpz.domain.ASSIGNED_VOLUNTEER_EVENT_EDIT_ERROR
-import com.yahpz.domain.EVENT_DELETE_ACTION
-import com.yahpz.domain.EVENT_DELETE_TITLE
 
 @Composable
 fun rememberReducedMotion(): Boolean {
@@ -27,26 +24,6 @@ fun rememberReducedMotion(): Boolean {
         1f,
     )
     return scale == 0f
-}
-
-@Composable
-fun EventDeleteControls(
-    visible: Boolean,
-    confirmArmed: Boolean,
-    hint: String?,
-    deleting: Boolean,
-    onClick: () -> Unit,
-) {
-    if (!visible) return
-    hint?.let {
-        Text(it, style = TypeScale.caption, color = FieldTheme.alert)
-    }
-    GhostButton(
-        title = if (confirmArmed) EVENT_DELETE_ACTION else EVENT_DELETE_TITLE,
-        danger = true,
-        enabled = !deleting,
-        onClick = onClick,
-    )
 }
 
 @Composable

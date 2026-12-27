@@ -1,6 +1,6 @@
 package com.yahpz.domain
 
-/** What each role can open, and where it sits: three places in the bar, the rest in the account menu. */
+/** What each role can open, and where it sits: three or four places in the bar, the rest in the account menu. */
 
 const val HOME_LABEL = "בית"
 const val UNIT_EVENTS_LABEL = "אירועים"
@@ -18,7 +18,6 @@ fun mobileNavEntries(roles: List<String>): List<MobileNavEntry> = buildList {
     if (hasOwnLists(roles)) add(MobileNavEntry("my_shifts", "המשמרות שלי"))
     add(MobileNavEntry("map", "מפה"))
     if (managesUnit(roles)) {
-        add(MobileNavEntry("cockpit", "הקוקפיט"))
         add(MobileNavEntry("shifts", "משמרות"))
         add(MobileNavEntry("reports", "דוחות וסטטיסטיקות"))
     }
@@ -33,10 +32,11 @@ fun mobileNavEntries(roles: List<String>): List<MobileNavEntry> = buildList {
 
 /**
  * The places in the bottom bar or the side rail, the front page first.
- * Whoever manages the unit opens on its events; a volunteer opens on what waits for them.
+ * Whoever manages the unit opens on the cockpit; a volunteer opens on what waits for them.
  */
 fun mainPlaces(roles: List<String>): List<MobileNavEntry> = buildList {
     if (managesUnit(roles)) {
+        add(MobileNavEntry("cockpit", COCKPIT_TITLE))
         add(MobileNavEntry("events", UNIT_EVENTS_LABEL))
         add(MobileNavEntry("mine", LEAD_DOCUMENTATION_LABEL))
     } else {

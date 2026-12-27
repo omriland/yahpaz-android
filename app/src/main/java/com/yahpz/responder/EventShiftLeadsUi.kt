@@ -29,21 +29,6 @@ import com.yahpz.domain.formatLeadPerson
 import com.yahpz.domain.reassignMainLeads
 
 @Composable
-fun EventLeadLedgerRows(
-    main: PersonName?,
-    secondaries: List<EventSecondaryLeadRow>,
-) {
-    val mapped = secondaries.map { it.asDomain() }
-    LedgerRow(
-        eventLeadFieldLabel(mapped.isNotEmpty()),
-        formatLeadPerson(main?.fullName, main?.callsign).ifEmpty { "—" },
-    )
-    mapped.forEach { row ->
-        LedgerRow(SECONDARY_LEAD_LABEL, row.display.ifEmpty { "—" })
-    }
-}
-
-@Composable
 fun EventShiftLeadsFields(
     roles: List<String>,
     viewerId: String?,

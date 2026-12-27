@@ -3,16 +3,24 @@ package com.yahpz.responder
 import com.yahpz.domain.LeadGap
 import com.yahpz.domain.LeadGapField
 import com.yahpz.domain.ReportField
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.intercept.Interceptor
+import coil.request.SuccessResult
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yahpz.domain.REPORT_SPECS
 import com.yahpz.domain.ShiftPhase
@@ -68,6 +76,7 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     @After
     fun signOut() {
+        Coil.reset()
         YahpazAPI.fakeSignedInSession = null
     }
 
@@ -136,6 +145,18 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
         LiveShiftContent(LiveShiftFixtures.state(ShiftPhase.ACTIVE), LiveShiftFixtures.actions())
     }
 
+    @Test fun eventPhotos() = shootPage("19-event-photos", "רכב תקוע") {
+        Coil.setImageLoader(plainPhotos())
+        Box(Modifier.padding(16.dp)) { EventPhotos("e1", GalleryFixtures.ME) { GalleryFixtures.photos } }
+    }
+
+    /** Every link answers with the same grey picture, at once. */
+    private fun plainPhotos(): ImageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication())
+        .components {
+            add(Interceptor { chain -> SuccessResult(ColorDrawable(android.graphics.Color.rgb(120, 140, 150)), chain.request, DataSource.MEMORY) })
+        }
+        .build()
+
     @Test fun leadDocumented() = shootMain("18-lead-documented", volunteerAsLead.copy(tab = AppTab.INBOX, documentedOpen = true))
 
     @Test fun leadDocumentation() = shootMain("14-lead-documentation", volunteerAsLead.copy(tab = AppTab.INBOX))
@@ -181,9 +202,9 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     // ---------- management ----------
 
-    @Test fun cockpit() = shootPage("30-cockpit", "קוקפיט") {
-        CockpitContent(GalleryFixtures.cockpitEvents(), failed = false, query = "", onQuery = {}, now = Instant.now(), onOpen = {}, onReload = {})
-    }
+    @Test fun cockpit() = shootMain("30-cockpit", lead.copy(tab = AppTab.COCKPIT))
+
+    @Test fun cockpitEmpty() = shootMain("38-cockpit-empty", lead.copy(tab = AppTab.COCKPIT, unitEvents = emptyList(), myActiveUnitEvents = emptyList()))
 
     @Test fun reportCatalog() = shootMain("31-reports", lead.copy(toolsDestination = ToolsDestination.REPORT_CATALOG))
 

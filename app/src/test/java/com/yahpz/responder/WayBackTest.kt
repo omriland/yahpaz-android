@@ -18,9 +18,9 @@ class WayBackTest {
 
     @Test
     fun aScreenGoesBackToTheOneUnderIt() {
-        val form = lead.withTool(ToolsDestination.COCKPIT).withTool(ToolsDestination.MAP).withTool(ToolsDestination.NEW_EVENT)
+        val form = lead.withTool(ToolsDestination.REPORT_CATALOG).withTool(ToolsDestination.MAP).withTool(ToolsDestination.NEW_EVENT)
         val steps = generateSequence(form) { it.withToolClosed() }.map { it.toolsDestination }.take(4).toList()
-        assertEquals(listOf(ToolsDestination.NEW_EVENT, ToolsDestination.MAP, ToolsDestination.COCKPIT, ToolsDestination.HUB), steps)
+        assertEquals(listOf(ToolsDestination.NEW_EVENT, ToolsDestination.MAP, ToolsDestination.REPORT_CATALOG, ToolsDestination.HUB), steps)
     }
 
     @Test
@@ -35,6 +35,12 @@ class WayBackTest {
         val back = page.withTool(ToolsDestination.EDIT_EVENT).copy(editingEventId = "e1").withToolClosed()
         assertEquals(listOf(AppTab.INBOX, "e1", true), listOf(back.tab, back.openEventId, back.documentedOpen))
         assertNull(back.editingEventId)
+    }
+
+    @Test
+    fun aShiftLeadLandsOnTheCockpitAndAVolunteerAtHome() {
+        assertEquals(AppTab.COCKPIT, frontTab(listOf("shift_lead", "responder")))
+        assertEquals(AppTab.TODAY, frontTab(listOf("responder")))
     }
 
     @Test
