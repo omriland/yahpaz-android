@@ -219,8 +219,8 @@ object YzIcons {
     val WhatsApp: ImageVector by lazy {
         lineIcon(
             "WhatsApp",
-            "M4 20l1.3-4.2A8 8 0 1 1 8.5 19z",
-            "M9.5 9c0 3 2.5 5.5 5.5 5.5",
+            "M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9z",
+            "M9 10a.5.5 0 0 0 1 0v-1a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1",
         )
     }
     val Cone: ImageVector by lazy {

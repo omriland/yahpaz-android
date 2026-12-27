@@ -39,11 +39,11 @@ fun PersonalVehiclePromptSheet(onDismiss: () -> Unit) {
                 },
                 error = error,
             )
-            PrimaryButton(title = PERSONAL_VEHICLE_PROMPT_SEND, icon = YzIcons.WhatsApp, onClick = {
+            YzButton(title = PERSONAL_VEHICLE_PROMPT_SEND, modifier = Modifier.fillMaxWidth(), look = ButtonLook.WHATSAPP, icon = YzIcons.WhatsApp, onClick = {
                 val href = personalVehicleWhatsAppHref(vehicleNumber)
                 if (href == null) {
                     error = PERSONAL_VEHICLE_PROMPT_EMPTY_ERROR
-                    return@PrimaryButton
+                    return@YzButton
                 }
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(href))) }
                 onDismiss()

@@ -35,9 +35,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 internal const val WELCOME_FILM_LABEL = "מה חדש באפליקציה"
 private const val WELCOME_FILM_SUMMARY =
-    "סרטון קצר בלי קול. מתנדבים נכנסים, רואים מה מחכה ומשלימים רק את מה שחסר. " +
-        "אחמ״שים רואים קודם את האירועים הפתוחים שלהם, ומשבצים לפי שם או או״ק. " +
-        "בלחיצה על איש קשר רואים טלפון, דוא״ל וכתובת."
+    "סרטון קצר בלי קול. ברוכים הבאים לאפליקציה החדשה והמשופרת של אבן דרך. " +
+        "מעכשיו רואים בקלות ובפשטות מה מחכה לכם. כל האירועים במקום אחד, וכל היחידה במרחק לחיצה."
 
 /** The film's own background, day and night, so its edges don't show. */
 private val FILM_BLUE = Color(0xFF0F4DA3)

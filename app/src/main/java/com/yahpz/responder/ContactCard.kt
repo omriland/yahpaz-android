@@ -83,8 +83,17 @@ private fun ContactButtons(contact: UnitContact, onSave: () -> Unit, onError: (S
     val whatsApp = whatsAppHref(contact.phone)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val share = Modifier.weight(1f)
-        YzButton("התקשרות", { openContactLink(context, tel, onError) }, share, look = ButtonLook.TONAL, small = true, enabled = tel != null)
-        YzButton("וואטסאפ", { openContactLink(context, whatsApp, onError) }, share, look = ButtonLook.TONAL, small = true, enabled = whatsApp != null)
+        YzButton("חיוג", { openContactLink(context, tel, onError) }, share, look = ButtonLook.TONAL, small = true, enabled = tel != null)
+        YzButton(
+            "וואטסאפ",
+            { openContactLink(context, whatsApp, onError) },
+            // Wider than the others: it is the longest word and the only one with an icon.
+            Modifier.weight(1.4f),
+            look = ButtonLook.WHATSAPP,
+            icon = YzIcons.WhatsApp,
+            small = true,
+            enabled = whatsApp != null,
+        )
         YzButton("שמירה", onSave, share, look = ButtonLook.TONAL, small = true)
     }
 }

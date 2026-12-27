@@ -24,9 +24,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-enum class ButtonLook { FILLED, TONAL, DUE, OUTLINE, TEXT, DANGER, DANGER_TEXT, DANGER_OUTLINE, ON_NAVY, ON_NAVY_OUTLINE }
+enum class ButtonLook { FILLED, TONAL, DUE, OUTLINE, TEXT, DANGER, DANGER_TEXT, DANGER_OUTLINE, ON_NAVY, ON_NAVY_OUTLINE, WHATSAPP }
 
 private data class ButtonPaint(val fill: Color, val ink: Color, val edge: Color? = null)
+
+/** WhatsApp's green, darkened until white text on it is easy to read. */
+private val whatsAppGreen = Color(0xFF107C4F)
 
 private val ButtonLook.paint: ButtonPaint
     get() = when (this) {
@@ -40,6 +43,7 @@ private val ButtonLook.paint: ButtonPaint
         ButtonLook.DANGER_OUTLINE -> ButtonPaint(Color.Transparent, FieldTheme.alert, FieldTheme.alert)
         ButtonLook.ON_NAVY -> ButtonPaint(FieldTheme.go, FieldTheme.onGo)
         ButtonLook.ON_NAVY_OUTLINE -> ButtonPaint(Color.Transparent, FieldTheme.onNavy, Color.White.copy(alpha = 0.5f))
+        ButtonLook.WHATSAPP -> ButtonPaint(whatsAppGreen, Color.White)
     }
 
 private val buttonShape = RoundedCornerShape(28.dp)
@@ -73,7 +77,7 @@ fun YzButton(
         ),
         border = paint.edge?.let { BorderStroke(1.5.dp, if (enabled) it else FieldTheme.hairline) },
         elevation = null,
-        contentPadding = PaddingValues(horizontal = if (bare) 12.dp else if (small) 16.dp else 24.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = if (bare) 12.dp else if (small) { if (icon == null) 16.dp else 12.dp } else 24.dp, vertical = 10.dp),
         modifier = modifier.heightIn(min = if (bare || small) 48.dp else 56.dp),
     ) {
         Row(

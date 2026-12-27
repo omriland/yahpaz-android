@@ -30,5 +30,5 @@ fun openContactLink(context: Context, href: String?, onError: (String) -> Unit) 
 fun CallButton(name: String, phone: String?, onError: (String) -> Unit) {
     val context = LocalContext.current
     val href = telHref(phone) ?: return
-    YzIconButton(YzIcons.Phone, "התקשרות אל $name", onClick = { openContactLink(context, href, onError) })
+    YzIconButton(YzIcons.Phone, "חיוג אל $name", onClick = { openContactLink(context, href, onError) })
 }
