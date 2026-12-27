@@ -64,7 +64,7 @@ class OpsMapTest {
         val pins = mapPinsFromUnitRows(rows)
         assertEquals(1, pins.size)
         assertEquals("b", pins[0].userId)
-        assertEquals(MapUserPinTone.PHONE, mapUserPinChrome(pins[0]).tone)
+        assertEquals(MapUserPinTone.PHONE_TRAINING, mapUserPinChrome(pins[0]).tone)
     }
 
     @Test
@@ -121,16 +121,25 @@ class OpsMapTest {
     }
 
     @Test
-    fun legendCopyMatchesVolunteerStatuses() {
-        assertEquals("מתנדב פעיל / חניכה ברכב פרטי", MAP_LEGEND_ACTIVE)
-        assertEquals("חניכה טלפונית", MAP_LEGEND_PHONE)
+    fun eachVisibleStatusHasItsOwnTone() {
+        assertEquals(MapUserPinTone.VOLUNTEER, mapUserPinTone(VolunteerStatus.ACTIVE_VOLUNTEER))
+        assertEquals(MapUserPinTone.VEHICLE_TRAINING, mapUserPinTone(VolunteerStatus.PERSONAL_VEHICLE_TRAINING))
+        assertEquals(MapUserPinTone.PHONE_TRAINING, mapUserPinTone(VolunteerStatus.PHONE_TRAINING))
     }
 
     @Test
-    fun responderPinLabelAndZoomGate() {
+    fun unavailableKeepsTheToneOfTheStatus() {
+        val chrome = mapUserPinChrome(
+            pin(status = VolunteerStatus.PERSONAL_VEHICLE_TRAINING, availability = AvailabilityStatus.UNAVAILABLE),
+            today = "2026-09-06",
+        )
+        assertTrue(chrome.unavailable)
+        assertEquals(MapUserPinTone.VEHICLE_TRAINING, chrome.tone)
+    }
+
+    @Test
+    fun responderPinLabel() {
         assertEquals("336 · עמרי", mapResponderPinLabel("336", "עמרי"))
         assertEquals("336", mapResponderPinLabel("336", "  "))
-        assertFalse(shouldShowMapPinLabels(11.9f))
-        assertTrue(shouldShowMapPinLabels(12f))
     }
 }

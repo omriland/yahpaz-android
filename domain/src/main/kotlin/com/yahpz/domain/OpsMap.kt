@@ -74,11 +74,6 @@ fun mapResponderPinLabel(callsign: String, fullName: String): String {
     }
 }
 
-/** Show name/או״ק chips once pins are unclustered and readable. */
-const val MAP_PIN_LABEL_MIN_ZOOM = 12f
-
-fun shouldShowMapPinLabels(zoom: Float): Boolean = zoom >= MAP_PIN_LABEL_MIN_ZOOM
-
 fun isMapVisibleVolunteerStatus(status: VolunteerStatus): Boolean =
     status != VolunteerStatus.ADMINISTRATION &&
         status != VolunteerStatus.BASIC_TRAINING &&
@@ -100,7 +95,14 @@ fun mapAvailabilityHoverLabel(
     }
 }
 
-enum class MapUserPinTone { VOLUNTEER, PHONE }
+/** What a volunteer's label on the map says by its colour and icon. Same three as the website. */
+enum class MapUserPinTone { VOLUNTEER, VEHICLE_TRAINING, PHONE_TRAINING }
+
+fun mapUserPinTone(status: VolunteerStatus): MapUserPinTone = when (status) {
+    VolunteerStatus.PERSONAL_VEHICLE_TRAINING -> MapUserPinTone.VEHICLE_TRAINING
+    VolunteerStatus.PHONE_TRAINING -> MapUserPinTone.PHONE_TRAINING
+    else -> MapUserPinTone.VOLUNTEER
+}
 
 data class MapUserPinChrome(
     val unavailable: Boolean,
@@ -109,12 +111,7 @@ data class MapUserPinChrome(
 )
 
 fun mapUserPinChrome(pin: MapPin, today: String = israelToday()): MapUserPinChrome {
-    val tone =
-        if (pin.volunteerStatus == VolunteerStatus.PHONE_TRAINING) {
-            MapUserPinTone.PHONE
-        } else {
-            MapUserPinTone.VOLUNTEER
-        }
+    val tone = mapUserPinTone(pin.volunteerStatus)
     val hover = mapAvailabilityHoverLabel(pin.availability, pin.availableFrom, today)
     return if (hover != null) {
         MapUserPinChrome(unavailable = true, tone = tone, tooltip = hover)
@@ -399,9 +396,8 @@ const val MAP_NEARBY_TITLE = "מתנדבים קרובים"
 const val MAP_LAYERS_TITLE = "שכבות מפה"
 const val MAP_LAYER_POLICE = "תחנות משטרה"
 const val MAP_LAYER_MILE_POSTS = "אבני קילומטר"
-const val MAP_LEGEND_ACTIVE = "מתנדב פעיל / חניכה ברכב פרטי"
-const val MAP_LEGEND_PHONE = "חניכה טלפונית"
 const val MAP_LEGEND_UNAVAILABLE = "לא זמין"
+const val MAP_LEGEND_LIVE = "מתנדב במעקב חי · בדרך"
 const val MAP_TITLE = "מפה"
 const val MAP_PLACES_ONLY_ERROR = "יש לבחור כתובת מרשימת Google."
 const val MAP_LOAD_FAILED = "טעינת המפה נכשלה."

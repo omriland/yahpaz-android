@@ -1,6 +1,7 @@
 package com.yahpz.responder
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,17 +30,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.model.AutocompleteSessionToken
 import com.google.android.libraries.places.api.model.Place
@@ -51,6 +50,7 @@ import com.google.maps.android.compose.MapEffect
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerInfoWindow
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.data.geojson.GeoJsonLayer
@@ -64,8 +64,7 @@ import com.yahpz.domain.LiveMapPin
 import com.yahpz.domain.MAP_LAYERS_TITLE
 import com.yahpz.domain.MAP_LAYER_MILE_POSTS
 import com.yahpz.domain.MAP_LAYER_POLICE
-import com.yahpz.domain.MAP_LEGEND_ACTIVE
-import com.yahpz.domain.MAP_LEGEND_PHONE
+import com.yahpz.domain.MAP_LEGEND_LIVE
 import com.yahpz.domain.MAP_LEGEND_UNAVAILABLE
 import com.yahpz.domain.MAP_LOAD_FAILED
 import com.yahpz.domain.MAP_NEARBY_TITLE
@@ -79,6 +78,8 @@ import com.yahpz.domain.MilePost
 import com.yahpz.domain.NearbyResponder
 import com.yahpz.domain.OpsMapLayers
 import com.yahpz.domain.SEARCH_VIEW_RADIUS_KM
+import com.yahpz.domain.VOLUNTEER_STATUS_LABELS
+import com.yahpz.domain.VolunteerStatus
 import com.yahpz.domain.catalogViewForViewport
 import com.yahpz.domain.defaultOpsMapLayers
 import com.yahpz.domain.formatMapDistanceKm
@@ -92,7 +93,6 @@ import com.yahpz.domain.milePostsInView
 import com.yahpz.domain.nearbyResponders
 import com.yahpz.domain.padBbox
 import com.yahpz.domain.pointInBbox
-import com.yahpz.domain.shouldShowMapPinLabels
 import com.yahpz.domain.shouldShowMilePosts
 import com.yahpz.domain.zoomAfterCatalogClusterClick
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +103,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
+
+/** The website's quiet base: no shops, attractions or transit icons. */
+private const val QUIET_MAP_STYLE =
+    """[{"featureType":"poi","stylers":[{"visibility":"off"}]},{"featureType":"transit","stylers":[{"visibility":"off"}]}]"""
+
+/** What lies on top of what, from the bottom up. Same order as the website. */
+private object MapLayerOrder {
+    const val KM_POST = 0f
+    const val VOLUNTEER = 1f
+    const val LIVE = 2f
+    const val FOCUSED = 3f
+    const val SEARCH = 4f
+}
 
 @Composable
 fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
@@ -121,6 +134,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     var searchQuery by remember { mutableStateOf("") }
     var predictions by remember { mutableStateOf<List<PlacePredictionUi>>(emptyList()) }
     var searchOrigin by remember { mutableStateOf<LatLng?>(null) }
+    var searchLabel by remember { mutableStateOf("") }
     var nearby by remember { mutableStateOf<List<NearbyResponder>>(emptyList()) }
     var placesError by remember { mutableStateOf<String?>(null) }
     var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
@@ -209,6 +223,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             }
             searchQuery = prediction.primary
             predictions = emptyList()
+            searchLabel = prediction.primary
             searchOrigin = place
             sessionToken = AutocompleteSessionToken.newInstance()
             nearby = nearbyResponders(pins, place.latitude, place.longitude)
@@ -258,7 +273,9 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                     GoogleMap(
                         modifier = Modifier.fillMaxSize(),
                         cameraPositionState = cameraPositionState,
-                        properties = MapProperties(isMyLocationEnabled = false),
+                        properties = remember {
+                            MapProperties(isMyLocationEnabled = false, mapStyleOptions = MapStyleOptions(QUIET_MAP_STYLE))
+                        },
                         uiSettings = MapUiSettings(
                             zoomControlsEnabled = false,
                             mapToolbarEnabled = false,
@@ -293,40 +310,28 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
 
                         PoliceGeoJsonEffect(enabled = layers.policeStations)
 
-                        val showLabels = shouldShowMapPinLabels(zoom)
                         catalogPoints.forEach { pin ->
                             val chrome = mapUserPinChrome(pin)
-                            val tone = when {
-                                chrome.unavailable -> MapPinTone.AWAY
-                                chrome.tone == MapUserPinTone.PHONE -> MapPinTone.PHONE
-                                else -> MapPinTone.READY
-                            }
+                            val look = mapPinLook(chrome.tone, chrome.unavailable)
                             val key = "${pin.userId}:${pin.kind}:${pin.lat}:${pin.lng}"
-                            val label = if (showLabels) {
-                                mapResponderPinLabel(pin.callsign, pin.fullName)
-                            } else {
-                                null
-                            }
-                            Marker(
+                            val icon = MapPinBitmaps.volunteer(context, look, mapResponderPinLabel(pin.callsign, pin.fullName))
+                            MarkerInfoWindow(
                                 state = MarkerState(position = LatLng(pin.lat, pin.lng)),
-                                title = pin.label,
-                                snippet = chrome.tooltip,
-                                icon = MapPinBitmaps.disc(
-                                    context,
-                                    fill = tone.fill,
-                                    label = label,
-                                    phoneInLabel = tone == MapPinTone.PHONE && label != null,
-                                ),
-                                anchor = Offset(0.5f, MapPinBitmaps.anchorVForLabeled(label != null)),
-                                zIndex = if (focusedPinKey == key) 2f else 1f,
-                            )
+                                icon = icon.descriptor,
+                                anchor = icon.anchor,
+                                zIndex = if (focusedPinKey == key) MapLayerOrder.FOCUSED else MapLayerOrder.VOLUNTEER,
+                            ) {
+                                MapPinTip(pin.label, chrome.tooltip, look.ink)
+                            }
                         }
                         clusters.forEach { cluster ->
+                            val icon = MapPinBitmaps.cluster(context, cluster.count)
                             Marker(
                                 state = MarkerState(position = LatLng(cluster.lat, cluster.lng)),
                                 title = cluster.count.toString(),
-                                icon = MapPinBitmaps.cluster(context, cluster.count),
-                                anchor = Offset(0.5f, 0.5f),
+                                icon = icon.descriptor,
+                                anchor = icon.anchor,
+                                zIndex = MapLayerOrder.VOLUNTEER,
                                 onClick = {
                                     scope.launch {
                                         cameraPositionState.animate(
@@ -341,50 +346,38 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                             )
                         }
                         searchOrigin?.let { origin ->
+                            val icon = MapPinBitmaps.search(context, searchLabel)
                             Marker(
                                 state = MarkerState(position = origin),
-                                title = "חיפוש",
-                                icon = MapPinBitmaps.disc(
-                                    context,
-                                    fill = FieldTheme.navy,
-                                    label = if (showLabels) "חיפוש" else null,
-                                ),
-                                anchor = Offset(0.5f, MapPinBitmaps.anchorVForLabeled(showLabels)),
-                                zIndex = 3f,
+                                title = searchLabel,
+                                icon = icon.descriptor,
+                                anchor = icon.anchor,
+                                zIndex = MapLayerOrder.SEARCH,
                             )
                         }
                         if (showMiles) {
                             mileInView.forEach { post ->
-                                val kmLabel = if (zoom >= 15f) post.km.toString() else null
-                                Marker(
+                                val icon = MapPinBitmaps.kmPost(context, post.km)
+                                MarkerInfoWindow(
                                     state = MarkerState(position = LatLng(post.lat, post.lng)),
-                                    title = milePostTooltip(post),
-                                    icon = MapPinBitmaps.disc(
-                                        context,
-                                        fill = FieldTheme.partial,
-                                        stroke = FieldTheme.raised,
-                                        label = kmLabel,
-                                        labelColor = FieldTheme.textPrimary,
-                                    ),
-                                    anchor = Offset(0.5f, MapPinBitmaps.anchorVForLabeled(kmLabel != null)),
-                                    zIndex = 0.5f,
-                                )
+                                    icon = icon.descriptor,
+                                    anchor = icon.anchor,
+                                    zIndex = MapLayerOrder.KM_POST,
+                                ) {
+                                    MapPinTip(milePostTooltip(post), null, FieldTheme.accent)
+                                }
                             }
                         }
                         liveFresh.forEach { pin ->
-                            val liveLabel = if (showLabels) pin.label else null
-                            Marker(
+                            val icon = MapPinBitmaps.live(context, pin.label)
+                            MarkerInfoWindow(
                                 state = MarkerState(position = LatLng(pin.lat, pin.lng)),
-                                title = pin.label,
-                                snippet = pin.tooltip,
-                                icon = MapPinBitmaps.disc(
-                                    context,
-                                    fill = FieldTheme.done,
-                                    label = liveLabel,
-                                ),
-                                anchor = Offset(0.5f, MapPinBitmaps.anchorVForLabeled(liveLabel != null)),
-                                zIndex = 4f,
-                            )
+                                icon = icon.descriptor,
+                                anchor = icon.anchor,
+                                zIndex = MapLayerOrder.LIVE,
+                            ) {
+                                MapPinTip(pin.label, pin.tooltip, MapPinLook.LIVE.ink)
+                            }
                         }
                     }
                 }
@@ -396,6 +389,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             onPrediction = ::openPrediction,
             error = placesError,
             showLegend = searchOrigin == null && predictions.isEmpty(),
+            showsLive = manages,
             onLayers = { layersOpen = true },
             onBack = onBack,
             modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 560.dp),
@@ -424,6 +418,10 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     if (layersOpen) LayersSheet(layers, onChange = { layers = it }, onClose = { layersOpen = false })
 }
 
+/** Border lines only, so the station areas never tint the map. */
+private const val POLICE_LINE_COLOR = 0xD91D4E89.toInt()
+private const val POLICE_LINE_WIDTH_DP = 1.25f
+
 @Composable
 private fun PoliceGeoJsonEffect(enabled: Boolean) {
     val context = LocalContext.current
@@ -436,9 +434,9 @@ private fun PoliceGeoJsonEffect(enabled: Boolean) {
             val json = context.assets.open("map/police-station-boundaries.geojson").bufferedReader().use { it.readText() }
             val geo = GeoJsonLayer(map, JSONObject(json))
             geo.defaultPolygonStyle.apply {
-                strokeColor = 0xFF1D4E89.toInt()
-                strokeWidth = 2f
-                fillColor = 0x291D4E89
+                strokeColor = POLICE_LINE_COLOR
+                strokeWidth = POLICE_LINE_WIDTH_DP * context.resources.displayMetrics.density
+                fillColor = android.graphics.Color.TRANSPARENT
             }
             geo.addLayerToMap()
             layer = geo
@@ -461,6 +459,7 @@ private fun MapSearch(
     onPrediction: (PlacePredictionUi) -> Unit,
     error: String?,
     showLegend: Boolean,
+    showsLive: Boolean,
     onLayers: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -482,7 +481,7 @@ private fun MapSearch(
                 }
             }
         }
-        if (showLegend) MapLegendCard()
+        if (showLegend) MapLegendCard(showsLive, Modifier.align(Alignment.End))
     }
 }
 
@@ -493,22 +492,36 @@ private fun FloatingIcon(icon: ImageVector, label: String, onClick: () -> Unit) 
     }
 }
 
+/** [showsLive]: only a shift lead or a manager gets the volunteers on the way. */
 @Composable
-private fun MapLegendCard() {
-    Surface(shape = RoundedCornerShape(12.dp), color = FieldTheme.raised, shadowElevation = 2.dp) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LegendRow(MapPinTone.READY, MAP_LEGEND_ACTIVE)
-            LegendRow(MapPinTone.PHONE, MAP_LEGEND_PHONE)
-            LegendRow(MapPinTone.AWAY, MAP_LEGEND_UNAVAILABLE)
+internal fun MapLegendCard(showsLive: Boolean, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = FieldTheme.raised, shadowElevation = 2.dp) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LegendRow(MapPinLook.VOLUNTEER, VOLUNTEER_STATUS_LABELS.getValue(VolunteerStatus.ACTIVE_VOLUNTEER))
+            LegendRow(MapPinLook.VEHICLE_TRAINING, VOLUNTEER_STATUS_LABELS.getValue(VolunteerStatus.PERSONAL_VEHICLE_TRAINING))
+            LegendRow(MapPinLook.PHONE_TRAINING, VOLUNTEER_STATUS_LABELS.getValue(VolunteerStatus.PHONE_TRAINING))
+            LegendRow(mapPinLook(MapUserPinTone.VOLUNTEER, unavailable = true), MAP_LEGEND_UNAVAILABLE)
+            if (showsLive) LegendRow(MapPinLook.LIVE, MAP_LEGEND_LIVE)
         }
     }
 }
 
 @Composable
-private fun LegendRow(tone: MapPinTone, label: String) {
+private fun LegendRow(look: MapPinLook, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(tone.fill))
+        MapPinLegendChip(look)
         Text(label, style = TypeScale.micro, color = FieldTheme.textSecondary, maxLines = 1)
+    }
+}
+
+/** What a tap on a pin opens: a small note framed in the pin's own colour. */
+@Composable
+internal fun MapPinTip(title: String, detail: String?, frame: Color) {
+    Surface(shape = RoundedCornerShape(4.dp), color = FieldTheme.raised, border = BorderStroke(1.dp, frame)) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(title, style = TypeScale.micro, color = FieldTheme.textPrimary)
+            detail?.let { Text(it, style = TypeScale.micro, color = FieldTheme.textSecondary) }
+        }
     }
 }
 
