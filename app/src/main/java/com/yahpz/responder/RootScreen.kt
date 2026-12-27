@@ -2,18 +2,14 @@ package com.yahpz.responder
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +75,7 @@ fun RootScreen(
                 },
             )
         }
+        OpeningScreen(loading = ui.booting)
     }
 }
 
@@ -104,7 +101,7 @@ private fun TopBanners(app: AppModel, ui: AppUiState): Boolean {
 private fun CurrentScreen(app: AppModel, ui: AppUiState, onPlayUpdate: () -> Unit) {
     val sideBySideReport = currentAdaptiveLayout().reportSideBySide
     when {
-        ui.booting -> Booting()
+        ui.booting -> Unit
         ui.forceUpdate != null -> ForceUpdateScreen(ui.forceUpdate, ui.installedFromPlay, onPlayUpdate)
         ui.trackToken != null && !ui.isSignedIn -> SafeEdgeScreen { LiveTrackScreen(ui.trackToken, app::closeTrack) }
         ui.sessionOffline && !ui.isSignedIn -> SafeEdgeScreen {
@@ -139,19 +136,8 @@ private fun SafeEdgeScreen(capWidth: Boolean = true, content: @Composable () -> 
     }
 }
 
-@Composable
-private fun Booting() {
-    Column(
-        modifier = Modifier.fillMaxSize().background(FieldTheme.navy),
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(APP_NAME, style = TypeScale.brand, color = FieldTheme.onNavy)
-        CircularProgressIndicator(color = FieldTheme.onNavyMuted, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
-    }
-}
-
 internal const val APP_NAME = "אבן דרך"
+internal const val UNIT_NAME = "היחידה הארצית לפינוי צירים"
 
 @Composable
 private fun LoginGate(app: AppModel, ui: AppUiState) {

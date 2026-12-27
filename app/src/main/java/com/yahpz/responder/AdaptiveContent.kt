@@ -28,17 +28,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.yahpz.domain.AdaptiveLayout
 import com.yahpz.domain.LIST_DETAIL_EMPTY_HINT
 import com.yahpz.domain.LIST_PANE_WIDTH_DP
@@ -90,8 +94,18 @@ internal fun AdaptiveBottomSheet(
                     .background(FieldTheme.strong, CircleShape),
             )
         },
-        content = content,
-    )
+    ) {
+        LightClockAboveSheet()
+        content()
+    }
+}
+
+/** A sheet is a window of its own, over a darkened screen: dark clock digits would vanish there. */
+@Composable
+private fun LightClockAboveSheet() {
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window ?: return
+    SideEffect { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false }
 }
 
 /** What a sheet holds: its name, a line about it, and the content, with the sheet's own margins. */

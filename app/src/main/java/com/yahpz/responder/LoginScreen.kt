@@ -75,7 +75,7 @@ fun LoginScreen(
                         .padding(start = 24.dp, end = 24.dp, top = (screenHeight * 0.17f).coerceAtMost(150.dp), bottom = 28.dp),
                 ) {
                     Text(APP_NAME, style = TypeScale.brand, color = FieldTheme.onNavy)
-                    Text("היחידה הארצית לפינוי צירים", style = TypeScale.body, color = FieldTheme.onNavyMuted)
+                    Text(UNIT_NAME, style = TypeScale.body, color = FieldTheme.onNavyMuted)
                 }
                 Column(
                     Modifier

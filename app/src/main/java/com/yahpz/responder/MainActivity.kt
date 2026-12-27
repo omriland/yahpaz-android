@@ -1,6 +1,7 @@
 package com.yahpz.responder
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Our opening screen starts as an exact copy, so the system's fade would only make the emblem blink.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         AppearancePrefs.load(this)
         val modelIsFresh = !app.hasBootstrapped
         app.bootstrap(

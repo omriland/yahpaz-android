@@ -170,6 +170,8 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     // ---------- forms ----------
 
+    @Test fun opening() = shoot("00-opening") { OpeningArt(progress = { 1f }, moving = false) }
+
     @Test fun newEvent() = shootMain("20-new-event", lead.copy(toolsDestination = ToolsDestination.NEW_EVENT))
 
     @Test fun newShift() = shootMain("21-new-shift", lead.copy(toolsDestination = ToolsDestination.NEW_SHIFT))

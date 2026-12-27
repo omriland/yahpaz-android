@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The same navy the app opens on (FieldTheme.navy by night). -->
+    <color name="launch_navy">#12305C</color>
+</resources>

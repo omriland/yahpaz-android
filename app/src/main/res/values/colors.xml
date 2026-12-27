@@ -2,5 +2,5 @@
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
     <!-- The same navy the app opens on (FieldTheme.navy by day). -->
-    <color name="launch_navy">#14233B</color>
+    <color name="launch_navy">#0F4DA3</color>
 </resources>
