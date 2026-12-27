@@ -72,7 +72,9 @@ import com.yahpz.domain.LeadKmReplacement
 import com.yahpz.domain.LiveMapPin
 import com.yahpz.domain.LookupOption
 import com.yahpz.domain.MY_ACTIVE_PREF_FAILED
+import com.yahpz.domain.MAP_ROAD_KM_FAILED
 import com.yahpz.domain.MapPin
+import com.yahpz.domain.MapPoint
 import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.OTP_SET_FAILED
 import com.yahpz.domain.OdometerUnit
@@ -744,6 +746,20 @@ object YahpazAPI {
                 )
             },
         )
+    }
+
+    /** The drive from each point to the origin, in kilometres. Sends coordinates only, never names. */
+    suspend fun fetchRoadKm(origin: MapPoint, points: List<MapPoint>): Result<Map<MapPoint, Double>> {
+        if (points.isEmpty()) return Result.success(emptyMap())
+        val call = DrivingDistanceCall(origin.toDto(), points.map { it.toDto() })
+        return invokeEdge<DrivingDistanceCall, DrivingDistanceAnswer>(
+            "driving-distance",
+            call,
+            MAP_ROAD_KM_FAILED,
+        ).mapCatching { answer ->
+            check(answer.km.size == points.size) { "driving-distance answered for a different list" }
+            points.zip(answer.km).mapNotNull { (point, km) -> km?.let { point to it } }.toMap()
+        }
     }
 
     suspend fun fetchLiveMapPins(): List<LiveMapPin> {
@@ -3443,6 +3459,18 @@ private data class InviteClearRow(
     @SerialName("invite_token_expires_at") val inviteTokenExpiresAt: String? = null,
     @SerialName("updated_at") val updatedAt: String,
 )
+
+@Serializable
+private data class MapPointDto(val lat: Double, val lng: Double)
+
+private fun MapPoint.toDto() = MapPointDto(lat, lng)
+
+@Serializable
+private data class DrivingDistanceCall(val origin: MapPointDto, val points: List<MapPointDto>)
+
+/** In the order of the points. Null where no road connects. */
+@Serializable
+private data class DrivingDistanceAnswer(val km: List<Double?>)
 
 @Serializable
 private data class TrackCall(

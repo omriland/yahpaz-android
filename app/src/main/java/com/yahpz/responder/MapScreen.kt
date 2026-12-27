@@ -35,6 +35,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -68,12 +74,21 @@ import com.yahpz.domain.MAP_LEGEND_ACTIVE
 import com.yahpz.domain.MAP_LEGEND_PHONE
 import com.yahpz.domain.MAP_LEGEND_UNAVAILABLE
 import com.yahpz.domain.MAP_LOAD_FAILED
+import com.yahpz.domain.MAP_CREDIT_LINK
+import com.yahpz.domain.MAP_CREDIT_URL
+import com.yahpz.domain.MAP_FIX_LINK
+import com.yahpz.domain.MAP_FIX_URL
+import com.yahpz.domain.MAP_NEARBY_EMPTY
 import com.yahpz.domain.MAP_NEARBY_TITLE
+import com.yahpz.domain.MAP_ROAD_KM_FAILED
+import com.yahpz.domain.MAP_ROAD_KM_LOADING
+import com.yahpz.domain.MAP_ROAD_KM_READY
 import com.yahpz.domain.MAP_PLACES_ONLY_ERROR
 import com.yahpz.domain.MAP_SEARCH_PLACEHOLDER
 import com.yahpz.domain.MAP_TITLE
 import com.yahpz.domain.MAP_UNAVAILABLE_TITLE
 import com.yahpz.domain.MapPin
+import com.yahpz.domain.MapPoint
 import com.yahpz.domain.MapUserPinTone
 import com.yahpz.domain.MilePost
 import com.yahpz.domain.NearbyResponder
@@ -81,7 +96,6 @@ import com.yahpz.domain.OpsMapLayers
 import com.yahpz.domain.SEARCH_VIEW_RADIUS_KM
 import com.yahpz.domain.catalogViewForViewport
 import com.yahpz.domain.defaultOpsMapLayers
-import com.yahpz.domain.formatMapDistanceKm
 import com.yahpz.domain.freshLivePins
 import com.yahpz.domain.managesUnit
 import com.yahpz.domain.mapBoundsForRadiusKm
@@ -89,7 +103,9 @@ import com.yahpz.domain.mapResponderPinLabel
 import com.yahpz.domain.mapUserPinChrome
 import com.yahpz.domain.milePostTooltip
 import com.yahpz.domain.milePostsInView
+import com.yahpz.domain.nearbyDistanceLabel
 import com.yahpz.domain.nearbyResponders
+import com.yahpz.domain.pointsToMeasure
 import com.yahpz.domain.padBbox
 import com.yahpz.domain.pointInBbox
 import com.yahpz.domain.shouldShowMapPinLabels
@@ -122,6 +138,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     var predictions by remember { mutableStateOf<List<PlacePredictionUi>>(emptyList()) }
     var searchOrigin by remember { mutableStateOf<LatLng?>(null) }
     var nearby by remember { mutableStateOf<List<NearbyResponder>>(emptyList()) }
+    var roadKmStatus by remember { mutableStateOf(RoadKmStatus.LOADING) }
     var placesError by remember { mutableStateOf<String?>(null) }
     var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
     var zoom by remember { mutableFloatStateOf(ISRAEL_MAP_ZOOM) }
@@ -162,6 +179,22 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                 livePins = YahpazAPI.fetchLiveMapPins()
             }
             delay(LIVE_MAP_POLL_MS)
+        }
+    }
+
+    // The list opens with straight lines and re-sorts when the road distances arrive.
+    LaunchedEffect(searchOrigin, pins) {
+        val origin = searchOrigin ?: return@LaunchedEffect
+        nearby = nearbyResponders(pins, origin.latitude, origin.longitude)
+        roadKmStatus = RoadKmStatus.LOADING
+        YahpazAPI.fetchRoadKm(
+            MapPoint(origin.latitude, origin.longitude),
+            pointsToMeasure(pins, origin.latitude, origin.longitude),
+        ).onSuccess { roadKm ->
+            nearby = nearbyResponders(pins, origin.latitude, origin.longitude, roadKm = roadKm)
+            roadKmStatus = RoadKmStatus.READY
+        }.onFailure {
+            roadKmStatus = RoadKmStatus.FAILED
         }
     }
 
@@ -209,9 +242,9 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             }
             searchQuery = prediction.primary
             predictions = emptyList()
+            nearby = nearbyResponders(pins, place.latitude, place.longitude)
             searchOrigin = place
             sessionToken = AutocompleteSessionToken.newInstance()
-            nearby = nearbyResponders(pins, place.latitude, place.longitude)
             val bounds = mapBoundsForRadiusKm(
                 place.latitude,
                 place.longitude,
@@ -404,6 +437,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             NearbyPanel(
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp),
                 nearby = nearby,
+                roadKmStatus = roadKmStatus,
                 onFocus = { row ->
                     focusedPinKey = "${row.userId}:${row.kind}:${row.lat}:${row.lng}"
                     scope.launch {
@@ -524,9 +558,12 @@ private fun LayersSheet(layers: OpsMapLayers, onChange: (OpsMapLayers) -> Unit, 
     }
 }
 
+internal enum class RoadKmStatus { LOADING, READY, FAILED }
+
 @Composable
-private fun NearbyPanel(
+internal fun NearbyPanel(
     nearby: List<NearbyResponder>,
+    roadKmStatus: RoadKmStatus,
     onFocus: (NearbyResponder) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -540,16 +577,17 @@ private fun NearbyPanel(
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionHead(MAP_NEARBY_TITLE, count = nearby.size.takeIf { it > 0 }, actionTitle = "ניקוי", onAction = onClear)
             if (nearby.isEmpty()) {
-                SheetEmpty("אין מתנדבים בטווח 30 ק״מ")
+                SheetEmpty(MAP_NEARBY_EMPTY)
             } else {
+                RoadKmNote(roadKmStatus)
                 LazyColumn {
                     itemsIndexed(nearby, key = { _, row -> row.userId }) { index, row ->
                         RecordRow(
-                            title = row.name,
-                            meta = listOf(formatMapDistanceKm(row.km), row.callsign, row.formattedAddress)
+                            title = row.fullName,
+                            meta = listOf(nearbyDistanceLabel(row), row.callsign, row.name, row.formattedAddress)
                                 .filter { it.isNotBlank() }.joinToString(" · "),
                             onClick = { onFocus(row) },
-                            leading = { Avatar(row.name) },
+                            leading = { Avatar(row.fullName) },
                         )
                     }
                 }
@@ -557,6 +595,27 @@ private fun NearbyPanel(
         }
     }
 }
+
+/** OpenStreetMap's terms and the routing server's policy ask for the credit and both links. */
+@Composable
+private fun RoadKmNote(status: RoadKmStatus) {
+    val text = buildAnnotatedString {
+        when (status) {
+            RoadKmStatus.LOADING -> append(MAP_ROAD_KM_LOADING)
+            RoadKmStatus.FAILED -> append(MAP_ROAD_KM_FAILED)
+            RoadKmStatus.READY -> {
+                append("$MAP_ROAD_KM_READY ")
+                withLink(noteLink(MAP_CREDIT_URL)) { append(MAP_CREDIT_LINK) }
+                append(" · ")
+                withLink(noteLink(MAP_FIX_URL)) { append(MAP_FIX_LINK) }
+            }
+        }
+    }
+    Text(text, style = TypeScale.micro, color = FieldTheme.textSecondary)
+}
+
+private fun noteLink(url: String) =
+    LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)))
 
 private data class PlacePredictionUi(
     val placeId: String,

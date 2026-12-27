@@ -80,6 +80,45 @@ class OpsMapTest {
         assertEquals(AddressKind.HOME, nearby[0].kind)
     }
 
+    private val beitShemesh = MapPoint(31.747, 34.988)
+    private val modiin = MapPoint(31.899, 35.010)
+    private val roadKm = mapOf(beitShemesh to 20.8, modiin to 14.0)
+
+    private fun pinAt(point: MapPoint, userId: String, kind: AddressKind = AddressKind.HOME) =
+        pin(userId = userId, callsign = userId, kind = kind, lat = point.lat, lng = point.lng)
+
+    /** Around the Shaar HaGai interchange: Beit Shemesh is closer on the map, Modiin is closer by road. */
+    @Test
+    fun nearbySortsByTheDriveAndNotByTheStraightLine() {
+        val pins = listOf(pinAt(beitShemesh, "a"), pinAt(modiin, "b"))
+        assertEquals(listOf("a", "b"), nearbyResponders(pins, 31.815, 35.024).map { it.userId })
+        val byRoad = nearbyResponders(pins, 31.815, 35.024, roadKm = roadKm)
+        assertEquals(listOf("b" to 14.0, "a" to 20.8), byRoad.map { it.userId to it.km })
+        assertEquals("14 ק״מ", nearbyDistanceLabel(byRoad[0]))
+    }
+
+    @Test
+    fun nearbyPicksTheAddressWithTheShorterDrive() {
+        val pins = listOf(pinAt(beitShemesh, "a"), pinAt(modiin, "a", AddressKind.WORK))
+        assertEquals(AddressKind.WORK, nearbyResponders(pins, 31.815, 35.024, roadKm = roadKm).single().kind)
+        val onlyModiinKnown = nearbyResponders(pins, 31.815, 35.024, roadKm = mapOf(modiin to 14.0)).single()
+        assertEquals(AddressKind.WORK, onlyModiinKnown.kind)
+    }
+
+    @Test
+    fun aStraightLineIsLabelledAsOne() {
+        val row = nearbyResponders(listOf(pinAt(beitShemesh, "a")), 31.815, 35.024).single()
+        assertFalse(row.isRoadKm)
+        assertEquals("8.3 ק״מ אווירי", nearbyDistanceLabel(row))
+    }
+
+    @Test
+    fun measuresEachAddressInRangeOnceNearestFirst() {
+        val haifa = MapPoint(32.794, 34.990)
+        val pins = listOf(pinAt(modiin, "a"), pinAt(beitShemesh, "b"), pinAt(modiin, "c"), pinAt(haifa, "d"))
+        assertEquals(listOf(beitShemesh, modiin), pointsToMeasure(pins, 31.815, 35.024))
+    }
+
     @Test
     fun catalogClustersAtLowZoom() {
         val pins = listOf(

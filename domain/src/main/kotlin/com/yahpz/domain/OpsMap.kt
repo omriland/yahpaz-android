@@ -158,6 +158,8 @@ data class NearbyResponder(
     val lat: Double,
     val lng: Double,
     val km: Double,
+    /** True when [km] is the drive by road, false when it is a straight line. */
+    val isRoadKm: Boolean = false,
 )
 
 const val SEARCH_VIEW_RADIUS_KM = 30.0
@@ -181,6 +183,10 @@ fun formatMapDistanceKm(km: Double): String {
     return "${formatNumber(tenths)} ק״מ"
 }
 
+/** A straight line says so, because it is shorter than the drive. */
+fun nearbyDistanceLabel(row: NearbyResponder): String =
+    if (row.isRoadKm) formatMapDistanceKm(row.km) else "${formatMapDistanceKm(row.km)} אווירי"
+
 fun mapBoundsForRadiusKm(lat: Double, lng: Double, radiusKm: Double): LatLngBbox {
     val dLat = radiusKm / KM_PER_DEG_LAT
     val cosLat = cos(lat * Math.PI / 180.0)
@@ -193,19 +199,45 @@ fun mapBoundsForRadiusKm(lat: Double, lng: Double, radiusKm: Double): LatLngBbox
     )
 }
 
+/** A place on the map, as the driving-distance function reads and answers it. */
+data class MapPoint(val lat: Double, val lng: Double)
+
+/** The driving-distance function refuses a longer list; the farthest points keep the straight line. */
+const val MAX_ROAD_POINTS = 198
+
+/** Each different address within the radius once, nearest first. */
+fun pointsToMeasure(
+    pins: List<MapPin>,
+    originLat: Double,
+    originLng: Double,
+    maxKm: Double = SEARCH_VIEW_RADIUS_KM,
+): List<MapPoint> = pins
+    .map { MapPoint(it.lat, it.lng) }
+    .distinct()
+    .map { point -> point to haversineKm(originLat, originLng, point.lat, point.lng) }
+    .filter { (_, airKm) -> airKm <= maxKm }
+    .sortedBy { (_, airKm) -> airKm }
+    .take(MAX_ROAD_POINTS)
+    .map { (point, _) -> point }
+
+/** A road distance beats a straight line, which is always the shorter of the two. */
+private fun isCloser(candidate: NearbyResponder, current: NearbyResponder): Boolean =
+    if (candidate.isRoadKm != current.isRoadKm) candidate.isRoadKm else candidate.km < current.km
+
+/** [maxKm] is always a straight line. [roadKm] replaces the straight line wherever it has the point. */
 fun nearbyResponders(
     pins: List<MapPin>,
     originLat: Double,
     originLng: Double,
     maxKm: Double = SEARCH_VIEW_RADIUS_KM,
+    roadKm: Map<MapPoint, Double> = emptyMap(),
 ): List<NearbyResponder> {
     val best = linkedMapOf<String, NearbyResponder>()
     for (pin in pins) {
-        val km = haversineKm(originLat, originLng, pin.lat, pin.lng)
-        if (km > maxKm) continue
-        val current = best[pin.userId]
-        if (current != null && current.km <= km) continue
-        best[pin.userId] = NearbyResponder(
+        val airKm = haversineKm(originLat, originLng, pin.lat, pin.lng)
+        if (airKm > maxKm) continue
+        val drivingKm = roadKm[MapPoint(pin.lat, pin.lng)]
+        val candidate = NearbyResponder(
             userId = pin.userId,
             fullName = pin.fullName,
             callsign = pin.callsign,
@@ -214,8 +246,11 @@ fun nearbyResponders(
             formattedAddress = pin.formattedAddress,
             lat = pin.lat,
             lng = pin.lng,
-            km = km,
+            km = drivingKm ?: airKm,
+            isRoadKm = drivingKm != null,
         )
+        val current = best[pin.userId]
+        if (current == null || isCloser(candidate, current)) best[pin.userId] = candidate
     }
     return best.values.sortedWith(
         compareBy<NearbyResponder> { it.km }.thenBy { it.callsign },
@@ -396,6 +431,14 @@ fun livePinTooltip(eventLine: String?, recordedAtClock: String): String {
 const val MAP_UNAVAILABLE_TITLE = "המפה אינה זמינה"
 const val MAP_SEARCH_PLACEHOLDER = "חיפוש כתובת"
 const val MAP_NEARBY_TITLE = "מתנדבים קרובים"
+const val MAP_NEARBY_EMPTY = "אין מתנדבים בטווח 30 ק״מ בקו אווירי"
+const val MAP_ROAD_KM_LOADING = "מחשבים מרחק נסיעה. בינתיים מוצג מרחק אווירי."
+const val MAP_ROAD_KM_FAILED = "אין כרגע מרחק נסיעה. מוצג מרחק אווירי."
+const val MAP_ROAD_KM_READY = "המרחק הוא בנסיעה בכביש, לפי OSRM ונתוני OpenStreetMap."
+const val MAP_CREDIT_LINK = "זכויות יוצרים"
+const val MAP_CREDIT_URL = "https://www.openstreetmap.org/copyright"
+const val MAP_FIX_LINK = "תיקון טעות במפה"
+const val MAP_FIX_URL = "https://www.openstreetmap.org/fixthemap"
 const val MAP_LAYERS_TITLE = "שכבות מפה"
 const val MAP_LAYER_POLICE = "תחנות משטרה"
 const val MAP_LAYER_MILE_POSTS = "אבני קילומטר"
