@@ -109,7 +109,7 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     @Test fun accountMenu() = shoot("08-account-menu") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            AccountRows(lead, AccountActions({}, {}, {}, {}, {}, {}, {}))
+            AccountRows(lead, AccountActions({}, {}, {}, {}, {}, {}, {}, {}))
         }
     }
 

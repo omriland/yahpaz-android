@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.OFFLINE_RETRY_ACTION
 import com.yahpz.domain.OFFLINE_RETRY_BANNER
@@ -35,8 +37,13 @@ fun RootScreen(
     onPlayUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val still = rememberReducedMotion()
+    LaunchedEffect(ui.booting, ui.isSignedIn) {
+        if (!still && !WelcomeFilmPrefs.seen(context) && ui.canOpenWelcomeFilm()) app.openWelcomeFilm()
+    }
     Box(Modifier.fillMaxSize().background(FieldTheme.page)) {
-        Column(Modifier.fillMaxSize()) {
+        // A screen reader must not wander into the app behind the film.
+        Column(Modifier.fillMaxSize().then(if (ui.welcomeFilmOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
             val bannerShown = TopBanners(app, ui)
             Box(
                 Modifier
@@ -74,6 +81,12 @@ fun RootScreen(
                     app.dismissOptionalUpdate()
                 },
             )
+        }
+        if (ui.welcomeFilmOpen && ui.forceUpdate == null) {
+            WelcomeFilmScreen(onClose = {
+                WelcomeFilmPrefs.markSeen(context)
+                app.closeWelcomeFilm()
+            })
         }
         OpeningScreen(loading = ui.booting)
     }

@@ -31,6 +31,7 @@ class AccountActions(
     val viewAsUser: () -> Unit,
     val viewAsRole: () -> Unit,
     val privacy: () -> Unit,
+    val welcomeFilm: () -> Unit,
 )
 
 /** Behind the person's initials: their own things first, then help, then management. */
@@ -64,6 +65,7 @@ internal fun AccountRows(ui: AppUiState, actions: AccountActions) {
         MoreRow("פרופיל ורכבים", YzIcons.Car) { actions.openTool(ToolsDestination.PROFILE) }
     }
     MoreSection("עזרה ומשוב") {
+        MoreRow(WELCOME_FILM_LABEL, YzIcons.Play, "סרטון קצר", onClick = actions.welcomeFilm)
         MoreRow(SUPPORT_WHATSAPP_FOOTER, YzIcons.WhatsApp, SUPPORT_WHATSAPP_DISPLAY, onClick = actions.support)
         MoreRow("משוב או הודעה על תקלה", YzIcons.Chat, onClick = actions.feedback)
         MoreRow("מדיניות פרטיות", YzIcons.Shield, onClick = actions.privacy)

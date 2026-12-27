@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +44,9 @@ import androidx.compose.ui.unit.dp
 private const val INTRO_MS = 750
 private const val LEAVE_MS = 220
 private const val DASH_LOOP_MS = 700
+
+/** For a screen laid over another: a tap on it must not reach the one below. */
+internal fun Modifier.keepTouches(): Modifier = pointerInput(Unit) {}
 
 /** The size Android gives its own splash icon, so ours starts exactly where that one was. */
 private val EMBLEM_BOX = 288.dp
@@ -77,6 +81,7 @@ internal fun OpeningArt(progress: () -> Float, moving: Boolean) {
     Box(
         Modifier
             .fillMaxSize()
+            .keepTouches()
             .background(FieldTheme.navy)
             .clearAndSetSemantics { contentDescription = "$APP_NAME, בטעינה" },
         contentAlignment = Alignment.Center,

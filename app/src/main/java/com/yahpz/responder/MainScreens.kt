@@ -63,6 +63,7 @@ private fun pushedScreen(ui: AppUiState, tab: AppTab, listDetail: Boolean): Push
 /** Whether a main screen with its blue head is under the status bar, so the icons there must be light. */
 internal fun AppUiState.showsBlueHead(listDetail: Boolean): Boolean {
     val covered = !isSignedIn || mustChangePassword || fillEventId != null || trackToken != null || privacyOpen
+    if (welcomeFilmOpen) return true
     if (covered || impersonating || previewRole != null || sessionOffline) return false
     val tab = shownTab(this)
     return when (pushedScreen(this, tab, listDetail)) {
@@ -290,6 +291,7 @@ private fun AccountDialogs(app: AppModel, ui: AppUiState, dialog: AccountDialog?
                 viewAsUser = { onShow(AccountDialog.VIEW_AS_USER) },
                 viewAsRole = { onShow(AccountDialog.VIEW_AS_ROLE) },
                 privacy = leaving(app::openPrivacy),
+                welcomeFilm = leaving(app::openWelcomeFilm),
             ),
             onDismiss = close,
         )
