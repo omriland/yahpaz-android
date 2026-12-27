@@ -68,7 +68,7 @@ class NearbyPanelScreenshotTest {
         var status by mutableStateOf(RoadKmStatus.LOADING)
         var rows by mutableStateOf(people)
         compose.setContent {
-            YahpazTheme { NearbyPanel(nearby = rows, roadKmStatus = status, onFocus = {}, onClear = {}) }
+            YahpazTheme { NearbyPanel(nearby = rows, searchNumber = 1, roadKmStatus = status, onFocus = {}, onClear = {}) }
         }
         compose.onNodeWithText("מתנדב 1").assertIsDisplayed()
         compose.onNodeWithText("מחשב מרחקי נסיעה…").assertIsDisplayed()
@@ -97,7 +97,7 @@ class NearbyPanelScreenshotTest {
         compose.setContent {
             YahpazTheme {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    NearbyPanel(nearby = rows, roadKmStatus = status, onFocus = {}, onClear = {})
+                    NearbyPanel(nearby = rows, searchNumber = 1, roadKmStatus = status, onFocus = {}, onClear = {})
                 }
             }
         }

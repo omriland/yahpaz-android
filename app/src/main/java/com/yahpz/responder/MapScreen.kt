@@ -26,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +57,7 @@ import com.google.android.libraries.places.api.model.AutocompleteSessionToken
 import com.google.android.libraries.places.api.model.Place
 import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
+import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapEffect
 import com.google.maps.android.compose.MapProperties
@@ -157,13 +159,15 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     var searchQuery by remember { mutableStateOf("") }
     var predictions by remember { mutableStateOf<List<PlacePredictionUi>>(emptyList()) }
     var searchOrigin by remember { mutableStateOf<LatLng?>(null) }
+    /** Goes up with every pick, so picking the same address again is a new search. */
+    var searchNumber by remember { mutableIntStateOf(0) }
     var roadKmAnswer by remember { mutableStateOf<RoadKmAnswer?>(null) }
     var searchLabel by remember { mutableStateOf("") }
     var placesError by remember { mutableStateOf<String?>(null) }
     var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
     var zoom by remember { mutableFloatStateOf(ISRAEL_MAP_ZOOM) }
     var bbox by remember { mutableStateOf(ISRAEL_VIEW_BBOX) }
-    var focusedPinKey by remember { mutableStateOf<String?>(null) }
+    var focusedUserId by remember { mutableStateOf<String?>(null) }
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(
@@ -203,7 +207,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     }
 
     // The list opens with straight lines and re-sorts when the road distances arrive.
-    LaunchedEffect(searchOrigin, pins) {
+    LaunchedEffect(searchNumber, searchOrigin, pins) {
         val origin = searchOrigin ?: return@LaunchedEffect
         val roadKm = withTimeoutOrNull(ROAD_KM_TIMEOUT_MS) {
             YahpazAPI.fetchRoadKm(
@@ -211,10 +215,10 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                 pointsToMeasure(pins, origin.latitude, origin.longitude),
             ).getOrNull()
         }
-        roadKmAnswer = RoadKmAnswer(origin, pins, roadKm)
+        roadKmAnswer = RoadKmAnswer(searchNumber, pins, roadKm)
     }
     // An answer for an earlier search must not show for a moment under the new one.
-    val currentAnswer = roadKmAnswer?.takeIf { it.origin == searchOrigin && it.pins === pins }
+    val currentAnswer = roadKmAnswer?.takeIf { it.searchNumber == searchNumber && it.pins === pins }
     val roadKmStatus = when {
         currentAnswer == null -> RoadKmStatus.LOADING
         currentAnswer.roadKm == null -> RoadKmStatus.FAILED
@@ -224,6 +228,14 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
         searchOrigin?.let { origin ->
             nearbyResponders(pins, origin.latitude, origin.longitude, roadKm = currentAnswer?.roadKm.orEmpty())
         }.orEmpty()
+    }
+    val focusedRow = nearby.find { it.userId == focusedUserId }
+    val focusedPinKey = focusedRow?.let { "${it.userId}:${it.kind}:${it.lat}:${it.lng}" }
+    // A road distance can change the address of the chosen volunteer. The map follows, unless a finger moved it.
+    LaunchedEffect(focusedPinKey) {
+        val row = focusedRow ?: return@LaunchedEffect
+        if (cameraPositionState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE) return@LaunchedEffect
+        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(LatLng(row.lat, row.lng), 14f))
     }
 
     LaunchedEffect(searchQuery) {
@@ -271,6 +283,8 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             predictions = emptyList()
             searchLabel = prediction.primary
             searchOrigin = place
+            searchNumber += 1
+            focusedUserId = null
             sessionToken = AutocompleteSessionToken.newInstance()
             val bounds = mapBoundsForRadiusKm(
                 place.latitude,
@@ -443,9 +457,10 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             NearbyPanel(
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp),
                 nearby = nearby,
+                searchNumber = searchNumber,
                 roadKmStatus = roadKmStatus,
                 onFocus = { row ->
-                    focusedPinKey = "${row.userId}:${row.kind}:${row.lat}:${row.lng}"
+                    focusedUserId = row.userId
                     scope.launch {
                         cameraPositionState.animate(
                             CameraUpdateFactory.newLatLngZoom(LatLng(row.lat, row.lng), 14f),
@@ -455,7 +470,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                 onClear = {
                     searchQuery = ""
                     searchOrigin = null
-                    focusedPinKey = null
+                    focusedUserId = null
                 },
             )
         }
@@ -588,11 +603,12 @@ private const val ROAD_KM_TIMEOUT_MS = 6000L
 internal enum class RoadKmStatus { LOADING, READY, FAILED }
 
 /** What came back for one search. [roadKm] is null when the distances could not be read. */
-private class RoadKmAnswer(val origin: LatLng, val pins: List<MapPin>, val roadKm: Map<MapPoint, Double>?)
+private class RoadKmAnswer(val searchNumber: Int, val pins: List<MapPin>, val roadKm: Map<MapPoint, Double>?)
 
 @Composable
 internal fun NearbyPanel(
     nearby: List<NearbyResponder>,
+    searchNumber: Int,
     roadKmStatus: RoadKmStatus,
     onFocus: (NearbyResponder) -> Unit,
     onClear: () -> Unit,
@@ -612,7 +628,7 @@ internal fun NearbyPanel(
                 RoadKmStatusLine(roadKmStatus)
                 val listState = rememberLazyListState()
                 // The list would otherwise follow its old first row and hide closer people above it.
-                LaunchedEffect(roadKmStatus) { listState.scrollToItem(0) }
+                LaunchedEffect(searchNumber, roadKmStatus) { listState.scrollToItem(0) }
                 LazyColumn(state = listState) {
                     itemsIndexed(nearby, key = { _, row -> row.userId }) { index, row ->
                         RecordRow(
