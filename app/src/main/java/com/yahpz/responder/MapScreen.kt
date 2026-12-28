@@ -33,10 +33,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -133,13 +135,15 @@ import org.json.JSONObject
 private const val QUIET_MAP_STYLE =
     """[{"featureType":"poi","stylers":[{"visibility":"off"}]},{"featureType":"transit","stylers":[{"visibility":"off"}]}]"""
 
-/** What lies on top of what, from the bottom up. Same order as the website. */
+/** What lies on top of what, from the bottom up. */
 private object MapLayerOrder {
     const val KM_POST = 0f
     const val VOLUNTEER = 1f
-    const val LIVE = 2f
-    const val FOCUSED = 3f
-    const val SEARCH = 4f
+    /** Above single volunteers, so a neighbour's label never hides the count. */
+    const val CLUSTER = 2f
+    const val LIVE = 3f
+    const val FOCUSED = 4f
+    const val SEARCH = 5f
 }
 
 @Composable
@@ -245,6 +249,12 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             searchOrigin = null
             return@LaunchedEffect
         }
+        // Picking an address writes it in the field. That is not typing, so the suggestions stay closed.
+        fun isPickedAddress() = searchOrigin != null && searchQuery == searchLabel
+        if (isPickedAddress()) {
+            predictions = emptyList()
+            return@LaunchedEffect
+        }
         delay(280)
         if (mapsKey.isBlank()) return@LaunchedEffect
         ensurePlacesInitialized(context, mapsKey)
@@ -256,6 +266,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
             .build()
         runCatching {
             val response = client.findAutocompletePredictions(request).await()
+            if (isPickedAddress()) return@LaunchedEffect
             predictions = response.autocompletePredictions.map {
                 PlacePredictionUi(it.placeId, it.getPrimaryText(null).toString(), it.getFullText(null).toString())
             }
@@ -303,7 +314,8 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(FieldTheme.page)) {
+    // Clipped, so the nearby list casts no shadow on the strip under the map.
+    Box(Modifier.fillMaxSize().clipToBounds().background(FieldTheme.page)) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = FieldTheme.accent)
@@ -390,7 +402,7 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
                                 title = cluster.count.toString(),
                                 icon = icon.descriptor,
                                 anchor = icon.anchor,
-                                zIndex = MapLayerOrder.VOLUNTEER,
+                                zIndex = MapLayerOrder.CLUSTER,
                                 onClick = {
                                     scope.launch {
                                         cameraPositionState.animate(
@@ -512,7 +524,7 @@ private fun PoliceGeoJsonEffect(enabled: Boolean) {
 
 /** The search and its answers, floating over the map. */
 @Composable
-private fun MapSearch(
+internal fun MapSearch(
     query: String,
     onQuery: (String) -> Unit,
     predictions: List<PlacePredictionUi>,
@@ -524,6 +536,7 @@ private fun MapSearch(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focusManager = LocalFocusManager.current
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FloatingIcon(YzIcons.Back, BACK_LABEL, onBack)
@@ -536,7 +549,15 @@ private fun MapSearch(
                 Column(Modifier.padding(horizontal = 12.dp)) {
                     predictions.take(6).forEachIndexed { index, prediction ->
                         if (index > 0) RowDivider()
-                        RecordRow(title = prediction.primary, meta = prediction.full, onClick = { onPrediction(prediction) })
+                        RecordRow(
+                            title = prediction.primary,
+                            meta = prediction.full,
+                            onClick = {
+                                // Closes the keyboard, which would cover the address on the map.
+                                focusManager.clearFocus()
+                                onPrediction(prediction)
+                            },
+                        )
                     }
                 }
             }
@@ -686,7 +707,7 @@ private fun RoadKmCredit() {
 private fun noteLink(url: String) =
     LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)))
 
-private data class PlacePredictionUi(
+internal data class PlacePredictionUi(
     val placeId: String,
     val primary: String,
     val full: String,
