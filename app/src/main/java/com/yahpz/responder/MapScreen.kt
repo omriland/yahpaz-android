@@ -76,6 +76,7 @@ import com.yahpz.domain.ISRAEL_VIEW_BBOX
 import com.yahpz.domain.LIVE_MAP_POLL_MS
 import com.yahpz.domain.LatLngBbox
 import com.yahpz.domain.LiveMapPin
+import com.yahpz.domain.MAP_ADDRESS_LOAD_FAILED
 import com.yahpz.domain.MAP_LAYERS_TITLE
 import com.yahpz.domain.MAP_LAYER_MILE_POSTS
 import com.yahpz.domain.MAP_LAYER_POLICE
@@ -92,7 +93,6 @@ import com.yahpz.domain.MAP_ROAD_KM_CREDIT
 import com.yahpz.domain.MAP_ROAD_KM_FAILED
 import com.yahpz.domain.MAP_ROAD_KM_LOADING
 import com.yahpz.domain.MAP_ROAD_KM_READY
-import com.yahpz.domain.MAP_PLACES_ONLY_ERROR
 import com.yahpz.domain.MAP_SEARCH_PLACEHOLDER
 import com.yahpz.domain.MAP_TITLE
 import com.yahpz.domain.MAP_UNAVAILABLE_TITLE
@@ -284,10 +284,11 @@ fun MapScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     }
 
     fun openPrediction(prediction: PlacePredictionUi) {
+        placesError = null
         scope.launch {
             val place = fetchPlaceLatLng(context, prediction.placeId)
             if (place == null) {
-                placesError = MAP_PLACES_ONLY_ERROR
+                placesError = MAP_ADDRESS_LOAD_FAILED
                 return@launch
             }
             searchQuery = prediction.primary
