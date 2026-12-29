@@ -74,11 +74,6 @@ fun mapResponderPinLabel(callsign: String, fullName: String): String {
     }
 }
 
-/** Show name/או״ק chips once pins are unclustered and readable. */
-const val MAP_PIN_LABEL_MIN_ZOOM = 12f
-
-fun shouldShowMapPinLabels(zoom: Float): Boolean = zoom >= MAP_PIN_LABEL_MIN_ZOOM
-
 fun isMapVisibleVolunteerStatus(status: VolunteerStatus): Boolean =
     status != VolunteerStatus.ADMINISTRATION &&
         status != VolunteerStatus.BASIC_TRAINING &&
@@ -100,7 +95,14 @@ fun mapAvailabilityHoverLabel(
     }
 }
 
-enum class MapUserPinTone { VOLUNTEER, PHONE }
+/** What a volunteer's label on the map says by its colour and icon. Same three as the website. */
+enum class MapUserPinTone { VOLUNTEER, VEHICLE_TRAINING, PHONE_TRAINING }
+
+fun mapUserPinTone(status: VolunteerStatus): MapUserPinTone = when (status) {
+    VolunteerStatus.PERSONAL_VEHICLE_TRAINING -> MapUserPinTone.VEHICLE_TRAINING
+    VolunteerStatus.PHONE_TRAINING -> MapUserPinTone.PHONE_TRAINING
+    else -> MapUserPinTone.VOLUNTEER
+}
 
 data class MapUserPinChrome(
     val unavailable: Boolean,
@@ -109,12 +111,7 @@ data class MapUserPinChrome(
 )
 
 fun mapUserPinChrome(pin: MapPin, today: String = israelToday()): MapUserPinChrome {
-    val tone =
-        if (pin.volunteerStatus == VolunteerStatus.PHONE_TRAINING) {
-            MapUserPinTone.PHONE
-        } else {
-            MapUserPinTone.VOLUNTEER
-        }
+    val tone = mapUserPinTone(pin.volunteerStatus)
     val hover = mapAvailabilityHoverLabel(pin.availability, pin.availableFrom, today)
     return if (hover != null) {
         MapUserPinChrome(unavailable = true, tone = tone, tooltip = hover)
@@ -158,6 +155,8 @@ data class NearbyResponder(
     val lat: Double,
     val lng: Double,
     val km: Double,
+    /** True when [km] is the drive by road, false when it is a straight line. */
+    val isRoadKm: Boolean = false,
 )
 
 const val SEARCH_VIEW_RADIUS_KM = 30.0
@@ -181,6 +180,10 @@ fun formatMapDistanceKm(km: Double): String {
     return "${formatNumber(tenths)} ק״מ"
 }
 
+/** A straight line says so, because it is shorter than the drive. */
+fun nearbyDistanceLabel(row: NearbyResponder): String =
+    if (row.isRoadKm) formatMapDistanceKm(row.km) else "${formatMapDistanceKm(row.km)} אווירי"
+
 fun mapBoundsForRadiusKm(lat: Double, lng: Double, radiusKm: Double): LatLngBbox {
     val dLat = radiusKm / KM_PER_DEG_LAT
     val cosLat = cos(lat * Math.PI / 180.0)
@@ -193,19 +196,45 @@ fun mapBoundsForRadiusKm(lat: Double, lng: Double, radiusKm: Double): LatLngBbox
     )
 }
 
+/** A place on the map, as the driving-distance function reads and answers it. */
+data class MapPoint(val lat: Double, val lng: Double)
+
+/** The driving-distance function refuses a longer list; the farthest points keep the straight line. */
+const val MAX_ROAD_POINTS = 198
+
+/** Each different address within the radius once, nearest first. */
+fun pointsToMeasure(
+    pins: List<MapPin>,
+    originLat: Double,
+    originLng: Double,
+    maxKm: Double = SEARCH_VIEW_RADIUS_KM,
+): List<MapPoint> = pins
+    .map { MapPoint(it.lat, it.lng) }
+    .distinct()
+    .map { point -> point to haversineKm(originLat, originLng, point.lat, point.lng) }
+    .filter { (_, airKm) -> airKm <= maxKm }
+    .sortedBy { (_, airKm) -> airKm }
+    .take(MAX_ROAD_POINTS)
+    .map { (point, _) -> point }
+
+/** A road distance beats a straight line, which is always the shorter of the two. */
+private fun isCloser(candidate: NearbyResponder, current: NearbyResponder): Boolean =
+    if (candidate.isRoadKm != current.isRoadKm) candidate.isRoadKm else candidate.km < current.km
+
+/** [maxKm] is always a straight line. [roadKm] replaces the straight line wherever it has the point. */
 fun nearbyResponders(
     pins: List<MapPin>,
     originLat: Double,
     originLng: Double,
     maxKm: Double = SEARCH_VIEW_RADIUS_KM,
+    roadKm: Map<MapPoint, Double> = emptyMap(),
 ): List<NearbyResponder> {
     val best = linkedMapOf<String, NearbyResponder>()
     for (pin in pins) {
-        val km = haversineKm(originLat, originLng, pin.lat, pin.lng)
-        if (km > maxKm) continue
-        val current = best[pin.userId]
-        if (current != null && current.km <= km) continue
-        best[pin.userId] = NearbyResponder(
+        val airKm = haversineKm(originLat, originLng, pin.lat, pin.lng)
+        if (airKm > maxKm) continue
+        val drivingKm = roadKm[MapPoint(pin.lat, pin.lng)]
+        val candidate = NearbyResponder(
             userId = pin.userId,
             fullName = pin.fullName,
             callsign = pin.callsign,
@@ -214,11 +243,15 @@ fun nearbyResponders(
             formattedAddress = pin.formattedAddress,
             lat = pin.lat,
             lng = pin.lng,
-            km = km,
+            km = drivingKm ?: airKm,
+            isRoadKm = drivingKm != null,
         )
+        val current = best[pin.userId]
+        if (current == null || isCloser(candidate, current)) best[pin.userId] = candidate
     }
     return best.values.sortedWith(
-        compareBy<NearbyResponder> { it.km }.thenBy { it.callsign },
+        // Straight lines go after road distances: set side by side, they would look closer than they are.
+        compareByDescending<NearbyResponder> { it.isRoadKm }.thenBy { it.km }.thenBy { it.callsign },
     )
 }
 
@@ -396,12 +429,20 @@ fun livePinTooltip(eventLine: String?, recordedAtClock: String): String {
 const val MAP_UNAVAILABLE_TITLE = "המפה אינה זמינה"
 const val MAP_SEARCH_PLACEHOLDER = "חיפוש כתובת"
 const val MAP_NEARBY_TITLE = "מתנדבים קרובים"
+const val MAP_NEARBY_EMPTY = "אין מתנדבים בטווח 30 ק״מ בקו אווירי"
+const val MAP_ROAD_KM_LOADING = "מחשב מרחקי נסיעה…"
+const val MAP_ROAD_KM_FAILED = "אין כרגע מרחק נסיעה. מוצג מרחק אווירי."
+const val MAP_ROAD_KM_READY = "לפי מרחק נסיעה בכביש"
+const val MAP_ROAD_KM_CREDIT = "מרחקי הנסיעה לפי OSRM ונתוני OpenStreetMap."
+const val MAP_CREDIT_LINK = "זכויות יוצרים"
+const val MAP_CREDIT_URL = "https://www.openstreetmap.org/copyright"
+const val MAP_FIX_LINK = "תיקון טעות במפה"
+const val MAP_FIX_URL = "https://www.openstreetmap.org/fixthemap"
 const val MAP_LAYERS_TITLE = "שכבות מפה"
 const val MAP_LAYER_POLICE = "תחנות משטרה"
 const val MAP_LAYER_MILE_POSTS = "אבני קילומטר"
-const val MAP_LEGEND_ACTIVE = "מתנדב פעיל / חניכה ברכב פרטי"
-const val MAP_LEGEND_PHONE = "חניכה טלפונית"
 const val MAP_LEGEND_UNAVAILABLE = "לא זמין"
+const val MAP_LEGEND_LIVE = "מתנדב במעקב חי · בדרך"
 const val MAP_TITLE = "מפה"
-const val MAP_PLACES_ONLY_ERROR = "יש לבחור כתובת מרשימת Google."
+const val MAP_ADDRESS_LOAD_FAILED = "טעינת הכתובת נכשלה. בדקו את החיבור ונסו שוב."
 const val MAP_LOAD_FAILED = "טעינת המפה נכשלה."

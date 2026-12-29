@@ -2,18 +2,13 @@ package com.yahpz.responder
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,19 +16,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -41,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,20 +41,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
@@ -109,7 +94,6 @@ import com.yahpz.domain.chosenVehicleDigits
 import com.yahpz.domain.eventMediaKind
 import com.yahpz.domain.eventMediaTakenWhenLabel
 import com.yahpz.domain.formVehicleKey
-import com.yahpz.domain.formatDateTime
 import com.yahpz.domain.groupMediaByTakenWhen
 import com.yahpz.domain.isVideoMedia
 import com.yahpz.domain.keepOfferedChoices
@@ -125,7 +109,6 @@ import com.yahpz.domain.rejectVideoFile
 import com.yahpz.domain.resolveMediaPlateChoice
 import com.yahpz.domain.slotsRemaining
 import com.yahpz.domain.togglePlateId
-import com.yahpz.domain.treatedPlateCaption
 import com.yahpz.domain.uniquePlateIds
 import java.io.File
 import java.util.UUID
@@ -576,24 +559,7 @@ fun FillMediaTab(
                         if (deleteFromTile) viewer = null
                     })
                 } else {
-                    val videoUrl = current.signedUrl.takeIf { currentIsVideo }
-                    if (videoUrl != null) {
-                        PlayVideoButton(url = videoUrl, mimeType = current.mimeType)
-                    } else if (current.signedUrl != null) {
-                        AsyncImage(
-                            model = current.signedUrl,
-                            contentDescription = current.caption,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 420.dp)
-                                .clip(tileShape)
-                                .background(FieldTheme.sunken)
-                                .clickable { immersive = true },
-                        )
-                    } else {
-                        Text(EVENT_MEDIA_NETWORK, style = TypeScale.body, color = FieldTheme.textMuted)
-                    }
+                    MediaPicture(current, onEnlarge = { immersive = true })
                     if (editing) {
                         TakenWhenPicker(value = editTakenWhen, enabled = !savingEdit, onChange = { editTakenWhen = it })
                         MediaPlateChips(
@@ -659,22 +625,7 @@ fun FillMediaTab(
                         })
                         GhostButton(title = "ביטול", enabled = !savingEdit, onClick = { editing = false })
                     } else {
-                        current.caption?.trim()?.ifEmpty { null }?.let {
-                            Text(it, style = TypeScale.body, color = FieldTheme.textPrimary)
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("רכבים בתמונה", style = TypeScale.label, color = FieldTheme.textSecondary)
-                            if (linked.isEmpty()) {
-                                Text(EVENT_MEDIA_UNASSIGNED_LABEL, style = TypeScale.body, color = FieldTheme.textPrimary)
-                            } else {
-                                linked.forEach { plate -> MediaPlateRow(plate) }
-                            }
-                        }
-                        Text(
-                            listOfNotNull(current.uploaderName, formatDateTime(current.createdAt)).joinToString(" · "),
-                            style = TypeScale.meta,
-                            color = FieldTheme.textSecondary,
-                        )
+                        MediaFacts(current, linked)
                         if (own) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 YzButton(
@@ -694,7 +645,7 @@ fun FillMediaTab(
         val signedUrl = current.signedUrl
         if (immersive && signedUrl != null && !currentIsVideo) {
             ImmersiveImageViewer(
-                model = signedUrl,
+                model = mediaImage(current),
                 contentDescription = current.caption,
                 onDismiss = { immersive = false },
             )
@@ -906,96 +857,6 @@ private fun MediaChoiceChip(
     }
 }
 
-@Composable
-private fun MediaPlateRow(plate: EventMediaPlateOption, modifier: Modifier = Modifier) {
-    val caption = treatedPlateCaption(model = plate.model, color = plate.color)
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        CarLogo(slug = plate.logoSlug)
-        LicensePlate(plate = plate.plateNumber, type = plate.plateType)
-        if (caption != null) {
-            Text(
-                caption,
-                style = TypeScale.caption,
-                color = FieldTheme.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ImmersiveImageViewer(
-    model: Any,
-    contentDescription: String?,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        BackHandler(onBack = onDismiss)
-        var scale by remember { mutableFloatStateOf(1f) }
-        var offset by remember { mutableStateOf(Offset.Zero) }
-        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-            val next = (scale * zoomChange).coerceIn(1f, 8f)
-            scale = next
-            offset = if (next <= 1.01f) Offset.Zero else offset + panChange
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clipToBounds()
-                    .transformable(transformState),
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model = model,
-                    contentDescription = contentDescription,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
-                        },
-                )
-            }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(4.dp)
-                    .size(48.dp),
-            ) {
-                Icon(
-                    imageVector = YzIcons.Close,
-                    contentDescription = "סגירה",
-                    tint = Color.White,
-                )
-            }
-        }
-    }
-}
-
 /**
  * Puts the picked photo in the phone's queue, compressed, or the video as it is.
  * Returns why it could not be kept, or null when the queue has it.
@@ -1059,24 +920,6 @@ private fun MediaSources(enabled: Boolean, count: Int, onCamera: () -> Unit, onG
         }
         FieldNote(note = if (enabled) "$count מתוך $EVENT_MEDIA_CAP תמונות באירוע" else EVENT_MEDIA_CAP_ERROR)
     }
-}
-
-/** Plays the video in the phone's own player; the signed link lasts an hour. */
-@Composable
-private fun PlayVideoButton(url: String, mimeType: String) {
-    val context = LocalContext.current
-    VideoTile(
-        contentDescription = "הפעלת הסרטון",
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(tileShape)
-            .clickable {
-                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), mimeType)
-                runCatching { context.startActivity(intent) }
-            },
-    )
-    Text("הקישו כדי להפעיל את הסרטון", style = TypeScale.meta, color = FieldTheme.textSecondary)
 }
 
 private fun cameraFileUri(context: Context, file: File): Uri =

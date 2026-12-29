@@ -67,6 +67,7 @@ fun openSupportWhatsapp(context: Context) {
 fun feedbackPagePathForUi(ui: AppUiState): String {
     val tabName = when (ui.tab) {
         AppTab.TODAY -> "today"
+        AppTab.COCKPIT -> "cockpit"
         AppTab.INBOX -> "inbox"
         AppTab.UNIT_EVENTS -> "events"
         AppTab.SHIFTS -> "my_shifts"

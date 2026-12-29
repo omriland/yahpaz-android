@@ -13,7 +13,6 @@ import com.yahpz.domain.BroadcastLogEntry
 import com.yahpz.domain.BroadcastSendResult
 import com.yahpz.domain.CLOSED_LIST_IN_USE
 import com.yahpz.domain.CLOSED_LIST_IN_USE_CHECK_FAILED
-import com.yahpz.domain.COCKPIT_WINDOW_MS
 import com.yahpz.domain.COPY_INVITE_FAILED
 import com.yahpz.domain.ClosedListItem
 import com.yahpz.domain.ClosedListKey
@@ -72,7 +71,9 @@ import com.yahpz.domain.LeadKmReplacement
 import com.yahpz.domain.LiveMapPin
 import com.yahpz.domain.LookupOption
 import com.yahpz.domain.MY_ACTIVE_PREF_FAILED
+import com.yahpz.domain.MAP_ROAD_KM_FAILED
 import com.yahpz.domain.MapPin
+import com.yahpz.domain.MapPoint
 import com.yahpz.domain.MediaPlateOwner
 import com.yahpz.domain.OTP_SET_FAILED
 import com.yahpz.domain.OdometerUnit
@@ -157,7 +158,6 @@ import com.yahpz.domain.feedbackStoragePath
 import com.yahpz.domain.feedbackSubmitError
 import com.yahpz.domain.fillReadyNotifyIds
 import com.yahpz.domain.fillVehicleChoices
-import com.yahpz.domain.filterCockpitEvents
 import com.yahpz.domain.findDuplicatePlate
 import com.yahpz.domain.forPersistCompare
 import com.yahpz.domain.formatPatrolCallsign
@@ -368,25 +368,6 @@ object YahpazAPI {
         responders:event_responders(id, responder_id, status, fill_completable_at, total_km, started_at, ended_at, profile:profiles(full_name, callsign, vehicles(id, archived))),
         treatment_detail, treatment_notes, on_site_patrol,
         shared_treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id)
-    """.trimIndent()
-
-    private val cockpitSelect = """
-        id,
-        created_at,
-        police_event_id,
-        status,
-        is_cancelled,
-        location,
-        location_lat,
-        location_lng,
-        frozen_over_60km,
-        frozen_suspicious_duplicate,
-        event_type:event_types(name),
-        road:roads(name),
-        shift_lead_id,
-        shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
-        $EVENT_SECONDARY_LEADS_EMBED,
-        responders:event_responders(id, responder_id, status, ended_at)
     """.trimIndent()
 
     private val fillSelect = """
@@ -746,6 +727,20 @@ object YahpazAPI {
         )
     }
 
+    /** The drive from each point to the origin, in kilometres. Sends coordinates only, never names. */
+    suspend fun fetchRoadKm(origin: MapPoint, points: List<MapPoint>): Result<Map<MapPoint, Double>> {
+        if (points.isEmpty()) return Result.success(emptyMap())
+        val call = DrivingDistanceCall(origin.toDto(), points.map { it.toDto() })
+        return invokeEdge<DrivingDistanceCall, DrivingDistanceAnswer>(
+            "driving-distance",
+            call,
+            MAP_ROAD_KM_FAILED,
+        ).mapCatching { answer ->
+            check(answer.km.size == points.size) { "driving-distance answered for a different list" }
+            points.zip(answer.km).mapNotNull { (point, km) -> km?.let { point to it } }.toMap()
+        }
+    }
+
     suspend fun fetchLiveMapPins(): List<LiveMapPin> {
         val rows = client.from("event_responder_live_locations").select(
             Columns.raw(
@@ -907,21 +902,6 @@ object YahpazAPI {
         ) {
             filter { eq("id", eventId) }
         }.decodeSingle<UnitEventDetailRespondersWrap>()
-
-    /** Ops cockpit reel — recent window, open statuses (in_progress/partial), not cancelled. */
-    suspend fun fetchCockpitEvents(now: Instant = Instant.now()): List<CockpitEventListItem> {
-        val since = now.minusMillis(COCKPIT_WINDOW_MS).toString()
-        val rows = client.from("events").select(Columns.raw(cockpitSelect)) {
-            filter {
-                gte("created_at", since)
-                eq("is_cancelled", false)
-                isIn("status", listOf(EventStatus.IN_PROGRESS.raw, EventStatus.PARTIAL.raw))
-            }
-            order("created_at", Order.DESCENDING)
-        }.decodeList<CockpitEventListItem>()
-        val kept = filterCockpitEvents(rows.map { it.asInput }, now).map { it.id }.toSet()
-        return rows.filter { it.id in kept }.sortedByDescending { it.createdAt }
-    }
 
     suspend fun fetchUnitShifts(limit: Int = 80): List<ShiftListItem> =
         client.from("shifts").select(Columns.raw(shiftListSelect)) {
@@ -3443,6 +3423,18 @@ private data class InviteClearRow(
     @SerialName("invite_token_expires_at") val inviteTokenExpiresAt: String? = null,
     @SerialName("updated_at") val updatedAt: String,
 )
+
+@Serializable
+private data class MapPointDto(val lat: Double, val lng: Double)
+
+private fun MapPoint.toDto() = MapPointDto(lat, lng)
+
+@Serializable
+private data class DrivingDistanceCall(val origin: MapPointDto, val points: List<MapPointDto>)
+
+/** In the order of the points. Null where no road connects. */
+@Serializable
+private data class DrivingDistanceAnswer(val km: List<Double?>)
 
 @Serializable
 private data class TrackCall(
