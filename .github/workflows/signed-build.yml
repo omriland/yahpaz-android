@@ -13,6 +13,7 @@ on:
       - claude/project-thread-omxqjf
       - claude/project-thread-c9a2tc
       - claude/project-thread-h11yfy
+      - claude/project-thread-15zwwd
   workflow_dispatch:
 
 permissions:
