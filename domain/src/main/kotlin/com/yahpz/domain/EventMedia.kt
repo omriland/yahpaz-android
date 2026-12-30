@@ -58,6 +58,8 @@ data class EventMedia(
     val height: Int?,
     val createdAt: String,
     val signedUrl: String?,
+    /** Marked on the website as a photo of something else. */
+    val hasNoVehicle: Boolean = false,
 )
 
 data class EventMediaPlateOption(

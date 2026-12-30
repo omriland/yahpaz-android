@@ -1,6 +1,8 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.COCKPIT_DONE_WINDOW
 import com.yahpz.domain.canRemoveFromMyActive
+import com.yahpz.domain.isRecentlyFilled
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.HELD_FROM_RESPONDERS_LABEL
 import com.yahpz.domain.LEAD_ENTERED_LABEL
@@ -127,19 +129,38 @@ internal fun leadEventLists(ui: AppUiState, filter: LeadListFilter, today: Local
     }
 }
 
-/** The unit's events of the last hours in which a shift lead still has something to fill in, the newest first. */
-internal fun cockpitEvents(ui: AppUiState, query: String, now: Instant): List<LeadEvent> =
-    (ui.unitEvents + ui.myActiveUnitEvents)
+/** What the cockpit shows: [open] waits for a shift lead, and in [done] the last detail came in within the hour. */
+internal class CockpitEvents(val open: List<LeadEvent>, val done: List<LeadEvent>)
+
+/** The unit's events of the last hours, the newest first. */
+internal fun cockpitEvents(ui: AppUiState, query: String, now: Instant): CockpitEvents {
+    val events = (ui.unitEvents + ui.myActiveUnitEvents)
         .distinctBy { it.id }
-        .filter { isInCockpitWindow(it.createdAt, now) }
         .filter { query.isBlank() || fieldsMatchQuery(it.leadSearchFields, query.trim()) }
         .map { leadEvent(it, ui, now) }
-        .filter { it.waitsForLead }
         .sortedByDescending { it.event.createdAt?.let(::parseServerInstant) }
+    return CockpitEvents(
+        open = events.filter { it.waitsForLead && isInCockpitWindow(it.event.createdAt, now) },
+        done = events.filter { it.wasJustFilled(now) },
+    )
+}
+
+/** Nothing is missing any more, and the last change is from this hour. An event that ended in its fifth hour gets its hour too. */
+private fun LeadEvent.wasJustFilled(now: Instant): Boolean {
+    if (waitsForLead || event.isCancelled || event.isShiftBorn) return false
+    if (!isInCockpitWindow(event.createdAt, now.minus(COCKPIT_DONE_WINDOW)) && !isInCockpitWindow(event.createdAt, now)) return false
+    return isRecentlyFilled(event.responders.map { it.fillCompletableAt } + event.updatedAt, now)
+}
 
 /** A lead looks for an event by its road, place, number, type, shift lead or volunteer. */
 internal val EventListItem.leadSearchFields: List<String?>
-    get() = unitSearchFields + responders.map { it.profile?.fullName }
+    get() = unitSearchFields + responders.flatMap { listOf(it.profile?.fullName, it.profile?.callsign) }
+
+/** Who went out to the event, each with their number, so nobody has to look it up elsewhere. */
+internal fun EventListItem.crewLine(): String = responders.mapNotNull { row ->
+    val name = row.profile?.fullName?.trim()?.ifEmpty { null } ?: return@mapNotNull null
+    listOfNotNull(name, row.profile.callsign?.trim()?.ifEmpty { null }).joinToString(" ")
+}.joinToString(", ")
 
 /** Who leads the event, or nothing when it has no name yet. */
 internal fun LeadEvent.leadsLine(): String {
@@ -152,7 +173,7 @@ internal fun LeadEvent.lines(today: LocalDate, query: String): List<String> = li
     eventRowMeta(event, today, query),
     when {
         !isMine -> leadsLine().takeIf { it.isNotEmpty() }
-        event.responders.size > 1 || gaps.isNotEmpty() -> event.responders.mapNotNull { it.profile?.fullName }.joinToString(", ")
+        event.responders.size > 1 || gaps.isNotEmpty() -> event.crewLine()
         else -> null
     },
 )

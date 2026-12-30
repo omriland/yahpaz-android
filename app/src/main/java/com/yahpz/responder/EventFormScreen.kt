@@ -113,6 +113,11 @@ import com.yahpz.domain.stationAfterDistrictChange
 import com.yahpz.domain.toggleEventResponder
 import com.yahpz.domain.treatedQuantity
 import com.yahpz.domain.updateEventResponder
+import com.yahpz.domain.withTyped
+import com.yahpz.domain.readyToSend
+import com.yahpz.domain.eventAutosaveDelayMs
+import com.yahpz.domain.EVENT_AUTOSAVE_KEPT
+import com.yahpz.domain.EVENT_DRAFT_SAVE_FAILED
 import com.yahpz.domain.validateEventDraft
 import com.yahpz.domain.validateEventDraftPartial
 import kotlinx.coroutines.delay
@@ -178,6 +183,8 @@ fun EventFormScreen(
     var createdEventId by remember { mutableStateOf<String?>(null) }
     var quietSaving by remember { mutableStateOf(false) }
     var quietPending by remember { mutableStateOf(false) }
+    /** Saves in a row that did not get through. What was typed waits on the phone and is sent again. */
+    var quietFailures by remember { mutableStateOf(0) }
     var pendingSave by remember { mutableStateOf<Boolean?>(null) }
     var opensAssigning by remember { mutableStateOf(false) }
     val formSession = remember { java.util.UUID.randomUUID().toString() }
@@ -186,8 +193,6 @@ fun EventFormScreen(
             var eventId: String? = null
             var draft: EventDraft? = null
             var previous: EventDraft? = null
-            var previousCancelled: Boolean = false
-            var replaceExisting: Boolean = false
             var skip: Boolean = true
         }
     }
@@ -257,7 +262,13 @@ fun EventFormScreen(
             val detail = YahpazAPI.fetchEventFormDetail(eventId)
             val vehicles = YahpazAPI.fetchVehiclesForResponders(detail.responders.map { it.responderId })
             val ownerIds = vehicles.map { it.userId }.toSet()
-            val draft = detail.toDraft(ownerIds)
+            // The model offers the current time as a start. A start that was never set must read as missing.
+            val hasStart = detail.startedAt != null || detail.responders.any { it.startedAt != null }
+            fun EventDraft.withRealStart() = if (hasStart) this else copy(startTime = "")
+            val stored = detail.toPersistedDraft(ownerIds).withRealStart()
+            val shown = detail.toDraft(ownerIds).withRealStart()
+            val kept = ui.userId?.let { EventDraftStore.keptEdit(it, eventId) }
+            val draft = if (kept == null) shown else shown.withTyped(kept.base, kept.typed)
             eventDate = draft.eventDate
             policeEventId = draft.policeEventId
             patrolCallsignPrefix = draft.patrolCallsignPrefix
@@ -275,14 +286,14 @@ fun EventFormScreen(
             responders = draft.responders
             isCancelled = draft.isCancelled
             busLane = draft.busLane
-            previousIsCancelled = draft.isCancelled
-            shiftLeadId = detail.shiftLeadId.orEmpty()
+            previousIsCancelled = stored.isCancelled
+            shiftLeadId = draft.shiftLeadId.ifEmpty { detail.shiftLeadId.orEmpty() }
             shiftLeadName = detail.shiftLead?.fullName.orEmpty()
             shiftLeadCallsign = detail.shiftLead?.callsign.orEmpty()
             secondaryLeads = draft.secondaryLeads
-            persistedDraft = detail.toPersistedDraft(ownerIds)
+            persistedDraft = stored
             foreignEditAcked = false
-            assignedBlocked = draft.blocksAssignedVolunteerEdit(ui.userId)
+            assignedBlocked = stored.blocksAssignedVolunteerEdit(ui.userId)
             loaded = true
         } catch (_: Exception) {
             loadFailed = true
@@ -344,7 +355,10 @@ fun EventFormScreen(
             return
         }
         if (isForeignShiftLeadEvent(ui.userId, shiftLeadId) && !foreignEditAcked) return
-        val current = draft()
+        // What saves by itself waits for the end of a half-typed hour; the button takes the form as it is.
+        val base = persistedDraft ?: EventDraft(eventDate = "")
+        val current = if (quiet) draft().readyToSend(base) else draft()
+        if (quiet && current.forPersistCompare() == persistedDraft?.forPersistCompare()) return
         if (!editing && createIncludesSelfAssign(ui.userId.orEmpty(), current.responders)) {
             if (!quiet) formError = EVENT_SELF_ASSIGN_ON_CREATE_ERROR
             return
@@ -377,7 +391,16 @@ fun EventFormScreen(
         scope.launch {
             if (quiet) quietSaving = true else saving = true
             val existingId = eventId ?: createdEventId
-            if (existingId != null) {
+            val stored = persistedDraft
+            if (existingId != null && quiet && stored != null) {
+                val result = app.autosaveEvent(existingId, stored, current)
+                if (result.saved != null) {
+                    persistedDraft = result.saved
+                    previousIsCancelled = result.saved.isCancelled
+                }
+                quietFailures = if (result.saved == null) quietFailures + 1 else 0
+                formError = result.error?.takeIf { it != EVENT_DRAFT_SAVE_FAILED }
+            } else if (existingId != null) {
                 val error = app.updateUnitEvent(
                     eventId = existingId,
                     draft = current,
@@ -388,7 +411,10 @@ fun EventFormScreen(
                     quiet = quiet,
                 )
                 if (!quiet) formError = error
-                if (error == null) persistedDraft = current
+                if (error == null) {
+                    persistedDraft = current
+                    quietFailures = 0
+                }
                 if (error == null && opensAssigning && !quiet) {
                     app.showNewEvent(existingId, assigns = current.responders.isEmpty())
                     return@launch
@@ -401,7 +427,7 @@ fun EventFormScreen(
                     quiet = quiet,
                     formSession = formSession,
                 )
-                if (!quiet) formError = outcome.error
+                if (!quiet || outcome.error == POLICE_EVENT_ID_DUPLICATE_ERROR) formError = outcome.error
                 if (outcome.error == null && (allowPartial || quiet)) {
                     createdEventId = outcome.eventId
                     persistedDraft = current
@@ -430,8 +456,6 @@ fun EventFormScreen(
     leaveFlush.eventId = eventId ?: createdEventId
     leaveFlush.draft = autosaveDraft
     leaveFlush.previous = persistedDraft
-    leaveFlush.previousCancelled = previousIsCancelled
-    leaveFlush.replaceExisting = eventId == null
     leaveFlush.skip = discarded ||
         assignedBlocked ||
         foreignEditPending ||
@@ -451,13 +475,17 @@ fun EventFormScreen(
                 eventId = leaveFlush.eventId,
                 draft = snapshot,
                 previousDraft = leaveFlush.previous,
-                previousIsCancelled = leaveFlush.previousCancelled,
-                replaceExisting = leaveFlush.replaceExisting,
             )
         }
     }
 
-    LaunchedEffect(autosaveDraft, loaded, foreignEditAcked, assignedBlocked, removed) {
+    val savedEventId = eventId ?: createdEventId
+    DisposableEffect(savedEventId) {
+        savedEventId?.let { app.eventEditOpen(it, true) }
+        onDispose { savedEventId?.let { app.eventEditOpen(it, false) } }
+    }
+
+    LaunchedEffect(autosaveDraft, loaded, foreignEditAcked, assignedBlocked, removed, quietFailures, persistedDraft) {
         if (editing && !loaded) return@LaunchedEffect
         if (assignedBlocked || foreignEditPending) return@LaunchedEffect
         if (editing && isEventEditAgeLocked(createdAt, ui.roles)) return@LaunchedEffect
@@ -468,12 +496,13 @@ fun EventFormScreen(
                 return@LaunchedEffect
             }
         }
-        if (removed != null) return@LaunchedEffect
         val stored = persistedDraft
+        if (savedEventId != null && stored != null && !discarded) app.keepEventEdit(savedEventId, stored, autosaveDraft)
+        if (removed != null) return@LaunchedEffect
         if (stored != null && stored.forPersistCompare() == autosaveDraft.forPersistCompare()) {
             return@LaunchedEffect
         }
-        delay(800)
+        delay(eventAutosaveDelayMs(quietFailures))
         persist(allowPartial = true, quiet = true)
     }
 
@@ -503,6 +532,7 @@ fun EventFormScreen(
             }
             discarded = true
             EventDraftStore.clear()
+            if (id != null) ui.userId?.let { EventDraftStore.clearEdit(it, id) }
             onBack()
         }
     }
@@ -515,7 +545,9 @@ fun EventFormScreen(
     val savedOnServer = eventId != null || createdEventId != null
     val saveState = when {
         saving || quietSaving -> "שומר…"
-        savedOnServer && persistedDraft?.forPersistCompare() != autosaveDraft.forPersistCompare() -> "שומר…"
+        formError == POLICE_EVENT_ID_DUPLICATE_ERROR && savedOnServer -> "הכול נשמר חוץ ממספר האירוע"
+        savedOnServer && quietFailures > 0 -> EVENT_AUTOSAVE_KEPT
+        savedOnServer && persistedDraft?.let { autosaveDraft.readyToSend(it).forPersistCompare() != it.forPersistCompare() } != false -> "שומר…"
         savedOnServer -> "השינויים נשמרים אוטומטית"
         else -> "הטיוטה נשמרת אוטומטית במכשיר"
     }
@@ -589,37 +621,7 @@ fun EventFormScreen(
                     if (!savedOnServer) {
                         Text(OPEN_WITH_WHAT_YOU_HAVE, style = TypeScale.meta, color = FieldTheme.textSecondary)
                     }
-                    LookupPickerField(
-                        label = "סוג אירוע",
-                        options = ui.lookups.eventTypes,
-                        selectedId = eventTypeId,
-                        onSelect = { eventTypeId = it },
-                        placeholder = "בחירת סוג",
-                        searchPlaceholder = "חיפוש סוג אירוע",
-                        error = errors.eventType,
-                        needed = eventTypeId.isEmpty(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (isOtherEventTypeId(eventTypeId, ui.lookups.eventTypes)) {
-                        FormField(
-                            label = EVENT_TYPE_DETAIL_LABEL,
-                            value = eventTypeDetail,
-                            onValueChange = { eventTypeDetail = it.take(EVENT_TYPE_DETAIL_MAX_LENGTH) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
                     FormFieldRow {
-                        LookupPickerField(
-                            label = "כביש",
-                            options = ui.lookups.roads,
-                            selectedId = roadId,
-                            onSelect = { roadId = it },
-                            placeholder = "בחירת כביש",
-                            searchPlaceholder = "חיפוש כביש",
-                            error = errors.road,
-                            needed = roadId.isBlank(),
-                            modifier = Modifier.weight(1f),
-                        )
                         val unitEvent = isUnitEventId(policeEventId)
                         FormField(
                             label = if (unitEvent) UNIT_EVENT_ID_LABEL else "מספר אירוע",
@@ -635,9 +637,27 @@ fun EventFormScreen(
                             enabled = !unitEvent,
                             error = if (formError == POLICE_EVENT_ID_DUPLICATE_ERROR) formError else null,
                             needed = policeEventId.isBlank(),
+                            modifier = Modifier.weight(1.2f),
+                        )
+                        FormField(
+                            label = PATROL_CALLSIGN_PREFIX_LABEL,
+                            value = patrolCallsignPrefix,
+                            onValueChange = { patrolCallsignPrefix = patrolCallsignPrefixForInput(it) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        FormField(
+                            label = PATROL_CALLSIGN_NUMBER_LABEL,
+                            value = patrolCallsignNumber,
+                            onValueChange = { patrolCallsignNumber = patrolCallsignNumberForInput(it) },
+                            keyboardType = KeyboardType.Number,
+                            mono = true,
+                            ltr = true,
+                            error = errors.patrolCallsignNumber,
+                            needed = patrolCallsignNumber.isBlank(),
                             modifier = Modifier.weight(1f),
                         )
                     }
+                    FieldNote(field = EventFormFieldNoteId.PATROL_CALLSIGN)
                     if (showUnitEventToggle(ui.canManageUnit, openedToCreate, policeEventId)) {
                         UnitEventToggle(
                             checked = isUnitEventId(policeEventId),
@@ -664,6 +684,53 @@ fun EventFormScreen(
                             },
                         )
                     }
+                    LookupPickerField(
+                        label = "שלוחה",
+                        options = ui.lookups.districts,
+                        selectedId = districtId,
+                        onSelect = { next ->
+                            roadId = applyDistrictRoadDefault(
+                                previousDistrictId = districtId,
+                                nextDistrictId = next,
+                                districts = ui.lookups.districts,
+                                roads = ui.lookups.roads,
+                                currentRoadId = roadId,
+                            )
+                            station = stationAfterDistrictChange(ui.lookups.districts, next, station)
+                            districtId = next
+                        },
+                        placeholder = "בחירת שלוחה",
+                        searchPlaceholder = "חיפוש שלוחה",
+                        allowClear = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (districtNeedsStation(ui.lookups.districts, districtId)) {
+                        FormField(
+                            label = EVENT_STATION_LABEL,
+                            value = station,
+                            onValueChange = { station = it.take(STATION_MAX_LENGTH) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    LookupPickerField(
+                        label = "סוג אירוע",
+                        options = ui.lookups.eventTypes,
+                        selectedId = eventTypeId,
+                        onSelect = { eventTypeId = it },
+                        placeholder = "בחירת סוג",
+                        searchPlaceholder = "חיפוש סוג אירוע",
+                        error = errors.eventType,
+                        needed = eventTypeId.isEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (isOtherEventTypeId(eventTypeId, ui.lookups.eventTypes)) {
+                        FormField(
+                            label = EVENT_TYPE_DETAIL_LABEL,
+                            value = eventTypeDetail,
+                            onValueChange = { eventTypeDetail = it.take(EVENT_TYPE_DETAIL_MAX_LENGTH) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LocationPlacesField(
                             value = locationPin,
@@ -686,27 +753,36 @@ fun EventFormScreen(
                         )
                         FieldNote(field = EventFormFieldNoteId.LOCATION)
                     }
+                    LookupPickerField(
+                        label = "כביש",
+                        options = ui.lookups.roads,
+                        selectedId = roadId,
+                        onSelect = { roadId = it },
+                        placeholder = "בחירת כביש",
+                        searchPlaceholder = "חיפוש כביש",
+                        error = errors.road,
+                        needed = roadId.isBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         FormFieldRow {
-                            FormField(
-                                label = PATROL_CALLSIGN_PREFIX_LABEL,
-                                value = patrolCallsignPrefix,
-                                onValueChange = { patrolCallsignPrefix = patrolCallsignPrefixForInput(it) },
+                            TimeField(
+                                label = EVENT_START_TIME_LABEL,
+                                value = startTime,
+                                onValueChange = { startTime = it },
+                                imeAction = ImeAction.Next,
+                                showNow = true,
                                 modifier = Modifier.weight(1f),
                             )
-                            FormField(
-                                label = PATROL_CALLSIGN_NUMBER_LABEL,
-                                value = patrolCallsignNumber,
-                                onValueChange = { patrolCallsignNumber = patrolCallsignNumberForInput(it) },
-                                keyboardType = KeyboardType.Number,
-                                mono = true,
-                                ltr = true,
-                                error = errors.patrolCallsignNumber,
-                                needed = patrolCallsignNumber.isBlank(),
+                            TimeField(
+                                label = EVENT_END_TIME_LABEL,
+                                value = endTime,
+                                onValueChange = { endTime = it },
+                                showNow = true,
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        FieldNote(field = EventFormFieldNoteId.PATROL_CALLSIGN)
+                        FieldNote(field = EventFormFieldNoteId.EVENT_TIMES)
                     }
                     val pickerNeedsVehicle = pickerNeedsVehicleResponder(responders, ui.assignableProfiles)
                     CrewAssignmentSection(
@@ -750,6 +826,7 @@ fun EventFormScreen(
                             row.responderId to assignedResponderCaption(
                                 totalKm = row.totalKm,
                                 hasVehicle = row.hasVehicle,
+                                treatedCount = row.treated.sumOf { it.quantity },
                             )
                         },
                         title = EVENT_FORM_RESPONDERS_SECTION,
@@ -763,34 +840,6 @@ fun EventFormScreen(
                     )
                     if (showMore) {
                         SectionHead(MORE_DETAILS)
-                        LookupPickerField(
-                            label = "שלוחה",
-                            options = ui.lookups.districts,
-                            selectedId = districtId,
-                            onSelect = { next ->
-                                roadId = applyDistrictRoadDefault(
-                                    previousDistrictId = districtId,
-                                    nextDistrictId = next,
-                                    districts = ui.lookups.districts,
-                                    roads = ui.lookups.roads,
-                                    currentRoadId = roadId,
-                                )
-                                station = stationAfterDistrictChange(ui.lookups.districts, next, station)
-                                districtId = next
-                            },
-                            placeholder = "בחירת שלוחה",
-                            searchPlaceholder = "חיפוש שלוחה",
-                            allowClear = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (districtNeedsStation(ui.lookups.districts, districtId)) {
-                            FormField(
-                                label = EVENT_STATION_LABEL,
-                                value = station,
-                                onValueChange = { station = it.take(STATION_MAX_LENGTH) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
                         ReturnDateField(
                             label = "תאריך",
                             value = eventDate,
@@ -799,26 +848,6 @@ fun EventFormScreen(
                             error = errors.eventDate,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FormFieldRow {
-                                TimeField(
-                                    label = EVENT_START_TIME_LABEL,
-                                    value = startTime,
-                                    onValueChange = { startTime = it },
-                                    imeAction = ImeAction.Next,
-                                    showNow = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TimeField(
-                                    label = EVENT_END_TIME_LABEL,
-                                    value = endTime,
-                                    onValueChange = { endTime = it },
-                                    showNow = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            FieldNote(field = EventFormFieldNoteId.EVENT_TIMES)
-                        }
                         EventShiftLeadsFields(
                             roles = ui.roles,
                             viewerId = ui.userId,
@@ -863,8 +892,7 @@ fun EventFormScreen(
                             RecordRow(
                                 title = MORE_DETAILS,
                                 meta = listOfNotNull(
-                                    ui.lookups.districts.firstOrNull { it.id == districtId }?.let { "שלוחה ${it.name}" },
-                                    listOf(eventDate, startTime).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { null },
+                                    eventDate.takeIf { it.isNotBlank() },
                                     shiftLeadName.takeIf { it.isNotBlank() }?.let { "אחמ״ש $it" },
                                     "הערות",
                                 ).joinToString(" · "),
@@ -972,44 +1000,56 @@ private fun EventResponderDetailSheet(
     onDismiss: () -> Unit,
     onChange: (EventResponderDraft) -> Unit,
 ) {
-    SheetBody(profile.fullName, sub = profile.callsign.takeIf { it.isNotBlank() }) {
-        FormField(
-            label = "קילומטרים",
-            value = if (responder.hasVehicle) responder.totalKm else "",
-            onValueChange = { onChange(responder.copy(totalKm = it)) },
-            keyboardType = KeyboardType.Decimal,
-            mono = true,
-            enabled = responder.hasVehicle,
-            placeholder = if (responder.hasVehicle) null else NO_VEHICLE_KM_PLACEHOLDER,
-            suffix = "ק״מ".takeIf { responder.hasVehicle },
-        )
-        Column {
-            FormCheckbox(
-                label = "אמצעים",
-                checked = responder.emergencyMeans,
-                onCheckedChange = { onChange(responder.copy(emergencyMeans = it)) },
-            )
-            FormCheckbox(label = "נת״צ", checked = busLane, onCheckedChange = onToggleBusLane)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHead("רכבים שטופלו")
-            if (vehicleKinds.isEmpty()) {
-                FieldNote(note = "אין סוגי רכב ברשימה הסגורה.")
-            } else {
-                RecordGroup {
-                    vehicleKinds.forEach { kind ->
-                        TreatedVehicleStepper(
-                            label = kind.name,
-                            value = treatedQuantity(responder, kind.id),
-                            onDelta = { delta ->
-                                onChange(bumpTreatedVehicle(listOf(responder), responder.responderId, kind.id, delta).first())
-                            },
-                        )
-                    }
+    SheetBody(profile.fullName, sub = callsignInWords(profile.callsign)) {
+        VolunteerFields(responder, vehicleKinds, busLane, onToggleBusLane, onChange)
+        PrimaryButton(title = "סיום", onClick = onDismiss)
+    }
+}
+
+/** What a lead fills in about one volunteer: kilometres, means, and the vehicles they treated. */
+@Composable
+internal fun VolunteerFields(
+    responder: EventResponderDraft,
+    vehicleKinds: List<LookupOption>,
+    busLane: Boolean,
+    onToggleBusLane: (Boolean) -> Unit,
+    onChange: (EventResponderDraft) -> Unit,
+) {
+    FormField(
+        label = "קילומטרים",
+        value = if (responder.hasVehicle) responder.totalKm else "",
+        onValueChange = { onChange(responder.copy(totalKm = it)) },
+        keyboardType = KeyboardType.Decimal,
+        mono = true,
+        enabled = responder.hasVehicle,
+        placeholder = if (responder.hasVehicle) null else NO_VEHICLE_KM_PLACEHOLDER,
+        suffix = "ק״מ".takeIf { responder.hasVehicle },
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHead("רכבים שטופלו")
+        if (vehicleKinds.isEmpty()) {
+            FieldNote(note = "אין סוגי רכב ברשימה הסגורה.")
+        } else {
+            RecordGroup {
+                vehicleKinds.forEach { kind ->
+                    TreatedVehicleStepper(
+                        label = kind.name,
+                        value = treatedQuantity(responder, kind.id),
+                        onDelta = { delta ->
+                            onChange(bumpTreatedVehicle(listOf(responder), responder.responderId, kind.id, delta).first())
+                        },
+                    )
                 }
             }
         }
-        PrimaryButton(title = "סיום", onClick = onDismiss)
+    }
+    Column {
+        FormCheckbox(
+            label = "אמצעים",
+            checked = responder.emergencyMeans,
+            onCheckedChange = { onChange(responder.copy(emergencyMeans = it)) },
+        )
+        FormCheckbox(label = "נת״צ", checked = busLane, onCheckedChange = onToggleBusLane)
     }
 }
 

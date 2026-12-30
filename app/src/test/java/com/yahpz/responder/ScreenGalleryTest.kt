@@ -174,11 +174,19 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
     }
 
     @Test fun fillSeveral() = shoot("52-fill-several") {
-        val asked = listOf(LeadGapField.EVENT_TYPE, LeadGapField.ROAD, LeadGapField.POLICE_EVENT_ID, LeadGapField.RESPONDERS).map { LeadGap(it) }
+        val asked = listOf(LeadGapField.POLICE_EVENT_ID, LeadGapField.PATROL_CALLSIGN, LeadGapField.DISTRICT, LeadGapField.EVENT_TYPE, LeadGapField.RESPONDERS).map { LeadGap(it) }
         LeadFillSheet(LeadFillRequest("e1", asked), lead, GalleryFixtures.leadFill, {})
     }
 
     @Test fun assign() = shoot("53-assign") { LeadFillSheet(LeadFillRequest("e1"), lead, GalleryFixtures.leadFill, {}) }
+
+    @Test fun editVolunteer() = shoot("56-edit-volunteer") {
+        LeadFillSheet(LeadFillRequest("e1", volunteerId = "yael"), lead, GalleryFixtures.leadFill, {})
+    }
+
+    @Test fun editStart() = shoot("57-edit-start") {
+        LeadFillSheet(LeadFillRequest("e1", listOf(LeadGap(LeadGapField.START_TIME))), lead, GalleryFixtures.leadFill, {})
+    }
 
     @Test fun finishReport() = shoot("54-finish-report") {
         ReportFillSheet(ReportFillRequest("mine-draft", false, listOf(ReportField.ODOMETER_END)), volunteer, GalleryFixtures.reportActions, {})
@@ -202,7 +210,18 @@ class ScreenGalleryTest(private val shape: String, private val qualifiers: Strin
 
     // ---------- management ----------
 
-    @Test fun cockpit() = shootMain("30-cockpit", lead.copy(tab = AppTab.COCKPIT))
+    @Test fun cockpit() = shootMain("30-cockpit", lead.copy(tab = AppTab.COCKPIT, unitEvents = lead.unitEvents + justFilled))
+
+    /** Its last detail came in ten minutes ago. */
+    private val justFilled = volunteer.events.first().let { event ->
+        event.copy(
+            id = "just-filled",
+            shiftLeadId = lead.userId,
+            district = Named("מרכז"),
+            createdAt = java.time.Instant.now().minusSeconds(7_200).toString(),
+            updatedAt = java.time.Instant.now().minusSeconds(600).toString(),
+        )
+    }
 
     @Test fun cockpitEmpty() = shootMain("38-cockpit-empty", lead.copy(tab = AppTab.COCKPIT, unitEvents = emptyList(), myActiveUnitEvents = emptyList()))
 

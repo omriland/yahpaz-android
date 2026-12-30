@@ -353,7 +353,7 @@ object YahpazAPI {
 
     private val eventListSelect = """
         id, event_date, police_event_id, patrol_callsign, patrol_callsign_prefix, patrol_callsign_number,
-        started_at, ended_at, created_at,
+        started_at, ended_at, created_at, updated_at,
         location, status, is_cancelled, bus_lane, origin, shift_lead_id, shift_id,
         frozen_over_60km, frozen_suspicious_duplicate,
         district:districts(name),
@@ -2171,7 +2171,9 @@ object YahpazAPI {
                 }.decodeList<EventFormResponderRow>()
         }
         val keepIds = responders.map { it.responderId }.distinct().toSet()
-        val toRemove = existing.filter { it.responderId !in keepIds }
+        // Someone another lead added after this form was opened was never taken off here.
+        val seenIds = previousResponders?.map { it.responderId }?.toSet()
+        val toRemove = existing.filter { it.responderId !in keepIds && (seenIds == null || it.responderId in seenIds) }
         if (toRemove.isNotEmpty()) {
             client.from("event_responders").delete {
                 filter { isIn("id", toRemove.map { it.id }) }
@@ -2941,7 +2943,7 @@ object YahpazAPI {
     }
 
     private val eventMediaSelect =
-        "id, event_id, uploaded_by, caption, taken_when, storage_path, mime_type, byte_size, width, height, created_at, uploader:profiles!event_media_uploaded_by_fkey(full_name), plates:event_media_plates(treated_plate_id)"
+        "id, event_id, uploaded_by, caption, not_vehicle, taken_when, storage_path, mime_type, byte_size, width, height, created_at, uploader:profiles!event_media_uploaded_by_fkey(full_name), plates:event_media_plates(treated_plate_id)"
 
     /** Throws when the photos could not be read, so a failure never looks like an event without photos. */
     suspend fun listEventMedia(eventId: String): List<EventMedia> {
@@ -3372,6 +3374,7 @@ private fun EventMediaRow.toDomain(
         height = height,
         createdAt = createdAt,
         signedUrl = signedUrl,
+        hasNoVehicle = notVehicle,
     )
 }
 

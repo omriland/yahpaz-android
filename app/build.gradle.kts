@@ -36,8 +36,8 @@ android {
         applicationId = "com.yahpz.responder"
         minSdk = 26
         targetSdk = 36
-        versionCode = 86
-        versionName = "0.4.0-beta5"
+        versionCode = 87
+        versionName = "0.4.0-beta6"
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"\"")
         buildConfigField("String", "POSTHOG_HOST", "\"$postHogHost\"")

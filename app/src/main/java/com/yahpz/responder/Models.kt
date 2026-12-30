@@ -224,6 +224,7 @@ data class EventListItem(
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("ended_at") val endedAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
     val location: String? = null,
     @Serializable(with = EventStatusSerializer::class)
     val status: EventStatus,
@@ -489,6 +490,7 @@ data class EventMediaRow(
     @SerialName("created_at") val createdAt: String,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val uploader: PersonName? = null,
+    @SerialName("not_vehicle") val notVehicle: Boolean = false,
     val plates: List<EventMediaPlateLink> = emptyList(),
 )
 

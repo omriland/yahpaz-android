@@ -96,7 +96,7 @@ class EventDraftTest {
 
     @Test
     fun `assigned responder caption teaches the tap target then shows filled values`() {
-        assertEquals("ק״מ", EVENT_ASSIGN_EDIT_HINT)
+        assertEquals("ק״מ ורכבים שטופלו", EVENT_ASSIGN_EDIT_HINT)
         assertEquals(
             EVENT_ASSIGN_EDIT_HINT,
             assignedResponderCaption(totalKm = "", hasVehicle = true),
@@ -347,7 +347,7 @@ class EventDraftTest {
         assertEquals("מתנדבים", EVENT_ASSIGN_OPEN)
         assertEquals("סגירת הקצאה", EVENT_ASSIGN_CLOSE)
         assertEquals("הסרת מתנדב", EVENT_ASSIGN_REMOVE)
-        assertEquals("ק״מ", EVENT_ASSIGN_EDIT_HINT)
+        assertEquals("ק״מ ורכבים שטופלו", EVENT_ASSIGN_EDIT_HINT)
         assertEquals("האם אתה בטוח שברצונך להסיר את דנה?", eventResponderRemoveConfirm("דנה"))
         assertEquals("האם אתה בטוח שברצונך להסיר את מתנדב?", eventResponderRemoveConfirm("  "))
         assertEquals("אוק - מס", EVENT_PATROL_CALLSIGN_LABEL)

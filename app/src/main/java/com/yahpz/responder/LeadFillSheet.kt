@@ -1,6 +1,7 @@
 package com.yahpz.responder
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -9,17 +10,29 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yahpz.domain.ENDS_NEXT_DAY_HINT
+import com.yahpz.domain.EVENT_AUTOSAVE_BUSY
+import com.yahpz.domain.EVENT_AUTOSAVE_DONE
+import com.yahpz.domain.EVENT_AUTOSAVE_IDLE
+import com.yahpz.domain.EVENT_AUTOSAVE_KEPT
+import com.yahpz.domain.EVENT_AUTOSAVE_LOCKED
+import com.yahpz.domain.EVENT_DRAFT_SAVE_FAILED
+import com.yahpz.domain.eventAutosaveDelayMs
+import com.yahpz.domain.forPersistCompare
+import com.yahpz.domain.readyToSend
+import com.yahpz.domain.updateEventResponder
 import com.yahpz.domain.EVENT_STATION_LABEL
 import com.yahpz.domain.EVENT_TYPE_DETAIL_LABEL
 import com.yahpz.domain.EVENT_TYPE_DETAIL_MAX_LENGTH
@@ -60,20 +73,30 @@ import com.yahpz.domain.stationAfterDistrictChange
 import com.yahpz.domain.textIncludesQuery
 import com.yahpz.domain.withLocationPin
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Which event the drawer opens for, and the details it asks for. An empty [asked] opens assigning. */
-data class LeadFillRequest(val eventId: String, val asked: List<LeadGap> = emptyList())
+/**
+ * Which event the drawer opens for, and the details it asks for: missing ones, or ones that are in and need a change.
+ * An empty [asked] opens assigning, and [volunteerId] opens the part of one volunteer.
+ */
+data class LeadFillRequest(val eventId: String, val asked: List<LeadGap> = emptyList(), val volunteerId: String? = null)
 
 /** What the drawer does to the app. */
 class LeadFillActions(
     val load: suspend (eventId: String) -> LeadEventDraft,
-    /** Saves the difference between the two; the answer is the refusal to show, or null. */
-    val save: suspend (eventId: String, stored: EventDraft, next: EventDraft) -> String?,
+    /** Saves the difference between the two. */
+    val save: suspend (eventId: String, stored: EventDraft, next: EventDraft) -> EventSave,
     val loadLists: suspend () -> Unit,
     /** People who marked themselves unavailable now. */
     val unavailableIds: suspend () -> Set<String>,
     val showToast: (text: String, tone: StampTone) -> Unit,
+    /** Keeps on the phone what was typed over the base, until the server has it. */
+    val keep: (eventId: String, base: EventDraft, typed: EventDraft) -> Unit = { _, _, _ -> },
+    /** The drawer closed, with what it did not save yet. */
+    val leave: (eventId: String, left: LeadEventDraft) -> Unit = { _, _ -> },
+    val markOpen: (eventId: String, isOpen: Boolean) -> Unit = { _, _ -> },
 ) {
     companion object {
         fun of(app: AppModel) = LeadFillActions(
@@ -82,21 +105,27 @@ class LeadFillActions(
             loadLists = app::reloadLookups,
             unavailableIds = app::unavailableVolunteerIds,
             showToast = app::showToast,
+            keep = app::keepEventEdit,
+            leave = app::leaveEventEdit,
+            markOpen = app::eventEditOpen,
         )
     }
 }
 
-/** The drawer that asks only for what is missing. Assigning opens inside it, so nothing typed is lost on the way. */
+/**
+ * The drawer that asks only for a few details. Everything typed is saved by itself after a moment, like on the
+ * website, and is kept on the phone until the server has it. Assigning opens inside it.
+ */
 @Composable
 internal fun LeadFillSheet(request: LeadFillRequest, ui: AppUiState, actions: LeadFillActions, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val assignOnly = request.asked.all { it.field == LeadGapField.RESPONDERS }
+    val assignOnly = request.volunteerId == null && request.asked.all { it.field == LeadGapField.RESPONDERS }
     var opened by remember(request) { mutableStateOf<LeadEventDraft?>(null) }
-    var draft by remember(request) { mutableStateOf<EventDraft?>(null) }
     var loadFailed by remember(request) { mutableStateOf(false) }
     var attempt by remember(request) { mutableStateOf(0) }
     var assigning by remember(request) { mutableStateOf(assignOnly) }
-    var saving by remember(request) { mutableStateOf(false) }
+    var closing by remember(request) { mutableStateOf(false) }
+    var autosave by remember(request) { mutableStateOf(DrawerAutosave()) }
     var errors by remember(request) { mutableStateOf(emptyMap<LeadGap, String>()) }
     var saveError by remember(request) { mutableStateOf<String?>(null) }
 
@@ -104,37 +133,83 @@ internal fun LeadFillSheet(request: LeadFillRequest, ui: AppUiState, actions: Le
         loadFailed = false
         if (ui.lookups.isEmpty) actions.loadLists()
         try {
-            actions.load(request.eventId).let {
-                opened = it
-                draft = it.draft
-            }
+            opened = actions.load(request.eventId)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             loadFailed = true
         }
     }
+    DisposableEffect(request) {
+        actions.markOpen(request.eventId, true)
+        onDispose {
+            actions.markOpen(request.eventId, false)
+            opened?.let { actions.leave(request.eventId, it) }
+        }
+    }
 
     fun nameOf(id: String): String? = ui.assignableProfiles.firstOrNull { it.id == id }?.fullName
         ?: request.asked.firstOrNull { it.responderId == id }?.personName
-    fun gapsOf(value: EventDraft) =
-        fillableLeadGaps(leadGaps(value.leadGapSource(::nameOf)), isEventEditAgeLocked(value.createdAt, ui.roles))
+    val isLocked = isEventEditAgeLocked(opened?.stored?.createdAt.orEmpty(), ui.roles)
+    fun gapsOf(value: EventDraft) = fillableLeadGaps(leadGaps(value.leadGapSource(::nameOf)), isLocked)
+
+    fun change(next: EventDraft) {
+        val now = opened ?: return
+        opened = now.copy(typed = next)
+        actions.keep(request.eventId, now.draft, next)
+        saveError = null
+    }
+
+    val asksForNumber = request.asked.any { it.field == LeadGapField.POLICE_EVENT_ID }
+
+    /** Sends what is typed. True when nothing of it is left behind. */
+    suspend fun send(): Boolean {
+        val now = opened ?: return false
+        val next = now.typed.readyToSend(now.stored)
+        if (next.forPersistCompare() == now.draft.forPersistCompare()) return true
+        autosave = autosave.copy(isBusy = true)
+        val result = actions.save(request.eventId, now.stored, next)
+        val saved = result.saved
+        if (saved != null) {
+            // Details typed while this was on its way stay typed over what was saved.
+            val typed = (opened?.typed ?: next).let {
+                // A refused number that this drawer does not even show must not hold it open.
+                if (result.error == POLICE_EVENT_ID_DUPLICATE_ERROR && !asksForNumber) it.copy(policeEventId = saved.policeEventId) else it
+            }
+            opened = LeadEventDraft(stored = saved, draft = saved, typed = typed)
+            actions.keep(request.eventId, saved, typed)
+        }
+        saveError = result.error
+        autosave = DrawerAutosave(failures = if (saved == null) autosave.failures + 1 else 0, hasSaved = autosave.hasSaved || saved != null)
+        return result.error == null
+    }
+
+    LaunchedEffect(opened?.typed, assigning, isLocked, autosave.isBusy, autosave.failures) {
+        val now = opened ?: return@LaunchedEffect
+        // While assigning, a removal can still be taken back, so the crew is saved when it is ready.
+        if (assigning || isLocked || autosave.isBusy || closing) return@LaunchedEffect
+        if (now.typed.forPersistCompare() == now.draft.forPersistCompare()) return@LaunchedEffect
+        // The number that was refused waits for a change.
+        if (saveError == POLICE_EVENT_ID_DUPLICATE_ERROR) return@LaunchedEffect
+        delay(eventAutosaveDelayMs(autosave.failures))
+        scope.launch { send() }
+    }
 
     fun save(message: (EventDraft) -> String?) {
-        val stored = opened?.stored ?: return
-        val next = draft ?: return
-        if (saving) return
+        if (closing || opened == null) return
         scope.launch {
-            saving = true
-            saveError = actions.save(request.eventId, stored, next)
-            saving = false
-            if (saveError != null) return@launch
-            message(next)?.let { actions.showToast(it, StampTone.DONE) }
+            closing = true
+            snapshotFlow { autosave.isBusy }.first { !it }
+            val isSaved = send()
+            closing = false
+            if (!isSaved) return@launch
+            opened?.typed?.let(message)?.let { actions.showToast(it, StampTone.DONE) }
             onDismiss()
         }
     }
+    val crewBefore = remember(opened != null) { opened?.stored?.responderIds.orEmpty() }
     fun saveDetails() {
-        val next = draft ?: return
+        val next = opened?.typed ?: return
         errors = leadFillErrors(request.asked, gapsOf(next))
         if (errors.isNotEmpty()) return
         save {
@@ -145,42 +220,69 @@ internal fun LeadFillSheet(request: LeadFillRequest, ui: AppUiState, actions: Le
             )
         }
     }
+    val shownError = saveError?.takeIf { it != EVENT_DRAFT_SAVE_FAILED && !(asksForNumber && it == POLICE_EVENT_ID_DUPLICATE_ERROR) }
+    val line = when {
+        isLocked -> WorkStatus(EVENT_AUTOSAVE_LOCKED, icon = YzIcons.Lock)
+        saveError == EVENT_DRAFT_SAVE_FAILED -> WorkStatus(EVENT_AUTOSAVE_KEPT, StatusTone.DUE, YzIcons.Offline)
+        autosave.isBusy -> WorkStatus(EVENT_AUTOSAVE_BUSY)
+        autosave.hasSaved -> WorkStatus(EVENT_AUTOSAVE_DONE, StatusTone.DONE, YzIcons.Check)
+        else -> WorkStatus(EVENT_AUTOSAVE_IDLE)
+    }
 
-    AdaptiveBottomSheet(onDismissRequest = { if (!saving) onDismiss() }) {
+    AdaptiveBottomSheet(onDismissRequest = { if (!closing) onDismiss() }) {
         val event = findEvent(ui, request.eventId)
         val about = listOfNotNull(
             event?.typeLabel?.ifEmpty { null } ?: "אירוע",
             event?.road?.name?.let(::roadInWords),
             event?.location?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
-        val value = draft
+        val value = opened?.typed
+        val volunteer = request.volunteerId?.let { id -> value?.responders?.firstOrNull { it.responderId == id } }
         when {
             loadFailed -> SheetBody("הפרטים לא נטענו", sub = about) {
                 GhostButton("ניסיון נוסף", onClick = { attempt++ })
             }
             value == null || (ui.lookups.isEmpty && !ui.lookupsFailed) ->
-                SheetBody(fillTitle(request.asked), sub = about) { LoadingBlock("טוען פרטים…") }
+                SheetBody(request.volunteerId?.let(::nameOf) ?: fillTitle(request.asked), sub = about) { LoadingBlock("טוען פרטים…") }
             assigning -> AssignPanel(
                 about = about,
                 draft = value,
-                storedIds = opened?.stored?.responderIds.orEmpty().toSet(),
+                storedIds = crewBefore.toSet(),
                 ui = ui,
                 loadUnavailable = actions.unavailableIds,
-                busy = saving,
+                busy = closing,
                 error = saveError,
-                onChange = { draft = it },
-                onDone = {
-                    if (assignOnly) save { assignedMessage(it, opened?.stored?.responderIds.orEmpty(), ::nameOf) } else assigning = false
-                },
+                onChange = ::change,
+                onDone = { if (assignOnly) save { assignedMessage(it, crewBefore, ::nameOf) } else assigning = false },
             )
-            else -> FillBody(request.asked, about, saving, saveError.takeIf { it != POLICE_EVENT_ID_DUPLICATE_ERROR }, onSave = ::saveDetails) {
+            request.volunteerId != null && volunteer == null -> SheetBody("המתנדב כבר לא משובץ לאירוע", sub = about) {}
+            volunteer != null -> FillBody(
+                nameOf(volunteer.responderId) ?: "מתנדב",
+                listOfNotNull(callsignInWords(ui.callsignOf(volunteer.responderId)), about).joinToString(" · "),
+                closing,
+                line,
+                shownError,
+                onSave = { save { EVENT_AUTOSAVE_DONE } },
+            ) {
+                VolunteerFields(
+                    responder = volunteer,
+                    vehicleKinds = ui.lookups.vehicleKinds,
+                    busLane = value.busLane,
+                    onToggleBusLane = { change(value.copy(busLane = it)) },
+                    onChange = { row -> change(value.copy(responders = updateEventResponder(value.responders, row.responderId) { row })) },
+                )
+            }
+            else -> FillBody(fillTitle(request.asked), about, closing, line, shownError, onSave = ::saveDetails) {
                 val onlyKm = request.asked.singleOrNull()?.takeIf { it.field == LeadGapField.KM }
                 if (onlyKm != null) {
+                    onlyKm.responderId?.let { id ->
+                        callsignInWords(ui.callsignOf(id))?.let { StatusLine(WorkStatus("${nameOf(id) ?: "מתנדב"} · $it", icon = YzIcons.User)) }
+                    }
                     KmPad(
                         value = value.kmOf(onlyKm),
                         error = errors[onlyKm],
                         onChange = {
-                            draft = value.withKm(onlyKm, it)
+                            change(value.withKm(onlyKm, it))
                             errors = emptyMap()
                         },
                         onEnter = ::saveDetails,
@@ -188,7 +290,7 @@ internal fun LeadFillSheet(request: LeadFillRequest, ui: AppUiState, actions: Le
                     return@FillBody
                 }
                 CompositionLocalProvider(LocalFieldLabelHidden provides (request.asked.size == 1)) {
-                    request.asked.forEach { gap ->
+                    val field: @Composable (LeadGap) -> Unit = { gap ->
                         FillField(
                             gap = gap,
                             draft = value,
@@ -196,19 +298,39 @@ internal fun LeadFillSheet(request: LeadFillRequest, ui: AppUiState, actions: Le
                             error = errors[gap]
                                 ?: saveError.takeIf { gap.field == LeadGapField.POLICE_EVENT_ID && it == POLICE_EVENT_ID_DUPLICATE_ERROR },
                             onChange = {
-                                draft = it
+                                change(it)
                                 errors = errors - gap
-                                saveError = null
                             },
                             onAssign = { assigning = true },
                             onMapsUnavailable = { actions.showToast(LOCATION_GOOGLE_UNAVAILABLE, StampTone.PENDING) },
                         )
                     }
+                    // The police give the number and the car together, so they are typed side by side.
+                    val (police, others) = request.asked.partition { it.field in POLICE_DETAILS }
+                    if (police.size == POLICE_DETAILS.size) {
+                        FormFieldRow {
+                            Box(Modifier.weight(1f)) { field(police[0]) }
+                            Box(Modifier.weight(1.4f)) { field(police[1]) }
+                        }
+                    } else {
+                        police.forEach { field(it) }
+                    }
+                    others.forEach { field(it) }
                 }
             }
         }
     }
 }
+
+/** How the saving that runs by itself is doing. */
+private data class DrawerAutosave(val isBusy: Boolean = false, val failures: Int = 0, val hasSaved: Boolean = false)
+
+private val POLICE_DETAILS = listOf(LeadGapField.POLICE_EVENT_ID, LeadGapField.PATROL_CALLSIGN)
+
+internal fun AppUiState.callsignOf(personId: String): String? = assignableProfiles.firstOrNull { it.id == personId }?.callsign
+
+/** A volunteer's number, the way it is written all over the app. */
+internal fun callsignInWords(callsign: String?): String? = callsign?.trim()?.takeIf { it.isNotEmpty() && it != "—" }?.let { "או״ק $it" }
 
 private fun fillTitle(asked: List<LeadGap>): String = when {
     asked.all { it.field == LeadGapField.RESPONDERS } -> ASSIGN_TITLE
@@ -222,20 +344,22 @@ internal fun roadInWords(name: String): String = if (name.trim().all(Char::isDig
 /** The title and the button stay in sight; only the fields between them scroll. */
 @Composable
 private fun ColumnScope.FillBody(
-    asked: List<LeadGap>,
+    title: String,
     about: String,
     saving: Boolean,
+    autosave: WorkStatus,
     saveError: String?,
     onSave: () -> Unit,
     fields: @Composable ColumnScope.() -> Unit,
 ) {
-    SheetBody(fillTitle(asked), sub = about, scrolls = false) {
+    SheetBody(title, sub = about, scrolls = false) {
         Column(
             Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             content = fields,
         )
         if (saveError != null) NoteBox(saveError, tone = NoteTone.BAD)
+        StatusLine(autosave)
         PrimaryButton("שמירה", onClick = onSave, busy = saving)
     }
 }
@@ -333,7 +457,7 @@ private fun FillField(
         LeadGapField.KM -> {
             val km = draft.kmOf(gap)
             FormField(
-                label = "קילומטרים, ${gap.personName ?: "מתנדב"}",
+                label = listOfNotNull("ק״מ של ${gap.personName ?: "מתנדב"}", gap.responderId?.let { callsignInWords(ui.callsignOf(it)) }).joinToString(", "),
                 value = km,
                 onValueChange = { onChange(draft.withKm(gap, kmForInput(it))) },
                 keyboardType = KeyboardType.Number,
@@ -384,8 +508,10 @@ private fun EndTimeField(label: String, draft: EventDraft, error: String?, onCha
 private fun CrewField(label: String, draft: EventDraft, ui: AppUiState, onAssign: () -> Unit) {
     FieldFrame(label) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val names = draft.responderIds.mapNotNull { id -> ui.assignableProfiles.firstOrNull { it.id == id }?.fullName }
-            if (names.isNotEmpty()) StatusLine(WorkStatus(names.joinToString(", "), StatusTone.DONE, YzIcons.Check))
+            val names = draft.responderIds.mapNotNull { id ->
+                ui.assignableProfiles.firstOrNull { it.id == id }?.let { listOfNotNull(it.fullName, callsignInWords(it.callsign)).joinToString(", ") }
+            }
+            if (names.isNotEmpty()) names.forEach { StatusLine(WorkStatus(it, StatusTone.DONE, YzIcons.Check)) }
             YzButton(if (names.isEmpty()) "בחירת מתנדב" else "שינוי השיבוץ", onAssign, look = ButtonLook.TONAL, icon = YzIcons.Assign)
         }
     }

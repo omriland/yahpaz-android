@@ -270,7 +270,7 @@ object UnitEventsFixtures {
         setQuery = {},
         fill = LeadFillActions(
             load = { error("no backend in screenshot tests") },
-            save = { _, _, _ -> null },
+            save = { _, _, next -> EventSave(next) },
             loadLists = {},
             unavailableIds = { emptySet() },
             showToast = { _, _ -> },

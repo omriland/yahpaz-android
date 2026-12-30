@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.yahpz.domain.COCKPIT_DONE_TITLE
 import com.yahpz.domain.COCKPIT_EMPTY
 import com.yahpz.domain.COCKPIT_EMPTY_CAPTION
 import com.yahpz.domain.COCKPIT_LIST_TITLE
@@ -51,6 +52,17 @@ internal fun CockpitContent(ui: AppUiState, actions: UnitEventsActions, now: Ins
         }
     }
 
+    val row: @Composable (LeadEvent) -> Unit = { item ->
+        LeadEventRow(
+            item = item,
+            lines = item.cockpitLines(now),
+            query = query,
+            selected = ui.openEventId == item.event.id,
+            onOpen = { actions.openEvent(item.event.id) },
+            onFill = { filling = LeadFillRequest(item.event.id, item.fillable) },
+        )
+    }
+
     HeadedList(head = { head { SearchWithMap(query, { query = it }, actions.openMap) } }) { headInList ->
         PullToRefreshBox(refreshing, refresh, Modifier.fillMaxSize().background(FieldTheme.page)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -67,18 +79,16 @@ internal fun CockpitContent(ui: AppUiState, actions: UnitEventsActions, now: Ins
                     ui.unitEventsLoading && ui.unitEvents.isEmpty() -> item(key = "loading") {
                         LoadingBlock("טוען את הקוקפיט…", Modifier.padding(horizontal = 16.dp, vertical = 16.dp))
                     }
-                    events.isEmpty() -> item(key = "none") { NoOpenEvents(searching = query.isNotBlank()) }
                     else -> {
-                        item(key = "title") { WorkHeading(COCKPIT_LIST_TITLE, events.size) }
-                        items(events, key = { it.event.id }) { item ->
-                            LeadEventRow(
-                                item = item,
-                                lines = item.cockpitLines(now),
-                                query = query,
-                                selected = ui.openEventId == item.event.id,
-                                onOpen = { actions.openEvent(item.event.id) },
-                                onFill = { filling = LeadFillRequest(item.event.id, item.fillable) },
-                            )
+                        if (events.open.isEmpty()) {
+                            item(key = "none") { NoOpenEvents(searching = query.isNotBlank() && events.done.isEmpty()) }
+                        } else {
+                            item(key = "title") { WorkHeading(COCKPIT_LIST_TITLE, events.open.size) }
+                            items(events.open, key = { it.event.id }) { row(it) }
+                        }
+                        if (events.done.isNotEmpty()) {
+                            item(key = "done-title") { WorkHeading(COCKPIT_DONE_TITLE, events.done.size) }
+                            items(events.done, key = { it.event.id }) { row(it) }
                         }
                     }
                 }
@@ -101,5 +111,5 @@ private fun LeadEvent.cockpitLines(now: Instant): List<String> = listOf(
         .filter { it.isNotEmpty() }
         .joinToString(" · "),
     if (isMine) "" else leadsLine(),
-    event.responders.mapNotNull { it.profile?.fullName }.joinToString(", "),
+    event.crewLine(),
 )

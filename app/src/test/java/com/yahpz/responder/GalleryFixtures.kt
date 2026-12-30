@@ -225,7 +225,7 @@ object GalleryFixtures {
 
     val leadFill = LeadFillActions(
         load = { LeadEventDraft(halfFilled, halfFilled) },
-        save = { _, _, _ -> null },
+        save = { _, _, next -> EventSave(next) },
         loadLists = {},
         unavailableIds = { setOf("avi") },
         showToast = { _, _ -> },

@@ -79,8 +79,33 @@ class LeadOpenEventsTest {
             unassigned.copy(shiftLeadId = "dana", createdAt = hoursAgo(2)),
             noEndTime,
         )
-        assertEquals(listOf("no-end", "unassigned", "older"), cockpitEvents(ui, "", now).ids())
-        assertEquals("search", listOf("older"), cockpitEvents(ui.copy(unitEvents = ui.unitEvents.map { if (it.id == "older") it.copy(location = "לטרון") else it }), "לטרון", now).ids())
+        assertEquals(listOf("no-end", "unassigned", "older"), cockpitEvents(ui, "", now).open.ids())
+        assertEquals("search", listOf("older"), cockpitEvents(ui.copy(unitEvents = ui.unitEvents.map { if (it.id == "older") it.copy(location = "לטרון") else it }), "לטרון", now).open.ids())
+    }
+
+    @Test
+    fun anEventStaysInTheCockpitForAnHourAfterItsLastDetail() {
+        fun filled(id: String, minutesAgo: Long, openedHoursAgo: Long = 2) = waitsForVolunteer.copy(
+            id = id,
+            createdAt = hoursAgo(openedHoursAgo),
+            updatedAt = now.minus(minutesAgo, ChronoUnit.MINUTES).toString(),
+        )
+        val kmJustIn = filled("km-just-in", minutesAgo = 90).let { event ->
+            event.copy(responders = event.responders.map { it.copy(fillCompletableAt = now.minusSeconds(60).toString()) })
+        }
+        val ui = lead(
+            noEndTime,
+            filled("just-now", minutesAgo = 5),
+            filled("over-an-hour", minutesAgo = 61),
+            kmJustIn,
+            filled("ended-in-its-fifth-hour", minutesAgo = 50, openedHoursAgo = 5),
+            filled("opened-long-ago", minutesAgo = 5, openedHoursAgo = 9),
+            filled("cancelled", minutesAgo = 5).copy(isCancelled = true),
+            filled("of-a-shift", minutesAgo = 5).copy(origin = "shift"),
+        )
+        val cockpit = cockpitEvents(ui, "", now)
+        assertEquals(listOf("no-end"), cockpit.open.ids())
+        assertEquals(listOf("just-now", "km-just-in", "ended-in-its-fifth-hour"), cockpit.done.ids())
     }
 
     private companion object {

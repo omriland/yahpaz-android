@@ -96,7 +96,6 @@ import com.yahpz.domain.eventMediaTakenWhenLabel
 import com.yahpz.domain.formVehicleKey
 import com.yahpz.domain.groupMediaByTakenWhen
 import com.yahpz.domain.isVideoMedia
-import com.yahpz.domain.keepOfferedChoices
 import com.yahpz.domain.mediaChoiceKeys
 import com.yahpz.domain.mediaPlateLabel
 import com.yahpz.domain.mediaVehicleOptions
@@ -104,6 +103,8 @@ import com.yahpz.domain.pendingLinksInForm
 import com.yahpz.domain.photoAttachWrite
 import com.yahpz.domain.photoStepCanSave
 import com.yahpz.domain.photoStepVehicleNote
+import com.yahpz.domain.photoVehicleChoice
+import com.yahpz.domain.photosForSoleNewVehicle
 import com.yahpz.domain.prunePendingLinks
 import com.yahpz.domain.rejectVideoFile
 import com.yahpz.domain.resolveMediaPlateChoice
@@ -125,6 +126,8 @@ internal data class MediaDraft(
     val videoMimeType: String? = null,
     val takenWhen: EventMediaTakenWhen? = null,
     val treatedPlateIds: List<String> = emptyList(),
+    /** The person chose the vehicle, or chose none. Until then the only vehicle is chosen for them. */
+    val hasChosenVehicle: Boolean = false,
     val caption: String = "",
     val saving: Boolean = false,
     val error: String? = null,
@@ -179,6 +182,8 @@ fun FillMediaTab(
 
     // Per photo, the plate digits of form vehicles it waits on until the form saves them.
     var pending by remember(eventId) { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    // Photos the person left without a vehicle on purpose.
+    var keptWithoutVehicle by remember(eventId) { mutableStateOf<Set<String>>(emptySet()) }
     val formMode = formVehicles != null
     val options = mediaVehicleOptions(formVehicles, plates)
     val optionKey = options.joinToString(",") { it.id }
@@ -226,13 +231,16 @@ fun FillMediaTab(
         onUnfinishedChange(drafts.count { it.takenWhen == null })
     }
     LaunchedEffect(optionKey, loading) {
-        // Keeps the person's choice while its vehicle is still offered; never picks one for them.
+        // Keeps the person's choice while its vehicle is still offered.
         if (loading) return@LaunchedEffect
         drafts = drafts.map { draft ->
-            val kept = keepOfferedChoices(draft.treatedPlateIds, options)
-            if (draft.saving || kept.size == draft.treatedPlateIds.size) draft
-            else draft.copy(treatedPlateIds = kept)
+            if (draft.saving) draft
+            else draft.copy(treatedPlateIds = photoVehicleChoice(draft.treatedPlateIds, options, draft.hasChosenVehicle))
         }
+    }
+    LaunchedEffect(optionKey, items, loading) {
+        if (loading || !formMode || !canWrite) return@LaunchedEffect
+        pending = photosForSoleNewVehicle(items, options, plates, plateOwner, viewerId).filterKeys { it !in keptWithoutVehicle } + pending
     }
     LaunchedEffect(pending, optionKey, queued) {
         val waiting = pending + queued.associate { it.id to it.vehicleDigits }
@@ -246,6 +254,7 @@ fun FillMediaTab(
 
     fun setPendingFor(mediaId: String, digits: List<String>) {
         pending = if (digits.isEmpty()) pending - mediaId else pending + (mediaId to digits)
+        if (digits.isEmpty()) keptWithoutVehicle += mediaId
     }
     LaunchedEffect(dropUnfinishedTick) {
         if (dropUnfinishedTick <= 0) return@LaunchedEffect
@@ -264,6 +273,7 @@ fun FillMediaTab(
                 uri = uri,
                 kind = kind,
                 videoMimeType = type.takeIf { kind == EventMediaKind.VIDEO },
+                treatedPlateIds = photoVehicleChoice(emptyList(), options, hasChosen = false),
             )
         }
         scope.launch { freshPlates() }
@@ -334,6 +344,7 @@ fun FillMediaTab(
                 },
             )
             if (error == null) {
+                if (draft.hasChosenVehicle && draft.treatedPlateIds.isEmpty()) keptWithoutVehicle += draft.key
                 drafts = drafts.filterNot { it.key == key }
             } else {
                 patchDraft(key) { copy(saving = false, error = error) }
@@ -355,6 +366,7 @@ fun FillMediaTab(
     fun openAssign(item: EventMedia) {
         assignTarget = item
         assignPlateIds = mediaChoiceKeys(item.treatedPlateIds, plates, pending[item.id].orEmpty(), formMode)
+            .ifEmpty { photoVehicleChoice(emptyList(), options, hasChosen = false) }
         assignError = null
     }
 
@@ -446,7 +458,7 @@ fun FillMediaTab(
                                 resolveMediaPlateChoice(draft.treatedPlateIds, plates, plateOwner).missing.isNotEmpty(),
                             canSave = canSave,
                             onCaption = { patchDraft(draft.key) { copy(caption = it) } },
-                            onPlates = { patchDraft(draft.key) { copy(treatedPlateIds = it) } },
+                            onPlates = { patchDraft(draft.key) { copy(treatedPlateIds = it, hasChosenVehicle = true) } },
                             onTakenWhen = { chosen -> patchDraft(draft.key) { copy(takenWhen = chosen) } },
                             onSave = {
                                 draft.takenWhen?.let { whenTaken ->

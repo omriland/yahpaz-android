@@ -12,7 +12,17 @@ private val COCKPIT_CLOCK_SKEW: Duration = Duration.ofMinutes(2)
 const val COCKPIT_TITLE = "הקוקפיט"
 const val COCKPIT_LIST_TITLE = "פתוחים מחמש השעות האחרונות"
 const val COCKPIT_EMPTY = "אין אירועים פתוחים מחמש השעות האחרונות"
-const val COCKPIT_EMPTY_CAPTION = "אירוע שמחכה רק לתיעוד של מתנדב לא מופיע כאן."
+const val COCKPIT_EMPTY_CAPTION = "אירוע שכל הפרטים שלו הוזנו נשאר כאן עוד שעה."
+const val COCKPIT_DONE_TITLE = "הפרטים הושלמו בשעה האחרונה"
+
+/** An event stays in sight this long after its last detail was filled in. */
+val COCKPIT_DONE_WINDOW: Duration = Duration.ofHours(1)
+
+/** Whether the last of [changes] to an event with nothing missing is recent enough to keep it in the cockpit. */
+fun isRecentlyFilled(changes: List<String?>, now: Instant): Boolean {
+    val last = changes.mapNotNull { it?.let(::parseServerInstant) }.maxOrNull() ?: return false
+    return Duration.between(last, now) in COCKPIT_CLOCK_SKEW.negated()..COCKPIT_DONE_WINDOW
+}
 
 fun isInCockpitWindow(createdAt: String?, now: Instant): Boolean {
     val created = createdAt?.let(::parseServerInstant) ?: return false
