@@ -3,17 +3,17 @@ package com.yahpz.domain
 import java.time.Duration
 import java.time.Instant
 
-/** The details a shift lead has to fill, in the order of the event form. */
+/** The details a shift lead has to fill, in the order the police give them, which is the order of the form. */
 enum class LeadGapField(val label: String) {
-    EVENT_TYPE("סוג אירוע"),
-    ROAD("כביש"),
     POLICE_EVENT_ID("מספר אירוע"),
     PATROL_CALLSIGN("או״ק"),
-    RESPONDERS("מתנדב"),
     DISTRICT("שלוחה"),
+    EVENT_TYPE("סוג אירוע"),
+    ROAD("כביש"),
     LOCATION("מיקום"),
     START_TIME("שעת התחלה"),
     END_TIME("שעת סיום"),
+    RESPONDERS("מתנדב"),
     KM("ק״מ"),
 }
 
@@ -46,15 +46,15 @@ private fun firstName(name: String?): String = name?.trim()?.substringBefore(' '
 fun leadGaps(source: LeadGapSource): List<LeadGap> {
     if (source.isCancelled || source.isShiftBorn) return emptyList()
     val missing = listOf(
-        LeadGapField.EVENT_TYPE to !source.hasEventType,
-        LeadGapField.ROAD to !source.hasRoad,
         LeadGapField.POLICE_EVENT_ID to source.policeEventId.isNullOrBlank(),
         LeadGapField.PATROL_CALLSIGN to source.patrolCallsignNumber.isNullOrBlank(),
-        LeadGapField.RESPONDERS to source.people.isEmpty(),
         LeadGapField.DISTRICT to !source.hasDistrict,
+        LeadGapField.EVENT_TYPE to !source.hasEventType,
+        LeadGapField.ROAD to !source.hasRoad,
         LeadGapField.LOCATION to source.location.isNullOrBlank(),
         LeadGapField.START_TIME to source.startTime.isNullOrBlank(),
         LeadGapField.END_TIME to source.endTime.isNullOrBlank(),
+        LeadGapField.RESPONDERS to source.people.isEmpty(),
     ).filter { it.second }.map { LeadGap(it.first) }
     return missing + source.people.filter { it.owesKm }.map { LeadGap(LeadGapField.KM, it.responderId, it.name) }
 }

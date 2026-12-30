@@ -141,3 +141,29 @@ fun withPendingPhotoLinks(saved: Set<String>?, pending: List<PendingMediaLink>):
     }
     return covered
 }
+
+/**
+ * The vehicles chosen for a photo being added. With one vehicle in the report the photo goes to it by itself, until
+ * the person [hasChosen] something else.
+ */
+fun photoVehicleChoice(chosen: List<String>, options: List<EventMediaPlateOption>, hasChosen: Boolean): List<String> =
+    if (hasChosen) keepOfferedChoices(chosen, options) else options.singleOrNull()?.let { listOf(it.id) }.orEmpty()
+
+/**
+ * Photos that were added before their vehicle. When the one vehicle of the report has just been typed in, the
+ * viewer's own photos without a vehicle go to it. A vehicle that is already saved takes nothing by itself, so a
+ * photo that somebody took off it stays off.
+ */
+fun photosForSoleNewVehicle(
+    items: List<EventMedia>,
+    options: List<EventMediaPlateOption>,
+    saved: List<EventMediaPlateOption>,
+    owner: MediaPlateOwner?,
+    viewerId: String?,
+): Map<String, List<String>> {
+    val digits = options.singleOrNull()?.let { formVehicleDigits(it.id) } ?: return emptyMap()
+    if (saved.any { ownsPlate(it, owner) }) return emptyMap()
+    return items
+        .filter { it.uploadedBy == viewerId && it.treatedPlateIds.isEmpty() && !it.hasNoVehicle }
+        .associate { it.id to listOf(digits) }
+}

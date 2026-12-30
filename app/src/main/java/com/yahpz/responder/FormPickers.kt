@@ -318,7 +318,7 @@ private fun CrewRow(
 ) {
     RecordRow(
         title = person.fullName,
-        meta = listOfNotNull(person.callsign.takeIf { it.isNotBlank() && it != "—" }, caption).joinToString(" · ").ifEmpty { null },
+        meta = listOfNotNull(callsignInWords(person.callsign), caption).joinToString(" · ").ifEmpty { null },
         onClick = onClick,
         leading = { Avatar(person.fullName) },
         trailing = { YzIconButton(YzIcons.Close, label = removeLabel, onClick = onRemove, tint = FieldTheme.textMuted) },

@@ -15,6 +15,11 @@ import com.yahpz.domain.CurrentShift
 import com.yahpz.domain.EVENT_DELETED
 import com.yahpz.domain.EVENT_DRAFT_PARTIAL_SAVED
 import com.yahpz.domain.EVENT_DRAFT_SAVED
+import com.yahpz.domain.EVENT_DRAFT_SAVE_FAILED
+import com.yahpz.domain.POLICE_EVENT_ID_DUPLICATE_ERROR
+import com.yahpz.domain.EVENT_AUTOSAVE_KEPT
+import com.yahpz.domain.readyToSend
+import com.yahpz.domain.withTyped
 import com.yahpz.domain.EventDraft
 import com.yahpz.domain.EventWriteOutcome
 import com.yahpz.domain.FEEDBACK_SENT
@@ -95,12 +100,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-enum class AppTab { TODAY, INBOX, UNIT_EVENTS, SHIFTS, UNIT_SHIFTS, CONTACTS }
+enum class AppTab { TODAY, COCKPIT, INBOX, UNIT_EVENTS, SHIFTS, UNIT_SHIFTS, CONTACTS }
 
 enum class ToolsDestination {
     /** No tool is open: the tab itself shows. */
     HUB,
-    PROFILE, MY_KM, MAP, COCKPIT,
+    PROFILE, MY_KM, MAP,
     REPORT_CATALOG, REPORT,
     ADMIN_USERS, CLOSED_LISTS, FUEL_QUARTER, BROADCAST,
     NEW_EVENT, EDIT_EVENT, NEW_SHIFT, EDIT_SHIFT
@@ -119,12 +124,12 @@ private val RESTORABLE_TOOLS_DESTINATIONS = listOf(
     ToolsDestination.BROADCAST,
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.CLOSED_LISTS,
-    ToolsDestination.COCKPIT,
 )
 
 /** The tab of a mobile view, or null for a view that opens over the tabs instead. */
 fun appTabForMobileView(view: String): AppTab? = when (view) {
     "today" -> AppTab.TODAY
+    "cockpit" -> AppTab.COCKPIT
     "mine" -> AppTab.INBOX
     "my_shifts" -> AppTab.SHIFTS
     "contacts" -> AppTab.CONTACTS
@@ -143,7 +148,6 @@ private fun ToolsDestination.isAllowed(ui: AppUiState): Boolean = when (this) {
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.BROADCAST,
     -> ui.canAdmin
-    ToolsDestination.COCKPIT,
     ToolsDestination.REPORT_CATALOG,
     ToolsDestination.REPORT,
     ToolsDestination.NEW_EVENT,
@@ -273,6 +277,7 @@ data class ShiftBornSaveRequest(
 
 /** Long enough to read two lines, and to find the message at the bottom of the screen. */
 private const val TOAST_MS = 4_500L
+private const val KEPT_EDITS_PAUSE_MS = 30_000L
 
 class AppModel : ViewModel() {
     private val _state = MutableStateFlow(AppUiState())
@@ -514,7 +519,7 @@ class AppModel : ViewModel() {
     fun showNewEvent(eventId: String, assigns: Boolean) {
         _state.update {
             it.copy(
-                tab = AppTab.UNIT_EVENTS,
+                tab = frontTab(it.roles),
                 toolsDestination = ToolsDestination.HUB,
                 openEventId = eventId,
                 assignEventId = eventId.takeIf { assigns },
@@ -902,6 +907,7 @@ class AppModel : ViewModel() {
                         unitEventsFailed = false,
                     )
                 }
+                viewModelScope.launch { sendKeptEventEdits() }
             }
         } catch (error: CancellationException) {
             throw error
@@ -1134,7 +1140,7 @@ class AppModel : ViewModel() {
         if (!quiet) {
             showToast(if (allowPartial) EVENT_DRAFT_PARTIAL_SAVED else EVENT_DRAFT_SAVED, StampTone.DONE)
         }
-        if (!stayOnForm && !quiet) setTab(AppTab.UNIT_EVENTS)
+        if (!stayOnForm && !quiet) setTab(frontTab(_state.value.roles))
         outcome
     }
 
@@ -1167,7 +1173,7 @@ class AppModel : ViewModel() {
             showToast(if (allowPartial) EVENT_DRAFT_PARTIAL_SAVED else EVENT_DRAFT_SAVED, StampTone.DONE)
         }
         if (!stayOnForm && !quiet) {
-            if (_state.value.toolsDestination == ToolsDestination.EDIT_EVENT) closeTool() else setTab(AppTab.UNIT_EVENTS)
+            if (_state.value.toolsDestination == ToolsDestination.EDIT_EVENT) closeTool() else setTab(frontTab(_state.value.roles))
         }
         null
     }
@@ -1177,12 +1183,78 @@ class AppModel : ViewModel() {
         val detail = YahpazAPI.fetchEventFormDetail(eventId)
         val owners = YahpazAPI.fetchVehiclesForResponders(detail.responders.map { it.responderId }).map { it.userId }.toSet()
         val hasStart = detail.startedAt != null || detail.responders.any { it.startedAt != null }
-        val draft = detail.toDraft(owners)
+        // The model offers the current time as a start. A start that is missing must read as missing, or it is never saved.
+        fun EventDraft.withRealStart() = if (hasStart) this else copy(startTime = "")
+        val draft = detail.toDraft(owners).withRealStart()
+        val kept = _state.value.userId?.let { EventDraftStore.keptEdit(it, eventId) }
         return LeadEventDraft(
-            stored = detail.toPersistedDraft(owners),
-            // The form offers the current time as a start; here a start that is missing must read as missing.
-            draft = if (hasStart) draft else draft.copy(startTime = ""),
+            stored = detail.toPersistedDraft(owners).withRealStart(),
+            draft = draft,
+            typed = if (kept == null) draft else draft.withTyped(kept.base, kept.typed),
         )
+    }
+
+    /** Events open in a form or in the drawer. Those send what is typed by themselves. */
+    private val openEventEdits = mutableListOf<String>()
+
+    fun eventEditOpen(eventId: String, isOpen: Boolean) {
+        if (isOpen) openEventEdits += eventId else openEventEdits -= eventId
+    }
+
+    /** Keeps on the phone what was typed over [base], or forgets it once the server has it all. */
+    fun keepEventEdit(eventId: String, base: EventDraft, typed: EventDraft) {
+        val userId = _state.value.userId ?: return
+        if (base.forPersistCompare() == typed.forPersistCompare()) {
+            EventDraftStore.clearEdit(userId, eventId)
+        } else {
+            EventDraftStore.keepEdit(userId, eventId, KeptEventEdit(base, typed))
+        }
+    }
+
+    /** The form or the drawer was closed. What it did not send yet goes now, and stays on the phone if it cannot go. */
+    fun leaveEventEdit(eventId: String, opened: LeadEventDraft) {
+        keepEventEdit(eventId, opened.draft, opened.typed)
+        if (opened.draft.forPersistCompare() == opened.typed.forPersistCompare()) return
+        // On a locked event a kilometre figure can be written only once, so a half-typed one must not go by itself.
+        if (isEventEditAgeLocked(opened.stored.createdAt, _state.value.roles)) return
+        viewModelScope.launch { sendKeptEdit(eventId, opened, tell = true) }
+    }
+
+    private suspend fun sendKeptEdit(eventId: String, opened: LeadEventDraft, tell: Boolean) {
+        val userId = _state.value.userId ?: return
+        val result = saveLeadEvent(eventId, opened.stored, opened.typed.readyToSend(opened.stored))
+        if (result.saved != null && eventId !in openEventEdits) EventDraftStore.clearEdit(userId, eventId)
+        when {
+            result.error == null -> {}
+            result.saved != null -> showToast(result.error, StampTone.ALERT)
+            tell -> showToast(if (result.error == EVENT_DRAFT_SAVE_FAILED) EVENT_AUTOSAVE_KEPT else result.error, StampTone.PENDING)
+        }
+    }
+
+    private var keptEditsSentAt = 0L
+
+    /** Sends what an earlier form could not. Runs after the lists were read, which means there is a connection. */
+    private suspend fun sendKeptEventEdits() {
+        val userId = _state.value.userId ?: return
+        val now = System.currentTimeMillis()
+        if (now - keptEditsSentAt < KEPT_EDITS_PAUSE_MS) return
+        val waiting = EventDraftStore.keptEditIds(userId) - openEventEdits.toSet()
+        if (waiting.isEmpty()) return
+        keptEditsSentAt = now
+        if (_state.value.lookups.isEmpty) reloadLookups()
+        if (_state.value.lookups.isEmpty) return
+        for (eventId in waiting) {
+            val opened = try {
+                loadLeadEvent(eventId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                continue
+            }
+            if (_state.value.userId != userId || eventId in openEventEdits) continue
+            if (isEventEditAgeLocked(opened.stored.createdAt, _state.value.roles)) continue
+            sendKeptEdit(eventId, opened, tell = false)
+        }
     }
 
     /** Assigning still works when the unit's availability cannot be read; it only loses the mark. */
@@ -1194,78 +1266,73 @@ class AppModel : ViewModel() {
         emptySet()
     }
 
-    suspend fun saveLeadEvent(eventId: String, stored: EventDraft, next: EventDraft): String? {
-        if (!isEventEditAgeLocked(stored.createdAt, _state.value.roles)) {
-            return updateUnitEvent(
-                eventId = eventId,
-                draft = next,
-                previousIsCancelled = stored.isCancelled,
-                allowPartial = true,
-                stayOnForm = true,
-                previousDraft = stored,
-                quiet = true,
-                showsResult = true,
-            )
-        }
+    suspend fun saveLeadEvent(eventId: String, stored: EventDraft, next: EventDraft): EventSave {
+        if (stored.forPersistCompare() == next.forPersistCompare()) return EventSave(next)
+        if (!isEventEditAgeLocked(stored.createdAt, _state.value.roles)) return autosaveEvent(eventId, stored, next)
         return surviveNavigation {
-            YahpazAPI.saveLockedLeadKm(lockedKmWrites(stored, next), stored.isCancelled)?.let { return@surviveNavigation it }
+            YahpazAPI.saveLockedLeadKm(lockedKmWrites(stored, next), stored.isCancelled)?.let { return@surviveNavigation EventSave(null, it) }
             showSavedEvent(eventId)
             refreshEventsInBackground()
-            null
+            EventSave(next)
         }
+    }
+
+    /** Saves without a word. A number that another event already has stays out, and the other details still go. */
+    suspend fun autosaveEvent(eventId: String, stored: EventDraft, next: EventDraft): EventSave {
+        suspend fun write(draft: EventDraft) = updateUnitEvent(
+            eventId = eventId,
+            draft = draft,
+            previousIsCancelled = stored.isCancelled,
+            allowPartial = true,
+            stayOnForm = true,
+            previousDraft = stored,
+            quiet = true,
+            showsResult = true,
+        )
+        val error = write(next) ?: return EventSave(next)
+        val withoutNumber = next.copy(policeEventId = stored.policeEventId)
+        if (error != POLICE_EVENT_ID_DUPLICATE_ERROR || withoutNumber == next) return EventSave(null, error)
+        val rest = if (withoutNumber.forPersistCompare() == stored.forPersistCompare()) null else write(withoutNumber)
+        return if (rest == null) EventSave(withoutNumber, error) else EventSave(null, rest)
     }
 
     /**
      * Last keystrokes after the form is gone. Serialized with the other event
      * writes so an older snapshot cannot land on top of a newer one.
      */
-    fun flushEventForm(
-        formSession: String,
-        eventId: String?,
-        draft: EventDraft,
-        previousDraft: EventDraft?,
-        previousIsCancelled: Boolean,
-        replaceExisting: Boolean,
-    ) {
+    fun flushEventForm(formSession: String, eventId: String?, draft: EventDraft, previousDraft: EventDraft?) {
         viewModelScope.launch {
-            eventWriteMutex.withLock {
-                val target = eventId ?: autosavedEventIds[formSession]
-                if (target == null) {
-                    if (!draft.hasDetailBeyondOpen()) return@withLock
-                    if (!validateEventDraftPartial(draft).isEmpty) return@withLock
-                    val outcome = YahpazAPI.createUnitEvent(
-                        draft = draft,
-                        districts = _state.value.lookups.districts,
-                        vehicleKinds = _state.value.lookups.vehicleKinds,
-                        allowPartial = true,
-                        eventTypes = _state.value.lookups.eventTypes,
-                    )
-                    val createdId = outcome.eventId
-                    if (outcome.error == null && createdId != null) {
-                        autosavedEventIds[formSession] = createdId
-                        refreshEventsInBackground()
-                    }
-                    return@withLock
-                }
-                if (previousDraft == null && !replaceExisting) return@withLock
-                if (previousDraft != null && previousDraft.forPersistCompare() == draft.forPersistCompare()) {
-                    return@withLock
-                }
-                val error = YahpazAPI.updateUnitEvent(
-                    eventId = target,
-                    draft = draft,
-                    districts = _state.value.lookups.districts,
-                    vehicleKinds = _state.value.lookups.vehicleKinds,
-                    viewerIsAdmin = _state.value.canManageUnit,
-                    viewerRoles = _state.value.roles,
-                    previousIsCancelled = previousIsCancelled,
-                    allowPartial = true,
-                    previousDraft = previousDraft,
-                    eventTypes = _state.value.lookups.eventTypes,
-                )
-                if (error == null) refreshEventsInBackground()
+            val known = eventId ?: eventWriteMutex.withLock { autosavedEventIds[formSession] }
+            if (known == null) {
+                eventWriteMutex.withLock { createFromLeftForm(formSession, draft) }
+                return@launch
             }
+            val stored = previousDraft ?: try {
+                loadLeadEvent(known).stored
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                return@launch
+            }
+            leaveEventEdit(known, LeadEventDraft(stored, stored, draft))
         }
+    }
+
+    private suspend fun createFromLeftForm(formSession: String, left: EventDraft) {
+        val draft = left.readyToSend(EventDraft(eventDate = ""))
+        if (!draft.hasDetailBeyondOpen() || !validateEventDraftPartial(draft).isEmpty) return
+        val outcome = YahpazAPI.createUnitEvent(
+            draft = draft,
+            districts = _state.value.lookups.districts,
+            vehicleKinds = _state.value.lookups.vehicleKinds,
+            allowPartial = true,
+            eventTypes = _state.value.lookups.eventTypes,
+        )
+        if (outcome.error != null) return
+        outcome.eventId?.let { autosavedEventIds[formSession] = it }
+        // It is on the server now, so the next new event must open empty.
+        if (EventDraftStore.live() == left) EventDraftStore.clear()
+        refreshEventsInBackground()
     }
 
     /**

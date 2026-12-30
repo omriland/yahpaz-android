@@ -4,16 +4,20 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -79,6 +84,7 @@ class EventDetailActions(
     val removeFromMyActive: suspend (eventId: String) -> Unit,
     val showToast: (text: String, tone: StampTone) -> Unit,
     val loadResponders: suspend (eventId: String) -> UnitEventDetailRespondersWrap,
+    val loadPhotos: suspend (eventId: String) -> EventPhotoSet,
     val enrichments: EnrichmentActions,
     val lead: LeadFillActions,
     val report: ReportFillActions,
@@ -94,6 +100,7 @@ class EventDetailActions(
             removeFromMyActive = app::removeEventFromMyActiveBoard,
             showToast = app::showToast,
             loadResponders = YahpazAPI::fetchUnitEventDetailResponders,
+            loadPhotos = EventPhotoSet::load,
             enrichments = EnrichmentActions.live,
             lead = LeadFillActions.of(app),
             report = ReportFillActions.of(app),
@@ -145,6 +152,8 @@ private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, action
     val progress = rememberReportProgress(listOf(event), ui.userId, actions.report)
     val openPerson: (String?) -> Unit = { id -> ui.contacts.firstOrNull { it.id == id }?.let { overlay = EventOverlay.Contact(it) } }
     val fillLead: (List<LeadGap>) -> Unit = { overlay = EventOverlay.Lead(LeadFillRequest(event.id, it)) }
+    val mayEdit = lead.mayEdit(ui)
+    val openForm = { if (event.blocksAssignedVolunteerEdit(ui.userId)) overlay = EventOverlay.EditBlocked else actions.edit(event.id) }
 
     LaunchedEffect(ui.assignEventId) {
         if (ui.assignEventId == event.id) {
@@ -162,9 +171,7 @@ private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, action
                 YzIconButton(
                     YzIcons.Edit,
                     EVENT_EDIT_TITLE,
-                    onClick = {
-                        if (event.blocksAssignedVolunteerEdit(ui.userId)) overlay = EventOverlay.EditBlocked else actions.edit(event.id)
-                    },
+                    onClick = openForm,
                     tint = if (ageLocked) paint.mutedInk else paint.ink,
                     enabled = !ageLocked,
                 )
@@ -181,11 +188,18 @@ private fun ColumnScope.EventRecord(event: EventListItem, ui: AppUiState, action
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             EventNotes(event, ui, leads)
-            CrewSection(event, ui, crew, lead, actions, openPerson, fillLead)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHead("פרטי האירוע")
-                Column(Modifier.padding(horizontal = 4.dp)) { EventFacts(event, ui, crew.loaded.takeIf { leads }, lead, fillLead) }
+            CrewSection(event, ui, crew, lead, mayEdit, actions, openPerson, fillLead) { id ->
+                overlay = EventOverlay.Lead(LeadFillRequest(event.id, volunteerId = id))
             }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHead(
+                    "פרטי האירוע",
+                    actionTitle = "עריכה".takeIf { leads && !isEventEditAgeLocked(event.createdAt, ui.roles) },
+                    onAction = openForm,
+                )
+                Column(Modifier.padding(horizontal = 4.dp)) { EventFacts(event, ui, crew.loaded.takeIf { leads }, lead, mayEdit, fillLead) }
+            }
+            EventPhotos(event.id, ui.userId, actions.loadPhotos)
             RecordGroup { EnrichmentsRow(event.id, ui.userId, actions.enrichments, actions.showToast) }
         }
     }
@@ -215,6 +229,10 @@ private fun EventNotes(event: EventListItem, ui: AppUiState, leads: Boolean) {
     if (mine != null) NoteBox(mine.text, tone = mine.tone, icon = mine.icon)
 }
 
+/** Whether this viewer may change what is already written, right from the page. */
+private fun LeadEvent.mayEdit(ui: AppUiState): Boolean =
+    isMine && !isBlockedAsVolunteer && !event.isCancelled && !isEventEditAgeLocked(event.createdAt, ui.roles)
+
 // ---------- the facts ----------
 
 @Composable
@@ -223,23 +241,28 @@ private fun EventFacts(
     ui: AppUiState,
     loaded: UnitEventDetailRespondersWrap?,
     lead: LeadEvent,
+    mayEdit: Boolean,
     onFill: (List<LeadGap>) -> Unit,
 ) {
     val callsign = resolvePatrolCallsign(event.patrolCallsignPrefix, event.patrolCallsignNumber, event.patrolCallsign)
     @Composable
     fun fact(label: String, field: LeadGapField, value: String?) {
         val gap = lead.fillable.firstOrNull { it.field == field }
-        if (gap == null) LedgerRow(label, value.orEmpty()) else GapRow(label) { onFill(listOf(gap)) }
+        when {
+            gap != null -> GapRow(label) { onFill(listOf(gap)) }
+            mayEdit -> EditableRow(label, value.orEmpty()) { onFill(listOf(LeadGap(field))) }
+            else -> LedgerRow(label, value.orEmpty())
+        }
     }
-    LedgerRow("תאריך", formatDate(event.eventDate))
     fact("מספר אירוע", LeadGapField.POLICE_EVENT_ID, event.policeEventId)
     fact("או״ק", LeadGapField.PATROL_CALLSIGN, formatPatrolCallsign(callsign.prefix, callsign.number))
-    fact("שעת התחלה", LeadGapField.START_TIME, formatTime(event.startedAt))
-    fact("שעת סיום", LeadGapField.END_TIME, formatTime(event.endedAt))
-    fact("סוג אירוע", LeadGapField.EVENT_TYPE, event.typeLabel)
     fact("שלוחה", LeadGapField.DISTRICT, event.district?.name)
+    fact("סוג אירוע", LeadGapField.EVENT_TYPE, event.typeLabel)
     fact("כביש", LeadGapField.ROAD, event.road?.name)
     fact("מיקום", LeadGapField.LOCATION, event.location)
+    LedgerRow("תאריך", formatDate(event.eventDate))
+    fact("שעת התחלה", LeadGapField.START_TIME, formatTime(event.startedAt))
+    fact("שעת סיום", LeadGapField.END_TIME, formatTime(event.endedAt))
     LedgerRow("נת״צ", if (event.busLane) "כן" else "לא")
     KmFacts(event, ui, loaded)
     if (event.isShiftBorn && loaded != null) {
@@ -262,6 +285,17 @@ private fun GapRow(label: String, onFill: () -> Unit) = Row(
         icon = YzIcons.Plus,
         small = true,
     )
+}
+
+/** A detail that is in and can be changed: a tap opens only it. */
+@Composable
+private fun EditableRow(label: String, value: String, onEdit: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "עריכת $label", role = Role.Button, onClick = onEdit),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Box(Modifier.weight(1f)) { LedgerRow(label, value) }
+    Icon(YzIcons.Edit, contentDescription = null, tint = FieldTheme.accent, modifier = Modifier.size(18.dp))
 }
 
 @Composable
@@ -317,9 +351,11 @@ private fun CrewSection(
     ui: AppUiState,
     crew: EventCrew,
     lead: LeadEvent,
+    mayEdit: Boolean,
     actions: EventDetailActions,
     onPerson: (String?) -> Unit,
     onFill: (List<LeadGap>) -> Unit,
+    onEditVolunteer: (responderId: String) -> Unit,
 ) {
     val phones = remember(ui.contacts) { ui.contacts.associate { it.id to it.phone } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -338,13 +374,12 @@ private fun CrewSection(
                     phone = phones[person.responderId],
                     onPerson = { onPerson(person.responderId) },
                     onKm = gap?.let { { onFill(listOf(it)) } },
+                    onEdit = { onEditVolunteer(person.responderId) }.takeIf { mayEdit },
                     onError = { actions.showToast(it, StampTone.PENDING) },
                 )
             }
         }
-        val mayAssign = lead.isMine && !lead.isBlockedAsVolunteer && !event.isCancelled &&
-            !isEventEditAgeLocked(event.createdAt, ui.roles)
-        if (mayAssign) {
+        if (mayEdit) {
             YzButton(
                 if (event.responders.isEmpty()) "שיבוץ מתנדבים" else "מתנדב נוסף",
                 { onFill(emptyList()) },
@@ -389,6 +424,7 @@ private fun ResponderRow(
     phone: String?,
     onPerson: () -> Unit,
     onKm: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
     onError: (String) -> Unit,
 ) {
     var open by remember(person.id) { mutableStateOf(false) }
@@ -425,6 +461,16 @@ private fun ResponderRow(
         below = {
             // One report for the whole crew: no status of its own for each person.
             if (!event.isShiftBorn && !event.isCancelled) StatusLine(responderStatus(person, isViewer))
+            if (onEdit != null) {
+                YzButton(
+                    "עריכת ק״מ ורכבים שטופלו",
+                    onEdit,
+                    Modifier.semantics { contentDescription = "עריכת ק״מ ורכבים שטופלו של $name" },
+                    look = ButtonLook.TEXT,
+                    icon = YzIcons.Edit,
+                    small = true,
+                )
+            }
             if (open && details != null) {
                 ResponderReport(details, event.isShiftBorn)
                 if (!isViewer) YzButton("פרטי קשר", onPerson, look = ButtonLook.TEXT, icon = YzIcons.User)
@@ -542,7 +588,7 @@ private fun EventMenu(event: EventListItem, ui: AppUiState, actions: EventDetail
                 close()
                 scope.launch { actions.removeFromMyActive(event.id) }
             }
-        } else {
+        } else if (leadEvent(event, ui).waitsForLead) {
             MenuItem("הוספה לאירועים הפעילים שלי", YzIcons.Plus) {
                 close()
                 scope.launch { actions.addToMyActive(event.id) }

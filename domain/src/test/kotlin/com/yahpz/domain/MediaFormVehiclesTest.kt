@@ -99,4 +99,29 @@ class MediaFormVehiclesTest {
         )
         assertNull(withPendingPhotoLinks(null, listOf(PendingMediaLink("m1", listOf("7654321")))))
     }
+
+    @Test
+    fun aPhotoGoesToTheOnlyVehicleUntilThePersonChoosesOtherwise() {
+        val one = listOf(row("p1", "1234567"))
+        val two = one + row("p2", "7654321")
+        assertEquals(listOf("p1"), photoVehicleChoice(emptyList(), one, hasChosen = false))
+        assertEquals(emptyList<String>(), photoVehicleChoice(emptyList(), one, hasChosen = true))
+        assertEquals("nobody guesses between two", emptyList<String>(), photoVehicleChoice(emptyList(), two, hasChosen = false))
+        assertEquals("a choice that is not offered any more", emptyList<String>(), photoVehicleChoice(listOf("p3"), two, hasChosen = true))
+    }
+
+    @Test
+    fun photosAddedBeforeTheOnlyVehicleGoToItWhenItIsTypedIn() {
+        val options = mediaVehicleOptions(listOf(TreatedPlate("1234567")), emptyList())
+        val items = listOf(
+            media("mine", emptyList()),
+            media("linked", listOf("p9")),
+            media("other-person", emptyList()).copy(uploadedBy = "u2"),
+            media("a-road", emptyList()).copy(hasNoVehicle = true),
+        )
+        assertEquals(mapOf("mine" to listOf("1234567")), photosForSoleNewVehicle(items, options, emptyList(), me, "u1"))
+        assertEquals("already saved", emptyMap<String, List<String>>(), photosForSoleNewVehicle(items, options, listOf(row("p1", "1234567")), me, "u1"))
+        val two = mediaVehicleOptions(listOf(TreatedPlate("1234567"), TreatedPlate("7654321")), emptyList())
+        assertEquals("two vehicles", emptyMap<String, List<String>>(), photosForSoleNewVehicle(items, two, emptyList(), me, "u1"))
+    }
 }

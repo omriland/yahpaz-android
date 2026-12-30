@@ -69,7 +69,7 @@ const val EVENT_ASSIGN_CLOSE = "סגירת הקצאה"
 const val EVENT_ASSIGN_REMOVE = "הסרת מתנדב"
 const val EVENT_ASSIGN_REMOVE_CANCEL = "ביטול"
 const val EVENT_ASSIGN_EMPTY = "בלי מתנדב משובץ האירוע נשאר בהזנה ואינו מוצג למתנדבים."
-const val EVENT_ASSIGN_EDIT_HINT = "ק״מ"
+const val EVENT_ASSIGN_EDIT_HINT = "ק״מ ורכבים שטופלו"
 const val EVENT_SELF_ASSIGN_ON_CREATE_ERROR = "לא ניתן לשבץ את יוצר האירוע כמתנדב."
 const val EVENT_SELF_ASSIGN_DISABLED_HINT = "לא ניתן לשבץ"
 const val EVENT_EDIT_LOAD_FAILED = "טעינת האירוע נכשלה. בדקו את החיבור ונסו שוב."
@@ -371,17 +371,21 @@ fun eventDraftSummary(responderCount: Int): String = when (responderCount) {
     else -> "$responderCount מתנדבים משובצים"
 }
 
-/** Caption under an assigned responder — teaches that the row opens hours / km. */
+/** Caption under an assigned responder: what is filled in, or what the row opens for. */
 fun assignedResponderCaption(
     totalKm: String,
     hasVehicle: Boolean,
+    treatedCount: Int = 0,
 ): String {
-    val km = if (hasVehicle && totalKm.isNotBlank()) {
-        "${totalKm.trim()} ק״מ"
-    } else {
-        null
-    }
-    return km ?: "ק״מ"
+    val filled = listOfNotNull(
+        "${totalKm.trim()} ק״מ".takeIf { hasVehicle && totalKm.isNotBlank() },
+        when (treatedCount) {
+            0 -> null
+            1 -> "טופל רכב אחד"
+            else -> "טופלו $treatedCount רכבים"
+        },
+    )
+    return filled.joinToString(" · ").ifEmpty { EVENT_ASSIGN_EDIT_HINT }
 }
 
 /** When entering the system שלוחה the web defaults כביש to the road containing 101. */

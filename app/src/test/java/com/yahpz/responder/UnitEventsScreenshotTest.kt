@@ -270,7 +270,7 @@ object UnitEventsFixtures {
         setQuery = {},
         fill = LeadFillActions(
             load = { error("no backend in screenshot tests") },
-            save = { _, _, _ -> null },
+            save = { _, _, next -> EventSave(next) },
             loadLists = {},
             unavailableIds = { emptySet() },
             showToast = { _, _ -> },
@@ -286,6 +286,7 @@ object UnitEventsFixtures {
         removeFromMyActive = {},
         showToast = { _, _ -> },
         loadResponders = { error("no backend in screenshot tests") },
+        loadPhotos = { EventPhotoSet(emptyList(), emptyList()) },
         enrichments = EnrichmentActions(
             load = { emptyList() },
             add = { _, _, _ -> null },

@@ -9,8 +9,6 @@ import com.yahpz.domain.BroadcastChannel
 import com.yahpz.domain.BroadcastLogEntry
 import com.yahpz.domain.BroadcastSendResult
 import com.yahpz.domain.ClosedListItem
-import com.yahpz.domain.CockpitEventInput
-import com.yahpz.domain.CockpitResponderInput
 import com.yahpz.domain.ContactSearchFields
 import com.yahpz.domain.CrewLiveShift
 import com.yahpz.domain.DuplicateParticipation
@@ -226,6 +224,7 @@ data class EventListItem(
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("ended_at") val endedAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
     val location: String? = null,
     @Serializable(with = EventStatusSerializer::class)
     val status: EventStatus,
@@ -397,86 +396,6 @@ data class EventListItem(
 }
 
 @Serializable
-data class CockpitResponderRow(
-    val id: String,
-    @SerialName("responder_id") val responderId: String? = null,
-    @SerialName("ended_at") val endedAt: String? = null,
-    @Serializable(with = ParticipationStatusSerializer::class)
-    val status: ParticipationStatus = ParticipationStatus.PENDING,
-) {
-    val asInput: CockpitResponderInput
-        get() = CockpitResponderInput(
-            id = id,
-            responderId = responderId,
-            endedAt = endedAt,
-            status = status,
-        )
-}
-
-@Serializable
-data class CockpitEventListItem(
-    val id: String,
-    @SerialName("created_at") val createdAt: String,
-    @SerialName("police_event_id") val policeEventId: String? = null,
-    @Serializable(with = EventStatusSerializer::class)
-    val status: EventStatus,
-    @SerialName("is_cancelled") val isCancelled: Boolean = false,
-    val location: String? = null,
-    @SerialName("frozen_over_60km") val frozenOver60km: Boolean = false,
-    @SerialName("frozen_suspicious_duplicate") val frozenSuspiciousDuplicate: Boolean = false,
-    @SerialName("location_lat")
-    @Serializable(with = OptionalDoubleSerializer::class)
-    val locationLat: Double? = null,
-    @SerialName("location_lng")
-    @Serializable(with = OptionalDoubleSerializer::class)
-    val locationLng: Double? = null,
-    @SerialName("event_type")
-    @Serializable(with = OptionalNamedSerializer::class)
-    val eventType: Named? = null,
-    @Serializable(with = OptionalNamedSerializer::class)
-    val road: Named? = null,
-    @SerialName("shift_lead")
-    @Serializable(with = OptionalPersonNameSerializer::class)
-    val shiftLead: PersonName? = null,
-    @SerialName("secondary_leads")
-    val secondaryLeads: List<EventSecondaryLeadRow> = emptyList(),
-    @SerialName("shift_lead_id") val shiftLeadId: String? = null,
-    val responders: List<CockpitResponderRow> = emptyList(),
-) {
-    val freeze: EventFreezeFlags
-        get() = EventFreezeFlags(frozenOver60km, frozenSuspiciousDuplicate)
-
-    val asInput: CockpitEventInput
-        get() = CockpitEventInput(
-            id = id,
-            createdAt = createdAt,
-            policeEventId = policeEventId,
-            status = status,
-            isCancelled = isCancelled,
-            location = location,
-            locationLat = locationLat,
-            locationLng = locationLng,
-            eventTypeName = eventType?.name,
-            roadName = road?.name,
-            leadFullName = if (secondaryLeads.isEmpty()) {
-                shiftLead?.fullName
-            } else {
-                secondaryLeads.leadsCaptionWith(shiftLead)
-            },
-            leadCallsign = if (secondaryLeads.isEmpty()) shiftLead?.callsign else "",
-            shiftLeadId = shiftLeadId,
-            responders = responders.map { it.asInput },
-        )
-
-    fun blocksAssignedVolunteerEdit(viewerId: String?): Boolean =
-        isAssignedVolunteerEventEditBlocked(
-            viewerId,
-            responders.map { it.responderId },
-            secondaryLeads.map { it.userId },
-        )
-}
-
-@Serializable
 data class VehicleOption(
     val id: String? = null,
     @SerialName("plate_number") val plateNumber: String,
@@ -571,6 +490,7 @@ data class EventMediaRow(
     @SerialName("created_at") val createdAt: String,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val uploader: PersonName? = null,
+    @SerialName("not_vehicle") val notVehicle: Boolean = false,
     val plates: List<EventMediaPlateLink> = emptyList(),
 )
 

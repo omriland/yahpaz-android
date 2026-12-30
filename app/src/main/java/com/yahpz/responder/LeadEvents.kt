@@ -1,11 +1,12 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.COCKPIT_DONE_WINDOW
 import com.yahpz.domain.canRemoveFromMyActive
+import com.yahpz.domain.isRecentlyFilled
 import com.yahpz.domain.EventStatus
 import com.yahpz.domain.HELD_FROM_RESPONDERS_LABEL
 import com.yahpz.domain.LEAD_ENTERED_LABEL
 import com.yahpz.domain.LeadGap
-import com.yahpz.domain.LeadGapField
 import com.yahpz.domain.LeadGapPerson
 import com.yahpz.domain.LeadGapSource
 import com.yahpz.domain.ParticipationStatus
@@ -13,9 +14,11 @@ import com.yahpz.domain.fieldsMatchQuery
 import com.yahpz.domain.fillableLeadGaps
 import com.yahpz.domain.filterShiftEvents
 import com.yahpz.domain.isEventEditAgeLocked
+import com.yahpz.domain.isInCockpitWindow
 import com.yahpz.domain.isInUnitFrontWindow
 import com.yahpz.domain.leadGaps
 import com.yahpz.domain.leadGapsLine
+import com.yahpz.domain.parseServerInstant
 import com.yahpz.domain.resolvePatrolCallsign
 import java.time.Instant
 import java.time.LocalDate
@@ -43,9 +46,12 @@ internal class LeadEvent(
         get() = event.isCancelled ||
             (gaps.isEmpty() && (event.status == EventStatus.DONE || (event.responders.isNotEmpty() && waitingFor.isEmpty())))
 
+    /** A detail that a shift lead fills in is missing. Without one, the event waits only for its volunteers, or for nobody. */
+    val waitsForLead: Boolean get() = gaps.isNotEmpty()
+
     /** Open work of this viewer. A locked event with nothing left to fill is nobody's work any more. */
     val isOpenForMe: Boolean
-        get() = isMine && !isClosed && (gaps.isEmpty() || fillable.isNotEmpty() || isBlockedAsVolunteer)
+        get() = isMine && waitsForLead && (fillable.isNotEmpty() || isBlockedAsVolunteer)
 }
 
 internal fun EventListItem.leadGapSource(): LeadGapSource {
@@ -105,16 +111,16 @@ internal fun leadEventLists(ui: AppUiState, filter: LeadListFilter, today: Local
             val own = events.filter { row ->
                 val id = row.event.id
                 // Taking an event off the list never hides details that wait for this lead.
-                (row.isOpenForMe && (id !in hidden || row.fillable.isNotEmpty())) || (id in pinned && !row.isClosed)
+                (row.isOpenForMe && (id !in hidden || row.fillable.isNotEmpty())) || (id in pinned && row.waitsForLead)
             }.sortedBy { it.fillable.isEmpty() }
             val ownIds = own.map { it.event.id }.toSet()
             val unit = events.filter {
-                it.event.id !in ownIds && !it.isMine && !it.isClosed && isInUnitFrontWindow(it.event.createdAt, now)
+                it.event.id !in ownIds && !it.isMine && it.waitsForLead && isInUnitFrontWindow(it.event.createdAt, now)
             }
             LeadEventLists(own, unit)
         }
         // The rules the drawer asks by, so every event here has something to fill in.
-        LeadListFilter.DETAILS -> events.filter { it.gaps.isNotEmpty() }.partition { it.isMine }.let { (own, unit) -> LeadEventLists(own, unit) }
+        LeadListFilter.DETAILS -> events.filter { it.waitsForLead }.partition { it.isMine }.let { (own, unit) -> LeadEventLists(own, unit) }
         LeadListFilter.MINE -> LeadEventLists(events.filter { it.isMine }, emptyList())
         LeadListFilter.ALL -> {
             val shown = if (ui.showOlderUnitEvents || query.isNotEmpty()) events else events.filter { it.event.eventDate.take(10) == today.toString() }
@@ -123,16 +129,51 @@ internal fun leadEventLists(ui: AppUiState, filter: LeadListFilter, today: Local
     }
 }
 
+/** What the cockpit shows: [open] waits for a shift lead, and in [done] the last detail came in within the hour. */
+internal class CockpitEvents(val open: List<LeadEvent>, val done: List<LeadEvent>)
+
+/** The unit's events of the last hours, the newest first. */
+internal fun cockpitEvents(ui: AppUiState, query: String, now: Instant): CockpitEvents {
+    val events = (ui.unitEvents + ui.myActiveUnitEvents)
+        .distinctBy { it.id }
+        .filter { query.isBlank() || fieldsMatchQuery(it.leadSearchFields, query.trim()) }
+        .map { leadEvent(it, ui, now) }
+        .sortedByDescending { it.event.createdAt?.let(::parseServerInstant) }
+    return CockpitEvents(
+        open = events.filter { it.waitsForLead && isInCockpitWindow(it.event.createdAt, now) },
+        done = events.filter { it.wasJustFilled(now) },
+    )
+}
+
+/** Nothing is missing any more, and the last change is from this hour. An event that ended in its fifth hour gets its hour too. */
+private fun LeadEvent.wasJustFilled(now: Instant): Boolean {
+    if (waitsForLead || event.isCancelled || event.isShiftBorn) return false
+    if (!isInCockpitWindow(event.createdAt, now.minus(COCKPIT_DONE_WINDOW)) && !isInCockpitWindow(event.createdAt, now)) return false
+    return isRecentlyFilled(event.responders.map { it.fillCompletableAt } + event.updatedAt, now)
+}
+
 /** A lead looks for an event by its road, place, number, type, shift lead or volunteer. */
 internal val EventListItem.leadSearchFields: List<String?>
-    get() = unitSearchFields + responders.map { it.profile?.fullName }
+    get() = unitSearchFields + responders.flatMap { listOf(it.profile?.fullName, it.profile?.callsign) }
+
+/** Who went out to the event, each with their number, so nobody has to look it up elsewhere. */
+internal fun EventListItem.crewLine(): String = responders.mapNotNull { row ->
+    val name = row.profile?.fullName?.trim()?.ifEmpty { null } ?: return@mapNotNull null
+    listOfNotNull(name, row.profile.callsign?.trim()?.ifEmpty { null }).joinToString(" ")
+}.joinToString(", ")
+
+/** Who leads the event, or nothing when it has no name yet. */
+internal fun LeadEvent.leadsLine(): String {
+    val caption = event.leadsCaption()
+    return if (caption.isBlank() || caption.startsWith("אחמ״ש")) caption else "אחמ״ש $caption"
+}
 
 /** Small lines under the title: when and where, and who is on it. */
 internal fun LeadEvent.lines(today: LocalDate, query: String): List<String> = listOfNotNull(
     eventRowMeta(event, today, query),
     when {
-        !isMine -> event.leadsCaption().takeIf { it.isNotBlank() }?.let { if (it.startsWith("אחמ״ש")) it else "אחמ״ש $it" }
-        event.responders.size > 1 || gaps.isNotEmpty() -> event.responders.mapNotNull { it.profile?.fullName }.joinToString(", ")
+        !isMine -> leadsLine().takeIf { it.isNotEmpty() }
+        event.responders.size > 1 || gaps.isNotEmpty() -> event.crewLine()
         else -> null
     },
 )
