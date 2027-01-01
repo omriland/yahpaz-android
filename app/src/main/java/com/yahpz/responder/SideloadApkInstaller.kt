@@ -7,6 +7,7 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import com.yahpz.domain.downloadShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -37,23 +38,26 @@ object SideloadApkInstaller {
                 throw NeedsUnknownSourcesException()
             }
             val dest = File(app.cacheDir, "sideload-update.apk")
-            downloadTo(apkUrl, dest, onProgress)
+            downloadApk(apkUrl, dest, likelySize = File(app.applicationInfo.sourceDir).length(), onProgress)
             commitInstallSession(app, dest)
         }
     }
 
-    private fun downloadTo(apkUrl: String, dest: File, onProgress: (Float) -> Unit) {
+    /** [likelySize] stands in for the file's size when the server doesn't give it. */
+    internal fun downloadApk(apkUrl: String, dest: File, likelySize: Long, onProgress: (Float) -> Unit) {
         val connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 120_000
             requestMethod = "GET"
             instanceFollowRedirects = true
+            // Android asks for a compressed answer by default, and a compressed answer comes without its size.
+            setRequestProperty("Accept-Encoding", "identity")
         }
         try {
             if (connection.responseCode !in 200..299) {
                 error("http ${connection.responseCode}")
             }
-            val total = connection.contentLengthLong.takeIf { it > 0 } ?: -1L
+            val knownSize = connection.contentLengthLong.takeIf { it > 0 }
             dest.outputStream().use { out ->
                 connection.inputStream.use { input ->
                     val buf = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -63,7 +67,7 @@ object SideloadApkInstaller {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         copied += n
-                        if (total > 0) onProgress((copied.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                        onProgress(downloadShare(copied, knownSize, likelySize))
                     }
                 }
             }
