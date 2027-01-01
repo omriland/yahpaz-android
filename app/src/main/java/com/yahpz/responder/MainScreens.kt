@@ -83,6 +83,7 @@ fun MainScreens(app: AppModel, ui: AppUiState) {
     var dialog by remember { mutableStateOf<AccountDialog?>(null) }
     val account = AccountEntry(ui.profile?.fullName.orEmpty(), onOpen = { dialog = AccountDialog.MENU })
     val onShift = onShiftNotice(ui.currentShift, now, onShiftScreen = false, onOpen = { app.openLiveShift() })
+    OnShiftEnded(ui.currentShift, now, app::refreshShiftBar)
 
     MainNavigation(
         layout = layout,

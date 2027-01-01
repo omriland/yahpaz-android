@@ -184,6 +184,7 @@ fun LiveShiftScreen(shiftId: String, app: AppModel, ui: AppUiState, onBack: () -
         } catch (_: Exception) {
             load as? LiveShiftLoad.Ready ?: LiveShiftLoad.Failed
         }
+        app.refreshShiftBar()
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { reload() } }
