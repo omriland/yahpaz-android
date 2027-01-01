@@ -486,6 +486,7 @@ private fun ShiftTimePickerDialog(
         initialMinute = initial.substringAfter(":", "").toIntOrNull() ?: 0,
         is24Hour = true,
     )
+    HoldsSigning()
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FieldTheme.over,

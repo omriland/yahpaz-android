@@ -152,6 +152,7 @@ internal fun ImmersiveImageViewer(
     contentDescription: String?,
     onDismiss: () -> Unit,
 ) {
+    HoldsSigning()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.yahpz.domain.AdaptiveLayout
 import com.yahpz.domain.MobileNavEntry
 import com.yahpz.domain.NavigationStyle
+import com.yahpz.domain.waitingDocumentsLabel
 
 internal const val BOTTOM_BAR_TAG = "bottom-bar"
 internal const val NAVIGATION_RAIL_TAG = "navigation-rail"
@@ -59,7 +60,12 @@ internal const val NAVIGATION_RAIL_TAG = "navigation-rail"
 data class CreateAction(val label: String, val onClick: () -> Unit)
 
 /** Who is signed in, and the way to their account menu. */
-data class AccountEntry(val name: String, val onOpen: () -> Unit)
+data class AccountEntry(
+    val name: String,
+    /** Documents the person is asked to sign. */
+    val toSign: Int = 0,
+    val onOpen: () -> Unit,
+)
 
 /** The places a person moves between, and how many reports wait behind one of them. */
 data class MainPlaces(val places: List<MobileNavEntry>, val selected: String?, val waiting: Map<String, Int> = emptyMap())
@@ -100,7 +106,7 @@ internal val topRoom: WindowInsets
 
 /** Only the strip behind the clock takes the head's colour. The bottom edge stays the page's. */
 @Composable
-private fun BelowStatusBar(stripColor: Color, content: @Composable () -> Unit) {
+internal fun BelowStatusBar(stripColor: Color, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(FieldTheme.page)) {
         Box(Modifier.fillMaxWidth().background(stripColor).windowInsetsPadding(topRoom))
         Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(topRoom).safeDrawingPadding()) { content() }
@@ -261,7 +267,7 @@ private fun PlaceLabel(text: String, color: Color) = Text(
 )
 
 @Composable
-private fun WaitingDot(count: Int, modifier: Modifier) {
+internal fun WaitingDot(count: Int, modifier: Modifier) {
     Box(
         modifier.heightIn(min = 18.dp).widthIn(min = 18.dp).background(FieldTheme.go, CircleShape).padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
@@ -271,13 +277,17 @@ private fun WaitingDot(count: Int, modifier: Modifier) {
 /** The person's initials, on the head of every main screen. */
 @Composable
 fun AccountButton(account: AccountEntry, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(FieldTheme.navyRaised)
-            .clickable(role = Role.Button, onClick = account.onOpen)
-            .semantics { contentDescription = "החשבון והכלים שלי, ${account.name}" },
-        contentAlignment = Alignment.Center,
-    ) { Text(initialsOf(account.name), style = TypeScale.label, color = FieldTheme.onNavy, modifier = Modifier.clearAndSetSemantics {}) }
+    val spoken = "החשבון והכלים שלי, ${account.name}" + if (account.toSign > 0) ", ${waitingDocumentsLabel(account.toSign)}" else ""
+    Box(modifier) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(FieldTheme.navyRaised)
+                .clickable(role = Role.Button, onClick = account.onOpen)
+                .semantics { contentDescription = spoken },
+            contentAlignment = Alignment.Center,
+        ) { Text(initialsOf(account.name), style = TypeScale.label, color = FieldTheme.onNavy, modifier = Modifier.clearAndSetSemantics {}) }
+        if (account.toSign > 0) WaitingDot(account.toSign, Modifier.align(Alignment.TopStart).clearAndSetSemantics {})
+    }
 }

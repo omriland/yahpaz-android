@@ -61,7 +61,9 @@ private fun pushedScreen(ui: AppUiState, tab: AppTab, listDetail: Boolean): Push
 internal fun AppUiState.showsBlueTop(layout: AdaptiveLayout): Boolean {
     if (!isSignedIn || privacyOpen) return false
     if (showsViewAsBanner) return true
-    if (mustChangePassword || fillEventId != null || trackToken != null || sessionOffline) return false
+    if (mustChangePassword || trackToken != null || sessionOffline) return false
+    if (signing.isOpen) return true
+    if (fillEventId != null) return false
     if (layout.navigation == NavigationStyle.RAIL) return true
     val tab = shownTab(this)
     return when (pushedScreen(this, tab, layout.listDetail)) {
@@ -81,7 +83,7 @@ fun MainScreens(app: AppModel, ui: AppUiState) {
     // A list keeps its place and its filter while something is open over it.
     val places = rememberSaveableStateHolder()
     var dialog by remember { mutableStateOf<AccountDialog?>(null) }
-    val account = AccountEntry(ui.profile?.fullName.orEmpty(), onOpen = { dialog = AccountDialog.MENU })
+    val account = AccountEntry(ui.profile?.fullName.orEmpty(), ui.documentsToSign, onOpen = { dialog = AccountDialog.MENU })
     val onShift = onShiftNotice(ui.currentShift, now, onShiftScreen = false, onOpen = { app.openLiveShift() })
     OnShiftEnded(ui.currentShift, now, app::refreshShiftBar)
 
@@ -169,7 +171,7 @@ private fun TabBody(
     account: AccountEntry,
     onShift: OnShiftNotice?,
 ) {
-    val head: PageHead = { below -> TabHead(ui, tab, account, onShift, below) }
+    val head: PageHead = { below -> TabHead(ui, tab, account, onShift, app.signing::resume, below) }
     when (tab) {
         AppTab.TODAY -> HomeScreen(app, ui, now, head)
         AppTab.COCKPIT -> CockpitScreen(app, ui, now, head)
@@ -198,6 +200,7 @@ private fun TabHead(
     tab: AppTab,
     account: AccountEntry,
     onShift: OnShiftNotice?,
+    onSign: () -> Unit,
     below: @Composable () -> Unit,
 ) {
     val place = mainPlaces(ui.roles).firstOrNull { appTabForMobileView(it.view) == tab }
@@ -205,6 +208,7 @@ private fun TabHead(
         if (onShift != null && tab != AppTab.CONTACTS) {
             OnShiftBar(onShift, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
         }
+        ui.signing.postponedUntilMs?.let { PostponedSigningBar(it, onSign, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) }
         below()
     }
 }
@@ -251,6 +255,10 @@ private fun ToolBody(app: AppModel, ui: AppUiState, destination: ToolsDestinatio
         ToolsDestination.HUB -> {}
         ToolsDestination.PROFILE -> capped { ProfileScreen(app, ui, onBack) }
         ToolsDestination.MY_KM -> capped { MyKmScreen(ui.userId, onBack) }
+        ToolsDestination.MY_DOCUMENTS -> capped {
+            MyDocumentsScreen(ui, remember(app) { SigningActions.of(app.signing) }, onReload = app::reloadMyDocuments, onBack)
+        }
+        ToolsDestination.ADMIN_DOCUMENTS -> capped { AdminDocumentsScreen(onBack) }
         ToolsDestination.MAP -> MapScreen(app, ui, onBack)
         ToolsDestination.REPORT_CATALOG -> capped { ReportsCatalogScreen(app, ui, onBack) }
         ToolsDestination.REPORT -> ReportScreen(app, ui, onBack)

@@ -35,6 +35,7 @@ fun RootScreen(
     onPlayUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    OpenSigningWhenFree(ui, app.signing::open)
     Box(Modifier.fillMaxSize().background(FieldTheme.page)) {
         Column(Modifier.fillMaxSize()) {
             val bannerShown = TopBanners(app, ui)
@@ -46,7 +47,7 @@ fun RootScreen(
                     .then(if (bannerShown) Modifier.consumeWindowInsets(topRoom) else Modifier),
             ) {
                 CurrentScreen(app, ui, onPlayUpdate)
-                val ready = ui.isSignedIn && ui.forceUpdate == null && !ui.mustChangePassword
+                val ready = ui.isSignedIn && ui.forceUpdate == null && !ui.mustChangePassword && ui.signing.due.isEmpty() && !ui.signing.isOpen
                 if (ui.personalVehiclePromptOpen && ready) {
                     PersonalVehiclePromptSheet(onDismiss = app::dismissPersonalVehiclePrompt)
                 }
@@ -66,7 +67,7 @@ fun RootScreen(
         }
         if (ui.privacyOpen && ui.forceUpdate == null) PrivacyPolicyScreen(onClose = app::closePrivacy)
         val optionalUpdate = ui.optionalUpdate
-        if (optionalUpdate != null && ui.forceUpdate == null && !ui.privacyOpen) {
+        if (optionalUpdate != null && ui.forceUpdate == null && !ui.privacyOpen && ui.signing.due.isEmpty() && !ui.signing.isOpen) {
             OptionalUpdateSheet(
                 update = optionalUpdate,
                 onLater = {
@@ -110,6 +111,11 @@ private fun CurrentScreen(app: AppModel, ui: AppUiState, onPlayUpdate: () -> Uni
         }
         !ui.isSignedIn -> LoginGate(app, ui)
         ui.mustChangePassword -> SafeEdgeScreen { NewPasswordScreen(app) }
+        ui.signing.isOpen -> SigningGateScreen(
+            signing = ui.signing,
+            actions = remember(app) { SigningActions.of(app.signing) },
+            exits = remember(app) { SigningExits(app.signing::postpone, app.signing::skip, app.signing::leave, app::signOut) },
+        )
         ui.fillEventId != null -> SafeEdgeScreen(capWidth = !sideBySideReport) {
             if (ui.fillShiftBorn) ShiftBornFillScreen(ui.fillEventId, app) else FillScreen(ui.fillEventId, app)
         }
