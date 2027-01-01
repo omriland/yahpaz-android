@@ -52,6 +52,8 @@ class SignatureInk(lines: List<FloatArray> = emptyList()) {
     }
 
     internal fun extendLine(x: Float, y: Float) {
+        // Cleared by another finger while this one still draws: a new touch starts a new line.
+        if (lines.isEmpty()) return
         lines[lines.lastIndex] = lines.last() + floatArrayOf(x, y)
     }
 

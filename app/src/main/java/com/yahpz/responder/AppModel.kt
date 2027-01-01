@@ -708,12 +708,14 @@ class AppModel : ViewModel() {
             if (error != null) {
                 showToast(error, StampTone.PENDING)
                 if (error.contains("התחברו")) {
+                    signing.stop()
                     _state.value = AppUiState(booting = false)
                 }
                 return@launch
             }
             val id = YahpazAPI.sessionUserId()
             if (id == null) {
+                signing.stop()
                 _state.value = AppUiState(booting = false)
                 showToast(IMPERSONATION_STOPPED, StampTone.DONE)
                 return@launch

@@ -50,12 +50,16 @@ class SigningController(
     private val toast: (String) -> Unit,
 ) {
     private val loading = Mutex()
+    private val loadingMine = Mutex()
     private var ownerId: String? = null
     private var expiry: Job? = null
 
     private fun change(next: SigningState.() -> SigningState) = state.update { it.copy(signing = it.signing.next()) }
 
-    /** At sign-in and at start: whoever has something to sign sees it before anything else. */
+    /**
+     * At start, whoever has something to sign sees it before anything else. After that the screens are already in use,
+     * and [OpenSigningWhenFree] opens it once nobody is in the middle of a form.
+     */
     suspend fun start(userId: String) {
         if (ownerId != userId) {
             ownerId = userId
@@ -63,7 +67,7 @@ class SigningController(
         }
         scope.launch { reloadMine() }
         reloadPending()
-        open()
+        if (state.value.booting) open()
     }
 
     fun stop() {
@@ -86,11 +90,12 @@ class SigningController(
         checkTime()
     }
 
-    suspend fun reloadMine() {
+    /** One at a time. An answer that left before a signature was saved must not take the signature back. */
+    suspend fun reloadMine() = loadingMine.withLock {
         val userId = ownerId ?: return
         val mine = attempt { DocumentsApi.mine(userId) }
         if (ownerId != userId) return
-        state.update { it.copy(myDocuments = mine ?: it.myDocuments, myDocumentsFailed = mine == null) }
+        state.update { it.copy(myDocuments = mine?.keepingSigned(it) ?: it.myDocuments, myDocumentsFailed = mine == null) }
     }
 
     /** Ends a postponement whose two hours passed, now or when they will. */
@@ -132,6 +137,11 @@ class SigningController(
         null
     }.await()
 }
+
+private fun List<SigningDocument>.keepingSigned(known: AppUiState): List<SigningDocument> = map { document ->
+    if (document.isSigned || document.id !in known.signing.signedIds) return@map document
+    document.copy(signature = known.myDocuments?.firstOrNull { it.id == document.id }?.signature)
+}.sortedBy { it.isSigned }
 
 /** What the list shows until the server's own time of the signature arrives. */
 private fun List<SigningDocument>.signedNow(documentId: String, input: SignatureInput): List<SigningDocument> = map {

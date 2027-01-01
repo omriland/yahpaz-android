@@ -176,4 +176,19 @@ class SignatureSaveTest {
         controller.stop()
         assertEquals(AppUiState().signing, state.value.signing)
     }
+
+    /** After sign-in the screens are already in use, so a document waits until nobody is in a form. */
+    @Test
+    fun onlyAStartingAppOpensTheSigningByItself() {
+        fun startWhile(booting: Boolean): Boolean {
+            controller.stop()
+            state.value = AppUiState(booting = booting, signing = state.value.signing)
+            runBlocking { controller.start(GalleryFixtures.ME) }
+            state.value = state.value.copy(signing = state.value.signing.loaded(listOf(document)))
+            runBlocking { controller.start(GalleryFixtures.ME) }
+            return state.value.signing.isOpen
+        }
+        assertTrue(startWhile(booting = true))
+        assertFalse(startWhile(booting = false))
+    }
 }

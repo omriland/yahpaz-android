@@ -190,6 +190,15 @@ class SigningScreensTest(private val shape: String, private val qualifiers: Stri
     }
 
     @Test
+    fun clearingWhileAFingerStillDrawsIsSafe() {
+        val ink = SignatureInk()
+        ink.startLine(0.1f, 0.1f)
+        ink.clear()
+        ink.extendLine(0.2f, 0.2f)
+        assertTrue(!ink.hasInk)
+    }
+
+    @Test
     fun aFailedSaveKeepsTheDrawingAndOffersAWayOut() {
         saveError = SIGNATURE_SAVE_FAILED
         showGate()
@@ -336,7 +345,8 @@ class SigningScreensTest(private val shape: String, private val qualifiers: Stri
     @Test
     fun homeWhileTheSigningIsPostponed() {
         val postponed = SigningFixtures.gate.postponed(SigningFixtures.now)
-        show { MainScreens(AppModel(), ui.copy(signing = postponed)) }
+        val app = AppModel()
+        show { MainScreens(app, ui.copy(signing = postponed)) }
         compose.onNodeWithText("החתימה נדחתה עד 19:50").assertExists()
         shoot("16-home-postponed")
     }

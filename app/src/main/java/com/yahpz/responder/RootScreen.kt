@@ -47,7 +47,7 @@ fun RootScreen(
                     .then(if (bannerShown) Modifier.consumeWindowInsets(topRoom) else Modifier),
             ) {
                 CurrentScreen(app, ui, onPlayUpdate)
-                val ready = ui.isSignedIn && ui.forceUpdate == null && !ui.mustChangePassword && !ui.signing.isOpen
+                val ready = ui.isSignedIn && ui.forceUpdate == null && !ui.mustChangePassword && ui.signing.due.isEmpty() && !ui.signing.isOpen
                 if (ui.personalVehiclePromptOpen && ready) {
                     PersonalVehiclePromptSheet(onDismiss = app::dismissPersonalVehiclePrompt)
                 }
@@ -67,7 +67,7 @@ fun RootScreen(
         }
         if (ui.privacyOpen && ui.forceUpdate == null) PrivacyPolicyScreen(onClose = app::closePrivacy)
         val optionalUpdate = ui.optionalUpdate
-        if (optionalUpdate != null && ui.forceUpdate == null && !ui.privacyOpen && !ui.signing.isOpen) {
+        if (optionalUpdate != null && ui.forceUpdate == null && !ui.privacyOpen && ui.signing.due.isEmpty() && !ui.signing.isOpen) {
             OptionalUpdateSheet(
                 update = optionalUpdate,
                 onLater = {
