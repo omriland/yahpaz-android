@@ -61,6 +61,15 @@ fun onShiftNotice(shift: CurrentShift?, now: Instant, onShiftScreen: Boolean, on
     )
 }
 
+/** Runs once when the shift's hours are over: everything may already be documented, and then the bar has to go. */
+@Composable
+fun OnShiftEnded(shift: CurrentShift?, now: Instant, onEnded: () -> Unit) {
+    val endedShiftId = shift?.takeIf { shiftWindowPhase(it.startsAt, it.endsAt, now) == ShiftPhase.FINISHING }?.id
+    LaunchedEffect(endedShiftId) {
+        if (endedShiftId != null) onEnded()
+    }
+}
+
 /** On the blue head of the main screens while a shift runs. The whole bar opens the shift. */
 @Composable
 fun OnShiftBar(notice: OnShiftNotice, modifier: Modifier = Modifier) {

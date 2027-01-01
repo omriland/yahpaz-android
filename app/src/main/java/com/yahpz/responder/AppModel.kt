@@ -409,17 +409,28 @@ class AppModel : ViewModel() {
 
     fun closeLiveShift() {
         _state.update { it.copy(liveShiftScreenId = null) }
+        refreshShiftBar()
     }
 
-    /** A failed fetch keeps the shift already known, so the bar does not blink off on a bad network. */
+    /** When the app opens or comes back: also takes the person to a shift that has started. */
     private suspend fun reloadCurrentShift() {
-        val row = runCatching { YahpazAPI.fetchMyCurrentShift() }.getOrElse { return }
+        fetchCurrentShift()?.let(::openLiveShiftOnFirstActiveStart)
+    }
+
+    /** After anything that may finish or reopen the shift's documentation. Never moves the person to another screen. */
+    fun refreshShiftBar() {
+        if (_state.value.isSignedIn) viewModelScope.launch { fetchCurrentShift() }
+    }
+
+    /**
+     * The server decides which shift the bar shows, if any. A failed fetch keeps the shift already known, so the
+     * bar does not blink off on a bad network. One at a time, so an answer from before a save never lands last.
+     */
+    private suspend fun fetchCurrentShift(): CurrentShift? = currentShiftMutex.withLock {
+        val row = runCatching { YahpazAPI.fetchMyCurrentShift() }.getOrElse { return null }
         val shift = row?.let(::currentShiftFromRow)
-        _state.update {
-            val screenGone = shift == null && it.liveShiftScreenId != null && it.liveShiftScreenId == it.currentShift?.id
-            it.copy(currentShift = shift, liveShiftScreenId = if (screenGone) null else it.liveShiftScreenId)
-        }
-        if (shift != null) openLiveShiftOnFirstActiveStart(shift)
+        _state.update { it.withCurrentShift(shift, Instant.now()) }
+        shift
     }
 
     private fun openLiveShiftOnFirstActiveStart(shift: CurrentShift) {
@@ -756,6 +767,12 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** After a shift changed: the person's shift cards and the bar both read it. */
+    private fun refreshOwnShifts() {
+        viewModelScope.launch { reloadShifts() }
+        refreshShiftBar()
+    }
+
     suspend fun reloadVehicles() {
         if (_state.value.userId == null) return
         val hadVehicles = _state.value.vehicles.isNotEmpty()
@@ -885,6 +902,7 @@ class AppModel : ViewModel() {
         eventsRefresh = viewModelScope.launch {
             launch { reloadUnitEvents() }
             launch { reloadEvents() }
+            refreshShiftBar()
         }
     }
 
@@ -1475,7 +1493,7 @@ class AppModel : ViewModel() {
         crewOverlapRefusal(null, draft)?.let { return it }
         YahpazAPI.createUnitShift(draft)?.let { return it }
         reloadUnitShifts()
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         showToast(SHIFT_DRAFT_SAVED, StampTone.DONE)
         setTab(AppTab.UNIT_SHIFTS)
         return null
@@ -1485,7 +1503,7 @@ class AppModel : ViewModel() {
         crewOverlapRefusal(shiftId, draft)?.let { return it }
         YahpazAPI.updateUnitShift(shiftId, draft)?.let { return it }
         reloadUnitShifts()
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         showToast(SHIFT_DRAFT_SAVED, StampTone.DONE)
         closeTool()
         return null
@@ -1519,14 +1537,14 @@ class AppModel : ViewModel() {
     /** After the shared report saves: the inbox stamps and the shift cards both read it. */
     private fun refreshAfterShiftBornSave() {
         viewModelScope.launch { reloadEvents() }
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitShifts() }
     }
 
     suspend fun saveShiftOdometer(shiftId: String, odometerStart: String, odometerEnd: String, unit: OdometerUnit): String? {
         YahpazAPI.saveShiftOdometer(shiftId, odometerStart, odometerEnd, unit)?.let { return it }
         showToast(com.yahpz.domain.SHIFT_ODOMETER_SAVED, StampTone.DONE)
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitShifts() }
         return null
     }
@@ -1536,7 +1554,7 @@ class AppModel : ViewModel() {
         val error = YahpazAPI.updateUnitShift(shiftId, draft)
         if (error == null) {
             reloadUnitShifts()
-            viewModelScope.launch { reloadShifts() }
+            refreshOwnShifts()
         }
         return error
     }
@@ -1547,12 +1565,13 @@ class AppModel : ViewModel() {
                 val error = YahpazAPI.updateUnitShift(shiftId, draft)
                 if (error == null) {
                     reloadUnitShifts()
-                    reloadShifts()
+                    refreshOwnShifts()
                 }
             }
         }
     }
 
+    private val currentShiftMutex = Mutex()
     private val fillWriteMutex = Mutex()
     private val fillWriteLedger = FillWriteLedger()
 
