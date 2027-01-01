@@ -59,6 +59,7 @@ fun EventDraft.withTyped(base: EventDraft, typed: EventDraft): EventDraft {
         notes = pick { it.notes },
         isCancelled = pick { it.isCancelled },
         busLane = pick { it.busLane },
+        busLaneLocation = pick { it.busLaneLocation },
         shiftLeadId = pick { it.shiftLeadId },
         secondaryLeads = if (base.forPersistCompare().secondaryLeads != typed.forPersistCompare().secondaryLeads) typed.secondaryLeads else secondaryLeads,
         responders = crewWithTyped(responders, base.responders, typed.responders),

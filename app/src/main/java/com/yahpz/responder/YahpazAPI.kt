@@ -136,6 +136,7 @@ import com.yahpz.domain.canEditOwnFinalLog
 import com.yahpz.domain.canImpersonateTarget
 import com.yahpz.domain.canToggleEventCancelled
 import com.yahpz.domain.captionError
+import com.yahpz.domain.busLaneLocationForSave
 import com.yahpz.domain.changedPersistColumns
 import com.yahpz.domain.closedListMeta
 import com.yahpz.domain.closedListNameError
@@ -354,7 +355,7 @@ object YahpazAPI {
     private val eventListSelect = """
         id, event_date, police_event_id, patrol_callsign, patrol_callsign_prefix, patrol_callsign_number,
         started_at, ended_at, created_at, updated_at,
-        location, status, is_cancelled, bus_lane, origin, shift_lead_id, shift_id,
+        location, status, is_cancelled, bus_lane, bus_lane_location, origin, shift_lead_id, shift_id,
         frozen_over_60km, frozen_suspicious_duplicate,
         district:districts(name),
         event_type:event_types(name),
@@ -1726,6 +1727,7 @@ object YahpazAPI {
                     notes = draft.notes.nilIfEmpty(),
                     isCancelled = draft.isCancelled,
                     busLane = draft.busLane,
+                    busLaneLocation = busLaneLocationForSave(draft.busLaneLocation),
                     status = rowStatus.raw,
                     shiftLeadId = mainLeadId,
                     updatedAt = Instant.now().toString(),
@@ -1881,7 +1883,7 @@ object YahpazAPI {
                 event_type_id, event_type_detail, road_id,
                 location, location_place_id, location_lat, location_lng, location_pin_source,
                 location_pinned_at, location_pinned_by,
-                station, notes, is_cancelled, bus_lane, status, shift_lead_id,
+                station, notes, is_cancelled, bus_lane, bus_lane_location, status, shift_lead_id,
                 shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
                 $EVENT_SECONDARY_LEADS_EMBED,
                 responders:event_responders(
