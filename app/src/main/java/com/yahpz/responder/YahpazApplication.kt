@@ -19,6 +19,8 @@ class YahpazApplication : Application() {
         ShiftDraftStore.init(this)
         PhotoQueue.init(this)
         EventDraftStore.init(this)
+        PostponementStore.init(this)
+        DocumentsApi.init(this)
     }
 }
 

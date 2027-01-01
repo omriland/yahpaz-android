@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.yahpz.domain.ADMIN_DOCUMENTS_TITLE
+import com.yahpz.domain.MY_DOCUMENTS_TITLE
 import com.yahpz.domain.PROFILE_KM_TITLE
 import com.yahpz.domain.SUPPORT_WHATSAPP_DISPLAY
 import com.yahpz.domain.SUPPORT_WHATSAPP_FOOTER
@@ -20,6 +22,7 @@ import com.yahpz.domain.canStartImpersonation
 import com.yahpz.domain.canStartRolePreview
 import com.yahpz.domain.mobileNavEntries
 import com.yahpz.domain.parseRolePreviewRole
+import com.yahpz.domain.waitingDocumentsLabel
 
 class AccountActions(
     val openTool: (ToolsDestination) -> Unit,
@@ -52,6 +55,17 @@ internal fun AccountRows(ui: AppUiState, actions: AccountActions) {
         previewing = parseRolePreviewRole(ui.previewRole) != null,
     )
     RecordGroup {
+        RecordRow(
+            title = MY_DOCUMENTS_TITLE,
+            meta = ui.myDocuments?.let { if (it.isEmpty()) null else waitingDocumentsLabel(ui.documentsToSign) },
+            onClick = { actions.openTool(ToolsDestination.MY_DOCUMENTS) },
+            leading = { LeadIcon(YzIcons.Document) },
+            trailing = if (ui.documentsToSign > 0) {
+                { WaitingDot(ui.documentsToSign, Modifier) }
+            } else {
+                null
+            },
+        )
         if (ui.canRespond) MoreRow(PROFILE_KM_TITLE, YzIcons.Gauge) { actions.openTool(ToolsDestination.MY_KM) }
         if ("my_shifts" in views) {
             MoreRow(if ("shifts" in views) "משמרות" else "המשמרות שלי", YzIcons.Shifts, onClick = actions.openShifts)
@@ -68,6 +82,7 @@ internal fun AccountRows(ui: AppUiState, actions: AccountActions) {
     if ("users" in views || canViewAsUser || canViewAsRole) {
         MoreSection("ניהול") {
             if ("users" in views) MoreRow("משתמשים", YzIcons.People) { actions.openTool(ToolsDestination.ADMIN_USERS) }
+            if ("users" in views) MoreRow(ADMIN_DOCUMENTS_TITLE, YzIcons.Document, "מי חתם ומי עוד לא") { actions.openTool(ToolsDestination.ADMIN_DOCUMENTS) }
             if ("lists" in views) MoreRow("רשימות", YzIcons.Lists, "כבישים, סוגי אירוע, שלוחות") { actions.openTool(ToolsDestination.CLOSED_LISTS) }
             if ("fuel" in views) MoreRow("ניהול דלק", YzIcons.Fuel) { actions.openTool(ToolsDestination.FUEL_QUARTER) }
             if ("broadcast" in views) MoreRow("תפוצה", YzIcons.Megaphone) { actions.openTool(ToolsDestination.BROADCAST) }

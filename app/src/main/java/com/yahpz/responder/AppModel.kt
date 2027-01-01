@@ -47,6 +47,8 @@ import com.yahpz.domain.SIGN_IN_FAILED_TEXT
 import com.yahpz.domain.SessionRestoreOutcome
 import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftDraft
+import com.yahpz.domain.SigningDocument
+import com.yahpz.domain.SigningState
 import com.yahpz.domain.StampTone
 import com.yahpz.domain.USER_DELETED
 import com.yahpz.domain.USER_SAVED
@@ -108,6 +110,7 @@ enum class ToolsDestination {
     PROFILE, MY_KM, MAP,
     REPORT_CATALOG, REPORT,
     ADMIN_USERS, CLOSED_LISTS, FUEL_QUARTER, BROADCAST,
+    MY_DOCUMENTS, ADMIN_DOCUMENTS,
     NEW_EVENT, EDIT_EVENT, NEW_SHIFT, EDIT_SHIFT
 }
 
@@ -124,6 +127,8 @@ private val RESTORABLE_TOOLS_DESTINATIONS = listOf(
     ToolsDestination.BROADCAST,
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.CLOSED_LISTS,
+    ToolsDestination.MY_DOCUMENTS,
+    ToolsDestination.ADMIN_DOCUMENTS,
 )
 
 /** The tab of a mobile view, or null for a view that opens over the tabs instead. */
@@ -147,6 +152,7 @@ private fun ToolsDestination.isAllowed(ui: AppUiState): Boolean = when (this) {
     ToolsDestination.CLOSED_LISTS,
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.BROADCAST,
+    ToolsDestination.ADMIN_DOCUMENTS,
     -> ui.canAdmin
     ToolsDestination.REPORT_CATALOG,
     ToolsDestination.REPORT,
@@ -155,7 +161,9 @@ private fun ToolsDestination.isAllowed(ui: AppUiState): Boolean = when (this) {
     ToolsDestination.NEW_SHIFT,
     ToolsDestination.EDIT_SHIFT,
     -> ui.canManageUnit
-    ToolsDestination.HUB, ToolsDestination.PROFILE, ToolsDestination.MY_KM, ToolsDestination.MAP -> true
+    ToolsDestination.HUB, ToolsDestination.PROFILE, ToolsDestination.MY_KM, ToolsDestination.MAP,
+    ToolsDestination.MY_DOCUMENTS,
+    -> true
 }
 
 data class AppUiState(
@@ -251,11 +259,17 @@ data class AppUiState(
     val assignEventId: String? = null,
     /** The profile could not load for lack of a connection: the user stays signed in and can retry. */
     val sessionOffline: Boolean = false,
+    /** Mandatory documents, and the screen that holds the app until they are signed. */
+    val signing: SigningState = SigningState(),
+    /** Every document the person is asked to sign, signed or not. Null until it loaded once. */
+    val myDocuments: List<SigningDocument>? = null,
+    val myDocumentsFailed: Boolean = false,
 ) {
     val isSignedIn: Boolean get() = userId != null && profile != null
     val canManageUnit: Boolean get() = managesUnit(roles)
     val canAdmin: Boolean get() = isAdmin(roles)
     val canRespond: Boolean get() = isResponder(roles)
+    val documentsToSign: Int get() = myDocuments.orEmpty().count { !it.isSigned }
 }
 
 /** One save of a report: what to write, and the photos waiting for its vehicles. */
@@ -286,6 +300,7 @@ class AppModel : ViewModel() {
     private var lastAndroidReportAtMs: Long? = null
     private var liveShiftScreenOpenedThisStart = false
     private var bootstrapJob: Job? = null
+    val signing = SigningController(viewModelScope, _state) { showToast(it, StampTone.DONE) }
 
     /** False only for a model the process has just built, which is what a link from an earlier process needs. */
     val hasBootstrapped: Boolean get() = bootstrapJob != null
@@ -459,7 +474,10 @@ class AppModel : ViewModel() {
 
     fun onForeground() {
         viewModelScope.launch {
-            if (_state.value.isSignedIn) launch { reloadCurrentShift() }
+            if (_state.value.isSignedIn) {
+                launch { reloadCurrentShift() }
+                launch { signing.refresh() }
+            }
             reportAndroidSessionIfDue()
             val check = checkSideloadUpdates(BuildConfig.VERSION_CODE)
             if (check.force != null && _state.value.forceUpdate == null) {
@@ -631,6 +649,10 @@ class AppModel : ViewModel() {
         _state.update { it.copy(personalVehiclePromptOpen = true) }
     }
 
+    fun reloadMyDocuments() {
+        viewModelScope.launch { signing.reloadMine() }
+    }
+
     fun dismissPersonalVehiclePrompt() {
         _state.update { it.copy(personalVehiclePromptOpen = false) }
     }
@@ -642,6 +664,7 @@ class AppModel : ViewModel() {
             lastAndroidReportAtMs = null
             personalVehiclePromptShown = false
             liveShiftScreenOpenedThisStart = false
+            signing.stop()
             _state.value = AppUiState(booting = false)
         }
     }
@@ -1747,6 +1770,7 @@ class AppModel : ViewModel() {
                 launch { reloadEvents() }
                 launch { reloadShifts() }
                 launch { reloadVehicles() }
+                launch { signing.start(userId) }
             }
             maybeOpenPersonalVehiclePrompt()
             CrashReports.signedIn(userId)
@@ -1777,6 +1801,7 @@ class AppModel : ViewModel() {
     }
 
     private fun signOutLocally() {
+        signing.stop()
         _state.update {
             it.copy(
                 userId = null,

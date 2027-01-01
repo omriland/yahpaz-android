@@ -2,4 +2,6 @@
 <!-- Camera shots for event media are written here, then compressed and uploaded. -->
 <paths>
     <cache-path name="event_photos" path="event_photos/" />
+    <!-- A document the app cannot draw is handed to another app from here. -->
+    <cache-path name="signing_documents" path="signing_documents/" />
 </paths>

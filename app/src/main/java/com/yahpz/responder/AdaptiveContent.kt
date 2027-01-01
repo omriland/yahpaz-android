@@ -97,6 +97,7 @@ internal fun AdaptiveBottomSheet(
             )
         },
     ) {
+        HoldsSigning()
         LightClockAboveSheet()
         content()
     }
@@ -150,6 +151,7 @@ internal fun ConfirmDialog(
     busy: Boolean = false,
     error: String? = null,
 ) {
+    HoldsSigning()
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         shape = RoundedCornerShape(28.dp),

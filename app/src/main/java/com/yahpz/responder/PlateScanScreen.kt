@@ -77,6 +77,7 @@ fun ExperimentalPlateScanDialog(
     onDismiss: () -> Unit,
     onPlateScanned: (String) -> Unit,
 ) {
+    HoldsSigning()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
