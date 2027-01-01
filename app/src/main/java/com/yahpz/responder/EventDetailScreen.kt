@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.yahpz.domain.BUS_LANE_LOCATION_LABEL
 import com.yahpz.domain.DOCUMENTED_EVENT_KM_LABEL
 import com.yahpz.domain.EVENT_DELETE_ACTION
 import com.yahpz.domain.EVENT_DELETE_CONFIRM
@@ -264,6 +265,7 @@ private fun EventFacts(
     fact("שעת התחלה", LeadGapField.START_TIME, formatTime(event.startedAt))
     fact("שעת סיום", LeadGapField.END_TIME, formatTime(event.endedAt))
     LedgerRow("נת״צ", if (event.busLane) "כן" else "לא")
+    event.busLaneLocation?.takeIf { it.isNotBlank() }?.let { LedgerRow(BUS_LANE_LOCATION_LABEL, it) }
     KmFacts(event, ui, loaded)
     if (event.isShiftBorn && loaded != null) {
         shiftEventPlates(loaded).takeIf { it.isNotEmpty() }?.let { LedgerRow("מספרי כלי רכב", treatedPlatesLabel(it)) }
