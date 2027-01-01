@@ -248,6 +248,8 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.functions.Functions
@@ -472,12 +474,14 @@ object YahpazAPI {
     """.trimIndent()
 
     /** Built on first use, so a test that installs [fakeSignedInSession] never reaches the real system. */
-    val client by lazy {
+    @OptIn(SupabaseInternal::class)
+    val client: SupabaseClient by lazy {
         check(fakeSignedInSession == null) { "a fake session has no server behind it" }
         createSupabaseClient(
             supabaseUrl = AppConfig.supabaseUrl,
             supabaseKey = AppConfig.supabaseAnonKey,
         ) {
+            httpConfig { holdRequestsUntilSignedIn(AppConfig.supabaseAnonKey, storedSignIn) }
             install(Auth)
             install(Postgrest)
             install(Functions)
@@ -486,6 +490,12 @@ object YahpazAPI {
                 transferTimeout = 5.minutes
             }
         }
+    }
+
+    private val storedSignIn = object : SignInState {
+        override suspend fun awaitRestored() = client.auth.awaitInitialization()
+        override fun accessToken(): String? = client.auth.currentAccessTokenOrNull()
+        override fun isWaitingForConnection(): Boolean = isSignInWaitingForConnection()
     }
 
     suspend fun sessionUserId(): String? {
