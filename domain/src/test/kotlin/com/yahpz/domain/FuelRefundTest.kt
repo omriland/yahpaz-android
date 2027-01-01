@@ -61,4 +61,17 @@ class FuelRefundTest {
         assertEquals("אירוע אחד", rows[0].subtitle)
         assertEquals("1,200.5 ק״מ", rows[0].trailing)
     }
+
+    @Test
+    fun `a frozen teammate does not hold back the other volunteer's km`() {
+        val rows = buildFuelRefundRows(
+            listOf(FuelRefundProfileInput("r1", "אבי", "1"), FuelRefundProfileInput("r2", "בני", "2")),
+            listOf(
+                FuelRefundParticipationInput("r1", "e1", 120.0, isFrozen = true),
+                FuelRefundParticipationInput("r2", "e1", 20.0),
+            ),
+        )
+        assertEquals(listOf(0.0, 20.0), rows.map { it.totalKm })
+        assertEquals(listOf(0, 1), rows.map { it.eventCount })
+    }
 }
