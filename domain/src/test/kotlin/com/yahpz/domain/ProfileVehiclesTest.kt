@@ -133,4 +133,14 @@ class ProfileVehiclesTest {
             vehicleFieldsForSave("1234567", "  קורולה  "),
         )
     }
+
+    @Test
+    fun vehiclesNoteTellsNonAdminsWhoManagesCars() {
+        val viewOnly = "רכבים מנוהלים על ידי מנהל המערכת."
+        val star = "לחצו על הכוכב כדי לבחור רכב ראשי לאירועים ולמשמרות."
+        assertEquals(viewOnly, vehiclesNote(canStar = false, canManage = false))
+        assertEquals("$viewOnly $star", vehiclesNote(canStar = true, canManage = false))
+        assertEquals(star, vehiclesNote(canStar = true, canManage = true))
+        assertEquals(null, vehiclesNote(canStar = false, canManage = true))
+    }
 }

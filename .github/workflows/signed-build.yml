@@ -15,6 +15,7 @@ on:
       - claude/project-thread-h11yfy
       - claude/project-thread-15zwwd
       - claude/project-thread-fgjr0x
+      - claude/project-thread-l1stg6
   workflow_dispatch:
 
 permissions:

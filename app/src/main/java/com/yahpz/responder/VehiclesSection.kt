@@ -33,11 +33,11 @@ import com.yahpz.domain.plateWhileTyping
 import com.yahpz.domain.resolveCarLogoSlug
 import com.yahpz.domain.vehicleFieldsForSave
 import com.yahpz.domain.vehicleRemoveMode
+import com.yahpz.domain.vehiclesEmptyText
+import com.yahpz.domain.vehiclesNote
 import kotlinx.coroutines.launch
 
 private const val VEHICLES_FAILED = "טעינת הרכבים נכשלה. בדקו את החיבור ונסו שוב."
-private const val VEHICLES_EMPTY = "עדיין לא רשומים רכבים."
-private const val STAR_HINT = "לחצו על הכוכב כדי לבחור רכב ראשי לאירועים ולמשמרות."
 
 /** What the car sheet is open on. */
 private sealed interface CarEdit {
@@ -45,13 +45,16 @@ private sealed interface CarEdit {
     data class Existing(val vehicle: ProfileVehicle) : CarEdit
 }
 
-/** The person's cars: the star marks the main one, the pencil opens a car's details. */
+/**
+ * The person's cars. Anyone picks their main car with the star; only an admin adds, edits or
+ * removes a car, as on the website. The server refuses these changes from anyone else.
+ */
 @Composable
 internal fun VehiclesSection(app: AppModel, ui: AppUiState) {
     val scope = rememberCoroutineScope()
     var edit by remember { mutableStateOf<CarEdit?>(null) }
     val vehicles = ui.vehicles
-    val canStar = canChooseDefaultVehicle(vehicles)
+    val canManage = ui.canAdmin
     LaunchedEffect(ui.userId) { if (vehicles.isEmpty()) app.reloadVehicles() }
 
     fun change(done: String, action: suspend () -> String?) {
@@ -63,38 +66,62 @@ internal fun VehiclesSection(app: AppModel, ui: AppUiState) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHead("הרכבים שלי", count = vehicles.size.takeIf { it > 0 })
-        if (canStar) FieldNote(note = STAR_HINT)
+        vehiclesNote(canStar = canChooseDefaultVehicle(vehicles), canManage = canManage)?.let { FieldNote(note = it) }
         when {
             ui.vehiclesFailed && vehicles.isEmpty() ->
                 NoteBox(VEHICLES_FAILED, tone = NoteTone.BAD, actionTitle = "ניסיון נוסף", onAction = { scope.launch { app.reloadVehicles() } })
             ui.vehiclesLoading && vehicles.isEmpty() -> LoadingBlock("טוען רכבים…")
-            else -> RecordGroup {
-                if (vehicles.isEmpty()) EmptyLine(VEHICLES_EMPTY)
-                vehicles.forEach { vehicle ->
-                    VehicleRow(
-                        vehicle = vehicle,
-                        canStar = canStar,
-                        onStar = { id -> change("הרכב הראשי עודכן.") { app.setDefaultVehicle(id) } },
-                        onRestore = { id -> change("הרכב שוחזר מהארכיון") { app.unarchiveAdminVehicle(id) } },
-                        onEdit = { edit = CarEdit.Existing(vehicle) },
-                    )
-                }
-                RecordRow(
-                    title = ADD_VEHICLE,
-                    titleColor = FieldTheme.accent,
-                    onClick = { edit = CarEdit.New },
-                    leading = { LeadIcon(YzIcons.Plus, tone = IconTone.ACCENT) },
-                )
-            }
+            else -> VehicleList(
+                vehicles = vehicles,
+                canManage = canManage,
+                onStar = { id -> change("הרכב הראשי עודכן.") { app.setDefaultVehicle(id) } },
+                onRestore = { id -> change("הרכב שוחזר מהארכיון") { app.unarchiveAdminVehicle(id) } },
+                onEdit = { edit = CarEdit.Existing(it) },
+                onAdd = { edit = CarEdit.New },
+            )
         }
     }
-    edit?.let { CarSheet(app, ui.userId, it, onClose = { edit = null }) }
+    edit?.takeIf { canManage }?.let { CarSheet(app, ui.userId, it, onClose = { edit = null }) }
+}
+
+@Composable
+internal fun VehicleList(
+    vehicles: List<ProfileVehicle>,
+    canManage: Boolean,
+    onStar: (String) -> Unit,
+    onRestore: (String) -> Unit,
+    onEdit: (ProfileVehicle) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val canStar = canChooseDefaultVehicle(vehicles)
+    RecordGroup {
+        if (vehicles.isEmpty()) EmptyLine(vehiclesEmptyText(canManage))
+        vehicles.forEach { vehicle ->
+            VehicleRow(
+                vehicle = vehicle,
+                canStar = canStar,
+                canManage = canManage,
+                onStar = onStar,
+                onRestore = onRestore,
+                onEdit = { onEdit(vehicle) },
+            )
+        }
+        if (canManage) {
+            RecordRow(
+                title = ADD_VEHICLE,
+                titleColor = FieldTheme.accent,
+                onClick = onAdd,
+                leading = { LeadIcon(YzIcons.Plus, tone = IconTone.ACCENT) },
+            )
+        }
+    }
 }
 
 @Composable
 private fun VehicleRow(
     vehicle: ProfileVehicle,
     canStar: Boolean,
+    canManage: Boolean,
     onStar: (String) -> Unit,
     onRestore: (String) -> Unit,
     onEdit: () -> Unit,
@@ -120,10 +147,10 @@ private fun VehicleRow(
         },
         trailing = {
             if (!plateBelow) LicensePlate(vehicle.plate)
-            if (vehicle.archived) {
-                if (id != null) YzIconButton(YzIcons.Refresh, "שחזור מהארכיון", onClick = { onRestore(id) })
-            } else {
-                YzIconButton(YzIcons.Edit, "עריכת רכב", onClick = onEdit)
+            when {
+                !canManage -> Unit
+                !vehicle.archived -> YzIconButton(YzIcons.Edit, "עריכת רכב", onClick = onEdit)
+                id != null -> YzIconButton(YzIcons.Refresh, "שחזור מהארכיון", onClick = { onRestore(id) })
             }
         },
         below = if (plateBelow) ({ LicensePlate(vehicle.plate) }) else null,

@@ -19,6 +19,19 @@ data class ProfileVehicle(
 const val SET_DEFAULT_VEHICLE_LABEL = "הגדר כרכב ברירת מחדל"
 const val DEFAULT_VEHICLE_LABEL = "רכב ראשי"
 
+private const val VEHICLES_VIEW_ONLY_NOTE = "רכבים מנוהלים על ידי מנהל המערכת."
+private const val VEHICLES_STAR_NOTE = "לחצו על הכוכב כדי לבחור רכב ראשי לאירועים ולמשמרות."
+
+/** The line above the person's cars. Null when there is nothing to explain. */
+fun vehiclesNote(canStar: Boolean, canManage: Boolean): String? =
+    listOfNotNull(
+        VEHICLES_VIEW_ONLY_NOTE.takeIf { !canManage },
+        VEHICLES_STAR_NOTE.takeIf { canStar },
+    ).joinToString(" ").ifEmpty { null }
+
+fun vehiclesEmptyText(canManage: Boolean): String =
+    if (canManage) "עדיין לא רשומים רכבים." else "עדיין לא רשומים רכבים. פנו למנהל המערכת להוספת רכב."
+
 sealed class VehicleFieldsResult
 data class VehicleFieldsOk(val plateNumber: String, val model: String) : VehicleFieldsResult()
 data class VehicleFieldsError(val message: String) : VehicleFieldsResult()
