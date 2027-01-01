@@ -48,6 +48,12 @@ data class KmDiscrepancyRow(
     val placeDisplay: String get() = placeDisplay(roadName, location)
 }
 
+/**
+ * The server settles smaller gaps by itself, on the higher number. Same constant as the web's
+ * `KM_GAP_AUTO_APPROVE_LIMIT`.
+ */
+const val KM_GAP_AUTO_APPROVE_LIMIT = 10.0
+
 /** Result of asking to overwrite the lead km with the responder's odometer difference. */
 sealed interface LeadKmReplacement {
     data class Replace(val totalKm: Double) : LeadKmReplacement
@@ -72,14 +78,19 @@ fun resolveLeadKmReplacement(
     return LeadKmReplacement.Replace(next)
 }
 
-/** Date desc, then the biggest absolute gap, then responder name. */
+/**
+ * Gaps a manager still has to settle: date desc, then the biggest absolute gap, then responder name.
+ * [hiddenEventIds] are events where a manager chose to keep the lead's km.
+ */
 fun buildKmDiscrepancyRows(
     events: List<KmDiscrepancyEventInput>,
     from: String? = null,
     to: String? = null,
+    hiddenEventIds: Set<String> = emptySet(),
 ): List<KmDiscrepancyRow> {
     val rows = mutableListOf<KmDiscrepancyRow>()
     for (event in events) {
+        if (event.id in hiddenEventIds) continue
         if (from != null && event.eventDate < from) continue
         if (to != null && event.eventDate > to) continue
         for (responder in event.responders) {
@@ -87,7 +98,7 @@ fun buildKmDiscrepancyRows(
             val leadKm = responder.totalKm ?: continue
             val responderKm = responderOdometerKm(responder.odometerStart, responder.odometerEnd, responder.odometerUnit)
                 ?: continue
-            if (responderKm == leadKm) continue
+            if (kotlin.math.abs(responderKm - leadKm) < KM_GAP_AUTO_APPROVE_LIMIT) continue
             rows += KmDiscrepancyRow(
                 assignmentId = responder.assignmentId,
                 eventId = event.id,

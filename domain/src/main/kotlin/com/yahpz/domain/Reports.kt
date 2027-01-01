@@ -36,6 +36,9 @@ data class ReportRow(
     val searchText: String = "",
 )
 
+/** How far back a report of unsettled work opens, today included. */
+const val REPORT_RECENT_DAYS = 90
+
 data class ReportSpec(
     val id: ReportKindId,
     val title: String,
@@ -43,11 +46,8 @@ data class ReportSpec(
     val audience: ReportAudience,
     val searchPlaceholder: String,
     val emptyTitle: String,
-    /** Fuel refund counts a calendar month; the event reports use a rolling window. */
+    /** Reports that sum up open on the current month; reports of unsettled work open on a rolling window. */
     val rangeFromMonthStart: Boolean = false,
-    val defaultRangeDays: Int = OPEN_DOC_DEFAULT_RANGE_DAYS,
-    /** אירועים כפולים scans the whole history, so it hides the date fields. */
-    val hasDateRange: Boolean = true,
 )
 
 const val REPORT_RANGE_ERROR = "יש להזין תאריך התחלה וסיום תקינים"
@@ -71,6 +71,7 @@ val REPORT_SPECS: List<ReportSpec> = listOf(
         audience = ReportAudience.MANAGES_UNIT,
         searchPlaceholder = "מתנדב, אירוע או מיקום",
         emptyTitle = "אין אירועים בתקופה זו",
+        rangeFromMonthStart = true,
     ),
     ReportSpec(
         id = ReportKindId.KM_EXCEPTIONS,
@@ -83,7 +84,8 @@ val REPORT_SPECS: List<ReportSpec> = listOf(
     ReportSpec(
         id = ReportKindId.KM_DISCREPANCY,
         title = "אירועים עם פערי דיווח ק״מ",
-        includes = "אירועים בהם יש פער בין דיווח האחמ״ש לבין הק״מ שהזין המתנדב",
+        includes = "אירועים בהם יש פער של ${KM_GAP_AUTO_APPROVE_LIMIT.toInt()} ק״מ או יותר בין דיווח האחמ״ש לבין הק״מ שהזין המתנדב. " +
+            "פערים קטנים מ־${KM_GAP_AUTO_APPROVE_LIMIT.toInt()} ק״מ מאושרים אוטומטית למספר הגבוה יותר",
         audience = ReportAudience.ADMIN,
         searchPlaceholder = "מתנדב, אירוע או מיקום",
         emptyTitle = "אין פערי דיווח בתקופה זו",
@@ -94,8 +96,7 @@ val REPORT_SPECS: List<ReportSpec> = listOf(
         includes = "אירועים עם אותו המתנדב, באותו מקום בחלון זמן של חצי שעה",
         audience = ReportAudience.MANAGES_UNIT,
         searchPlaceholder = "מתנדב, אירוע או מיקום",
-        emptyTitle = "לא נמצאו אירועים כפולים",
-        hasDateRange = false,
+        emptyTitle = "אין אירועים כפולים בתקופה זו",
     ),
     ReportSpec(
         id = ReportKindId.FUEL_REFUND,
@@ -124,7 +125,7 @@ fun visibleReportSpecs(roles: List<String>): List<ReportSpec> {
 /** From/to for a report's default window, both inclusive ISO days. */
 fun defaultReportRange(spec: ReportSpec, today: String): Pair<String, String> {
     if (spec.rangeFromMonthStart) return "${today.take(7)}-01" to today
-    return addCalendarDays(today, -spec.defaultRangeDays) to today
+    return addCalendarDays(today, 1 - REPORT_RECENT_DAYS) to today
 }
 
 fun isValidReportRange(from: String, to: String): Boolean = from.isNotEmpty() && to.isNotEmpty() && from <= to

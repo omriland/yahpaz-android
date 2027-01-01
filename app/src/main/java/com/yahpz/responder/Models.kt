@@ -1243,8 +1243,13 @@ data class DuplicateResponderRow(
 )
 
 @Serializable
+data class KmGapHiddenEventRow(@SerialName("event_id") val eventId: String)
+
+@Serializable
 data class DuplicateEventRow(
     val id: String,
+    val origin: String = "manual",
+    @SerialName("approved_suspicious_duplicate") val isApproved: Boolean = false,
     @SerialName("event_date") val eventDate: String,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("police_event_id") val policeEventId: String? = null,
@@ -1270,6 +1275,8 @@ data class DuplicateEventRow(
                 roadName = road?.name,
                 name = row.profile?.fullName,
                 callsign = row.profile?.callsign,
+                isShiftEvent = origin == "shift",
+                isApproved = isApproved,
             )
         }
 }
@@ -1404,6 +1411,7 @@ data class ReportResponderRow(
     @SerialName("total_km")
     @Serializable(with = OptionalDoubleSerializer::class)
     val totalKm: Double? = null,
+    @SerialName("frozen_over_60km") val frozenOver60km: Boolean = false,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val profile: PersonName? = null,
 )
@@ -1466,6 +1474,7 @@ data class ReportEventRow(
                     totalKm = row.totalKm,
                     name = row.profile?.fullName,
                     callsign = row.profile?.callsign,
+                    waitsForManager = row.frozenOver60km,
                 )
             },
         )
@@ -1478,11 +1487,6 @@ data class FuelParticipationRow(
     @SerialName("total_km")
     @Serializable(with = OptionalDoubleSerializer::class)
     val totalKm: Double? = null,
-)
-
-@Serializable
-data class FuelEventFreezeRow(
-    val id: String,
     @SerialName("frozen_over_60km") val frozenOver60km: Boolean = false,
     @SerialName("frozen_suspicious_duplicate") val frozenSuspiciousDuplicate: Boolean = false,
 ) {

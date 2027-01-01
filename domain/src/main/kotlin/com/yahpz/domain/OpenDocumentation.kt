@@ -4,7 +4,6 @@ const val OPEN_DOC_TITLE = "אירועים שהוזנו ע״י אחמ״ש ולא
 const val OPEN_DOC_EMPTY_TITLE = "אין דיווחים פתוחים בתקופה זו"
 const val OPEN_DOC_FAILED_TITLE = "טעינת הדוח נכשלה. בדקו את החיבור ונסו שוב."
 const val OPEN_DOC_RANGE_ERROR = "יש להזין תאריך התחלה וסיום תקינים"
-const val OPEN_DOC_DEFAULT_RANGE_DAYS = 30
 
 enum class OpenDocFillStatus { PENDING, IN_PROGRESS }
 

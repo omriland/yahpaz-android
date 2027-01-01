@@ -67,6 +67,7 @@ import com.yahpz.domain.ImpersonationTarget
 import com.yahpz.domain.InviteDraft
 import com.yahpz.domain.KM_DISCREPANCY_ALIGNED
 import com.yahpz.domain.KM_DISCREPANCY_APPLY_FAILED
+import com.yahpz.domain.KM_EXCEPTION_THRESHOLD
 import com.yahpz.domain.LeadKmReplacement
 import com.yahpz.domain.LiveMapPin
 import com.yahpz.domain.LookupOption
@@ -201,6 +202,7 @@ import com.yahpz.domain.normalizeReturnDate
 import com.yahpz.domain.odometerTripKm
 import com.yahpz.domain.onSitePatrolForSave
 import com.yahpz.domain.openDocReportRows
+import com.yahpz.domain.readAllPages
 import com.yahpz.domain.ownResumableEventId
 import com.yahpz.domain.parseEventMediaTakenWhen
 import com.yahpz.domain.parseServerInstant
@@ -425,14 +427,15 @@ object YahpazAPI {
         responders:event_responders(responder_id)
     """.trimIndent()
 
-    private val reportEventSelect = """
+    /** With [onlyWithKm], an event comes back only when a km filter on `responders` leaves somebody in it. */
+    private fun reportEventSelect(onlyWithKm: Boolean) = """
         id, event_date, is_cancelled, police_event_id, location,
         event_type:event_types(name),
         district:districts(name),
         road:roads(name),
         shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
-        responders:event_responders(
-          responder_id, total_km,
+        responders:event_responders${if (onlyWithKm) "!inner" else ""}(
+          responder_id, total_km, frozen_over_60km,
           profile:profiles(full_name, callsign)
         )
     """.trimIndent()
@@ -448,7 +451,7 @@ object YahpazAPI {
     """.trimIndent()
 
     private val duplicateEventSelect = """
-        id, event_date, is_cancelled, police_event_id, location,
+        id, event_date, is_cancelled, police_event_id, location, origin, approved_suspicious_duplicate,
         event_type:event_types(name),
         road:roads(name),
         responders:event_responders(
@@ -971,16 +974,20 @@ object YahpazAPI {
         val viewerIsAdmin = isAdmin(client.from("user_roles").select(Columns.raw("role")) {
             filter { eq("user_id", userId) }
         }.decodeList<RoleRow>().map { it.role })
-        val rows = client.from("events").select(Columns.raw(openDocSelect)) {
-            filter {
-                isIn("status", listOf(EventStatus.IN_PROGRESS.raw, EventStatus.PARTIAL.raw))
-                eq("is_cancelled", false)
-                gte("event_date", from)
-                lte("event_date", to)
-                if (!viewerIsAdmin) eq("shift_lead_id", userId)
-            }
-            order("event_date", Order.DESCENDING)
-        }.decodeList<OpenDocEventRow>()
+        val rows = readAllPages(OpenDocEventRow::id) { first, last ->
+            client.from("events").select(Columns.raw(openDocSelect)) {
+                filter {
+                    isIn("status", listOf(EventStatus.IN_PROGRESS.raw, EventStatus.PARTIAL.raw))
+                    eq("is_cancelled", false)
+                    gte("event_date", from)
+                    lte("event_date", to)
+                    if (!viewerIsAdmin) eq("shift_lead_id", userId)
+                }
+                order("event_date", Order.DESCENDING)
+                order("id", Order.ASCENDING)
+                range(first, last)
+            }.decodeList<OpenDocEventRow>()
+        }
         return buildOpenDocRows(
             events = rows.map { it.asInput },
             from = from,
@@ -996,31 +1003,56 @@ object YahpazAPI {
             buildEventsByResponderRows(fetchReportEvents(from, to).map { it.asEventsByResponderInput }, from, to),
         )
         ReportKindId.KM_EXCEPTIONS -> kmExceptionReportRows(
-            buildKmExceptionRows(fetchReportEvents(from, to).map { it.asKmExceptionInput }, from, to),
+            buildKmExceptionRows(fetchReportEvents(from, to, KM_EXCEPTION_THRESHOLD).map { it.asKmExceptionInput }, from, to),
         )
         ReportKindId.KM_DISCREPANCY -> kmDiscrepancyReportRows(
-            buildKmDiscrepancyRows(fetchKmDiscrepancyEvents(from, to).map { it.asInput }, from, to),
+            buildKmDiscrepancyRows(
+                fetchKmDiscrepancyEvents(from, to).map { it.asInput },
+                from,
+                to,
+                fetchKmGapHiddenEventIds(),
+            ),
         )
         ReportKindId.DUPLICATE_EVENTS -> duplicateEventsReportRows(
-            buildDuplicateClusters(fetchDuplicateEvents().flatMap { it.asParticipations }),
+            buildDuplicateClusters(fetchDuplicateEvents(from, to).flatMap { it.asParticipations }),
         )
         ReportKindId.FUEL_REFUND -> fuelRefundReportRows(fetchFuelRefundRows(from, to))
     }
 
     private suspend fun fetchKmDiscrepancyEvents(from: String, to: String): List<KmDiscrepancyEventRow> =
-        client.from("events").select(Columns.raw(kmDiscrepancySelect)) {
-            filter {
-                gte("event_date", from)
-                lte("event_date", to)
-            }
-            order("event_date", Order.DESCENDING)
-        }.decodeList<KmDiscrepancyEventRow>()
+        readAllPages(KmDiscrepancyEventRow::id) { first, last ->
+            client.from("events").select(Columns.raw(kmDiscrepancySelect)) {
+                filter {
+                    gte("event_date", from)
+                    lte("event_date", to)
+                }
+                order("event_date", Order.DESCENDING)
+                order("id", Order.ASCENDING)
+                range(first, last)
+            }.decodeList<KmDiscrepancyEventRow>()
+        }
 
-    /** Duplicates are looked for across the whole history, like the web report. */
-    private suspend fun fetchDuplicateEvents(): List<DuplicateEventRow> =
-        client.from("events").select(Columns.raw(duplicateEventSelect)) {
-            order("event_date", Order.DESCENDING)
-        }.decodeList<DuplicateEventRow>()
+    /** Events where a manager chose to keep the lead's km, so the gap is settled. */
+    private suspend fun fetchKmGapHiddenEventIds(): Set<String> =
+        readAllPages(KmGapHiddenEventRow::eventId) { first, last ->
+            client.from("km_gap_hidden_events").select(Columns.raw("event_id")) {
+                order("event_id", Order.ASCENDING)
+                range(first, last)
+            }.decodeList<KmGapHiddenEventRow>()
+        }.map { it.eventId }.toSet()
+
+    private suspend fun fetchDuplicateEvents(from: String, to: String): List<DuplicateEventRow> =
+        readAllPages(DuplicateEventRow::id) { first, last ->
+            client.from("events").select(Columns.raw(duplicateEventSelect)) {
+                filter {
+                    gte("event_date", from)
+                    lte("event_date", to)
+                }
+                order("event_date", Order.DESCENDING)
+                order("id", Order.ASCENDING)
+                range(first, last)
+            }.decodeList<DuplicateEventRow>()
+        }
 
     /** Overwrite the lead's `total_km` with the responder's odometer difference. */
     suspend fun applyLeadKmFromOdometer(assignmentId: String): String? {
@@ -1442,14 +1474,20 @@ object YahpazAPI {
         Result.failure(APIException(edgeErrorMessage(error.message, fallback)))
     }
 
-    private suspend fun fetchReportEvents(from: String, to: String): List<ReportEventRow> =
-        client.from("events").select(Columns.raw(reportEventSelect)) {
-            filter {
-                gte("event_date", from)
-                lte("event_date", to)
-            }
-            order("event_date", Order.DESCENDING)
-        }.decodeList<ReportEventRow>()
+    /** With [minKm], only events and volunteers with that many lead-entered km or more. */
+    private suspend fun fetchReportEvents(from: String, to: String, minKm: Double? = null): List<ReportEventRow> =
+        readAllPages(ReportEventRow::id) { first, last ->
+            client.from("events").select(Columns.raw(reportEventSelect(onlyWithKm = minKm != null))) {
+                filter {
+                    gte("event_date", from)
+                    lte("event_date", to)
+                    if (minKm != null) gte("responders.total_km", minKm)
+                }
+                order("event_date", Order.DESCENDING)
+                order("id", Order.ASCENDING)
+                range(first, last)
+            }.decodeList<ReportEventRow>()
+        }
 
     private suspend fun fetchFuelRefundRows(from: String, to: String): List<FuelRefundRow> {
         val profiles = client.from("profiles").select(Columns.raw("id, full_name, callsign")) {
@@ -1457,20 +1495,23 @@ object YahpazAPI {
         }.decodeList<AssignableProfileRow>()
         // Refunds follow when the event was *reported*, so bound `created_at`, not `event_date`.
         val bounds = jerusalemDayBounds(from, to)
-        val eventRows = client.from("events").select(Columns.raw("id, frozen_over_60km, frozen_suspicious_duplicate")) {
-            filter {
-                eq("origin", "manual")
-                gte("created_at", bounds.first)
-                lte("created_at", bounds.second)
-            }
-        }.decodeList<FuelEventFreezeRow>()
-        val eventIds = eventRows.filter { !it.isFrozen }.map { it.id }
+        val eventIds = readAllPages(IdRow::id) { first, last ->
+            client.from("events").select(Columns.raw("id")) {
+                filter {
+                    eq("origin", "manual")
+                    gte("created_at", bounds.first)
+                    lte("created_at", bounds.second)
+                }
+                order("id", Order.ASCENDING)
+                range(first, last)
+            }.decodeList<IdRow>()
+        }.map { it.id }
         val participations = if (eventIds.isEmpty()) {
             emptyList()
         } else {
             eventIds.chunked(100).flatMap { chunk ->
                 client.from("event_responders")
-                    .select(Columns.raw("responder_id, event_id, total_km")) {
+                    .select(Columns.raw("responder_id, event_id, total_km, frozen_over_60km, frozen_suspicious_duplicate")) {
                         filter { isIn("event_id", chunk) }
                     }.decodeList<FuelParticipationRow>()
             }
@@ -1487,7 +1528,7 @@ object YahpazAPI {
         return buildFuelRefundRows(
             profiles = profiles.map { FuelRefundProfileInput(it.id, it.fullName, it.callsign) },
             participations = participations.map {
-                FuelRefundParticipationInput(it.responderId, it.eventId, it.totalKm)
+                FuelRefundParticipationInput(it.responderId, it.eventId, it.totalKm, it.isFrozen)
             },
             credits = credits.mapNotNull { row ->
                 val owner = row.vehicles?.userId ?: return@mapNotNull null

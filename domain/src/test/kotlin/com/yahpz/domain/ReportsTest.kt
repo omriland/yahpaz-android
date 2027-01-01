@@ -29,15 +29,22 @@ class ReportsTest {
     }
 
     @Test
-    fun `rolling reports default to thirty days back`() {
-        val range = defaultReportRange(reportSpec(ReportKindId.EVENTS_BY_RESPONDER), "2026-03-15")
-        assertEquals("2026-02-13" to "2026-03-15", range)
+    fun `reports of unsettled work open on ninety days, today included`() {
+        listOf(
+            ReportKindId.OPEN_DOCUMENTATION,
+            ReportKindId.KM_EXCEPTIONS,
+            ReportKindId.KM_DISCREPANCY,
+            ReportKindId.DUPLICATE_EVENTS,
+        ).forEach { kind ->
+            assertEquals("2026-10-04" to "2027-01-01", defaultReportRange(reportSpec(kind), "2027-01-01"))
+        }
     }
 
     @Test
-    fun `fuel refund defaults to the first of the month`() {
-        val range = defaultReportRange(reportSpec(ReportKindId.FUEL_REFUND), "2026-03-15")
-        assertEquals("2026-03-01" to "2026-03-15", range)
+    fun `reports that sum up open on the first of the month`() {
+        listOf(ReportKindId.EVENTS_BY_RESPONDER, ReportKindId.FUEL_REFUND).forEach { kind ->
+            assertEquals("2026-03-01" to "2026-03-15", defaultReportRange(reportSpec(kind), "2026-03-15"))
+        }
     }
 
     @Test
@@ -75,14 +82,6 @@ class ReportsTest {
         assertEquals("בוטל", policeEventLabel(null, isCancelled = true))
         assertEquals("55", policeEventLabel("55", isCancelled = false))
         assertEquals("—", policeEventLabel("  ", isCancelled = false))
-    }
-
-    @Test
-    fun `only the all-time report hides its date range`() {
-        assertEquals(
-            listOf(ReportKindId.DUPLICATE_EVENTS),
-            REPORT_SPECS.filterNot { it.hasDateRange }.map { it.id },
-        )
     }
 
     @Test
