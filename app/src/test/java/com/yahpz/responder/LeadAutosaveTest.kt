@@ -4,11 +4,18 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.yahpz.domain.BUS_LANE_LOCATION_LABEL
 import com.yahpz.domain.EVENT_AUTOSAVE_DONE
 import com.yahpz.domain.EVENT_AUTOSAVE_KEPT
 import com.yahpz.domain.EVENT_DRAFT_SAVE_FAILED
@@ -51,7 +58,10 @@ class LeadAutosaveTest {
     @Before
     fun debugOnly() = assumeTrue("the test activity exists only in debug", BuildConfig.DEBUG)
 
-    private fun open(field: LeadGapField, opened: LeadEventDraft = LeadEventDraft(stored, stored)) {
+    private fun open(field: LeadGapField, opened: LeadEventDraft = LeadEventDraft(stored, stored)) =
+        open(LeadFillRequest("e1", listOf(LeadGap(field))), opened)
+
+    private fun open(request: LeadFillRequest, opened: LeadEventDraft = LeadEventDraft(stored, stored)) {
         val actions = LeadFillActions(
             load = { opened },
             save = { _, _, next -> sent += next; answer(next) },
@@ -62,7 +72,7 @@ class LeadAutosaveTest {
             leave = { _, now -> left = now },
         )
         compose.setContent {
-            YahpazTheme { if (isShown) LeadFillSheet(LeadFillRequest("e1", listOf(LeadGap(field))), GalleryFixtures.lead(), actions) {} }
+            YahpazTheme { if (isShown) LeadFillSheet(request, GalleryFixtures.lead(), actions) {} }
         }
         compose.waitForIdle()
     }
@@ -84,6 +94,16 @@ class LeadAutosaveTest {
         assertEquals("nothing is left to send", kept?.first, kept?.second)
         pass(60_000)
         assertEquals("saved once", 1, sent.size)
+    }
+
+    @Test
+    fun typingWhereTheBusLaneIsMarksItAndSavesBoth() {
+        open(LeadFillRequest("e1", volunteerId = "yael"))
+        compose.onNode(hasText("נת״צ") and isToggleable()).assertIsOff()
+        compose.onNode(hasSetTextAction() and hasContentDescription(BUS_LANE_LOCATION_LABEL)).performScrollTo().performTextInput("נתיב ימני")
+        compose.onNode(hasText("נת״צ") and isToggleable()).assertIsOn()
+        pass(1_000)
+        assertEquals(listOf(true to "נתיב ימני"), sent.map { it.busLane to it.busLaneLocation })
     }
 
     @Test
@@ -135,7 +155,7 @@ class LeadAutosaveTest {
     @Test
     fun thePhoneKeepsAnEditPerPersonAndEvent() {
         EventDraftStore.init(RuntimeEnvironment.getApplication() as Context)
-        val typed = stored.copy(policeEventId = "4417", responders = stored.responders.map { it.copy(totalKm = "14") })
+        val typed = stored.copy(policeEventId = "4417", busLane = true, busLaneLocation = "נתיב ימני", responders = stored.responders.map { it.copy(totalKm = "14") })
         EventDraftStore.keepEdit("me", "e1", KeptEventEdit(stored, typed))
         assertEquals(KeptEventEdit(stored, typed), EventDraftStore.keptEdit("me", "e1"))
         assertEquals(listOf("e1"), EventDraftStore.keptEditIds("me"))

@@ -50,7 +50,10 @@ import com.yahpz.domain.EVENT_SELF_ASSIGN_ON_CREATE_ERROR
 import com.yahpz.domain.EVENT_START_TIME_LABEL
 import com.yahpz.domain.EVENT_STATION_LABEL
 import com.yahpz.domain.EVENT_TYPE_DETAIL_LABEL
+import com.yahpz.domain.BUS_LANE_LOCATION_LABEL
+import com.yahpz.domain.BUS_LANE_LOCATION_MAX_LENGTH
 import com.yahpz.domain.EVENT_TYPE_DETAIL_MAX_LENGTH
+import com.yahpz.domain.busLaneAfterTyping
 import com.yahpz.domain.EventDraft
 import com.yahpz.domain.EventDraftErrors
 import com.yahpz.domain.EventFormFieldNoteId
@@ -157,6 +160,7 @@ fun EventFormScreen(
     var responders by remember { mutableStateOf(emptyList<EventResponderDraft>()) }
     var isCancelled by remember { mutableStateOf(false) }
     var busLane by remember { mutableStateOf(false) }
+    var busLaneLocation by remember { mutableStateOf("") }
     var previousIsCancelled by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(!editing) }
     var loadFailed by remember { mutableStateOf(false) }
@@ -248,6 +252,7 @@ fun EventFormScreen(
                 responders = d.responders
                 isCancelled = d.isCancelled
                 busLane = d.busLane
+                busLaneLocation = d.busLaneLocation
                 secondaryLeads = d.secondaryLeads
             }
         }
@@ -286,6 +291,7 @@ fun EventFormScreen(
             responders = draft.responders
             isCancelled = draft.isCancelled
             busLane = draft.busLane
+            busLaneLocation = draft.busLaneLocation
             previousIsCancelled = stored.isCancelled
             shiftLeadId = draft.shiftLeadId.ifEmpty { detail.shiftLeadId.orEmpty() }
             shiftLeadName = detail.shiftLead?.fullName.orEmpty()
@@ -327,6 +333,7 @@ fun EventFormScreen(
         responders = responders,
         isCancelled = isCancelled,
         busLane = busLane,
+        busLaneLocation = busLaneLocation,
         shiftLeadId = shiftLeadId,
         secondaryLeads = secondaryLeads,
     )
@@ -980,7 +987,11 @@ fun EventFormScreen(
                 responder = detailResponder,
                 vehicleKinds = ui.lookups.vehicleKinds,
                 busLane = busLane,
-                onToggleBusLane = { busLane = it },
+                busLaneLocation = busLaneLocation,
+                onBusLaneChange = { marked, location ->
+                    busLane = marked
+                    busLaneLocation = location
+                },
                 onDismiss = { detailResponderId = null },
                 onChange = { updated ->
                     responders = updateEventResponder(responders, updated.responderId) { updated }
@@ -996,12 +1007,13 @@ private fun EventResponderDetailSheet(
     responder: EventResponderDraft,
     vehicleKinds: List<LookupOption>,
     busLane: Boolean,
-    onToggleBusLane: (Boolean) -> Unit,
+    busLaneLocation: String,
+    onBusLaneChange: (isMarked: Boolean, location: String) -> Unit,
     onDismiss: () -> Unit,
     onChange: (EventResponderDraft) -> Unit,
 ) {
     SheetBody(profile.fullName, sub = callsignInWords(profile.callsign)) {
-        VolunteerFields(responder, vehicleKinds, busLane, onToggleBusLane, onChange)
+        VolunteerFields(responder, vehicleKinds, busLane, busLaneLocation, onBusLaneChange, onChange)
         PrimaryButton(title = "סיום", onClick = onDismiss)
     }
 }
@@ -1012,7 +1024,8 @@ internal fun VolunteerFields(
     responder: EventResponderDraft,
     vehicleKinds: List<LookupOption>,
     busLane: Boolean,
-    onToggleBusLane: (Boolean) -> Unit,
+    busLaneLocation: String,
+    onBusLaneChange: (isMarked: Boolean, location: String) -> Unit,
     onChange: (EventResponderDraft) -> Unit,
 ) {
     FormField(
@@ -1049,7 +1062,15 @@ internal fun VolunteerFields(
             checked = responder.emergencyMeans,
             onCheckedChange = { onChange(responder.copy(emergencyMeans = it)) },
         )
-        FormCheckbox(label = "נת״צ", checked = busLane, onCheckedChange = onToggleBusLane)
+        FormCheckbox(label = "נת״צ", checked = busLane, onCheckedChange = { onBusLaneChange(it, busLaneLocation) })
+        FormField(
+            label = BUS_LANE_LOCATION_LABEL,
+            value = busLaneLocation,
+            onValueChange = { typed ->
+                val location = typed.take(BUS_LANE_LOCATION_MAX_LENGTH)
+                onBusLaneChange(busLaneAfterTyping(busLane, location), location)
+            },
+        )
     }
 }
 

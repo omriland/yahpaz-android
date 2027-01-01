@@ -29,6 +29,12 @@ class KeptEventEditTest {
     }
 
     @Test
+    fun aTypedBusLaneLocationGoesOverWithItsMark() {
+        val merged = base.copy(notes = "חדש").withTyped(base, base.copy(busLane = true, busLaneLocation = "נתיב ימני"))
+        assertEquals(base.copy(notes = "חדש", busLane = true, busLaneLocation = "נתיב ימני"), merged)
+    }
+
+    @Test
     fun aPlaceMovesWithItsPin() {
         val old = LocationPinFields(location = "ישן", locationLat = 1.0, locationLng = 1.0)
         val new = LocationPinFields(location = "מחלף שורק", locationLat = 31.9, locationLng = 34.8)

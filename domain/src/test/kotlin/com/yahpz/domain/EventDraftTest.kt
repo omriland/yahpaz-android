@@ -547,6 +547,23 @@ class EventDraftTest {
     }
 
     @Test
+    fun `typing where the נת״צ is marks it and clearing the text keeps the mark`() {
+        assertTrue(busLaneAfterTyping(isMarked = false, location = "נ"))
+        assertFalse(busLaneAfterTyping(isMarked = false, location = "  "))
+        assertTrue(busLaneAfterTyping(isMarked = true, location = ""))
+    }
+
+    @Test
+    fun `מיקום הנת״צ is saved trimmed and capped and cleared when erased`() {
+        fun saved(location: String) =
+            eventPersistColumns(EventDraft(eventDate = "2026-02-02", busLaneLocation = location), emptyList(), "lead-1")
+        assertEquals("נתיב ימני", saved("  נתיב ימני ")["bus_lane_location"])
+        assertEquals(BUS_LANE_LOCATION_MAX_LENGTH, busLaneLocationForSave("א".repeat(200))?.length)
+        assertEquals(mapOf("bus_lane_location" to null), changedPersistColumns(saved("נתיב ימני"), saved("  ")))
+        assertTrue(EventDraft(eventDate = "2026-02-02", busLaneLocation = "נתיב").hasDetailBeyondOpen())
+    }
+
+    @Test
     fun `פירוט is shown for event type אחר`() {
         val types = listOf(
             LookupOption("crash", "תאונה"),

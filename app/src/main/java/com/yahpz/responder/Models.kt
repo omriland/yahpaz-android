@@ -230,6 +230,7 @@ data class EventListItem(
     val status: EventStatus,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("bus_lane") val busLane: Boolean = false,
+    @SerialName("bus_lane_location") val busLaneLocation: String? = null,
     val origin: String? = null,
     @SerialName("shift_lead_id") val shiftLeadId: String? = null,
     @SerialName("shift_id") val shiftId: String? = null,
@@ -1546,6 +1547,7 @@ data class EventInsert(
     val notes: String? = null,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("bus_lane") val busLane: Boolean = false,
+    @SerialName("bus_lane_location") val busLaneLocation: String? = null,
     val status: String,
     @SerialName("shift_lead_id") val shiftLeadId: String,
     @SerialName("updated_at") val updatedAt: String,
@@ -1638,6 +1640,7 @@ data class EventFormDetail(
     val notes: String? = null,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("bus_lane") val busLane: Boolean = false,
+    @SerialName("bus_lane_location") val busLaneLocation: String? = null,
     @SerialName("shift_lead_id") val shiftLeadId: String? = null,
     @SerialName("shift_lead")
     @Serializable(with = OptionalPersonNameSerializer::class)
@@ -1677,6 +1680,7 @@ data class EventFormDetail(
         responders = responders.map { it.toDraft(vehicleOwnerIds.contains(it.responderId)) },
         isCancelled = isCancelled,
         busLane = busLane,
+        busLaneLocation = busLaneLocation.orEmpty(),
         shiftLeadId = shiftLeadId.orEmpty(),
         secondaryLeads = secondaryLeads.map { it.asDomain() },
     )

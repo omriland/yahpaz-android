@@ -61,6 +61,8 @@ const val STATION_MAX_LENGTH = 80
 const val OTHER_EVENT_TYPE_NAME = "אחר"
 const val EVENT_TYPE_DETAIL_LABEL = "פירוט"
 const val EVENT_TYPE_DETAIL_MAX_LENGTH = 80
+const val BUS_LANE_LOCATION_LABEL = "מיקום הנת״צ"
+const val BUS_LANE_LOCATION_MAX_LENGTH = 80
 const val MY_ACTIVE_EVENTS_TITLE = "האירועים הפעילים שלי"
 const val MY_ACTIVE_EVENT_DISMISSED = "הוסר מהאירועים הפעילים."
 const val NO_VEHICLE_KM_PLACEHOLDER = "מתנדב ללא רכב"
@@ -119,6 +121,7 @@ data class EventDraft(
     val responders: List<EventResponderDraft> = emptyList(),
     val isCancelled: Boolean = false,
     val busLane: Boolean = false,
+    val busLaneLocation: String = "",
     val shiftLeadId: String = "",
     val secondaryLeads: List<SecondaryLead> = emptyList(),
 ) {
@@ -235,6 +238,12 @@ fun eventTypeDetailForSave(
     if (trimmed.isEmpty()) return null
     return trimmed.take(EVENT_TYPE_DETAIL_MAX_LENGTH)
 }
+
+fun busLaneLocationForSave(location: String): String? =
+    location.trim().take(BUS_LANE_LOCATION_MAX_LENGTH).ifEmpty { null }
+
+/** Typing where the נת״צ is marks the event as one. Clearing the text leaves the mark for the lead to change. */
+fun busLaneAfterTyping(isMarked: Boolean, location: String): Boolean = isMarked || location.isNotBlank()
 
 /** Draft save: date only, matching web `allowPartial`. */
 fun validateEventDraftPartial(draft: EventDraft): EventDraftErrors =
@@ -626,6 +635,7 @@ fun eventPersistColumns(
         "notes" to draft.notes.nilIfBlank(),
         "is_cancelled" to draft.isCancelled,
         "bus_lane" to draft.busLane,
+        "bus_lane_location" to busLaneLocationForSave(draft.busLaneLocation),
         "status" to rowStatus.raw,
         "shift_lead_id" to mainLeadId,
     )
@@ -713,4 +723,5 @@ fun EventDraft.hasDetailBeyondOpen(): Boolean =
         responders.isNotEmpty() ||
         secondaryLeads.isNotEmpty() ||
         isCancelled ||
-        busLane
+        busLane ||
+        busLaneLocation.isNotBlank()
