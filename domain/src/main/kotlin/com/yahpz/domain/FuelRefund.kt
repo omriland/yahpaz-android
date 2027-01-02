@@ -11,6 +11,8 @@ data class FuelRefundParticipationInput(
     val responderId: String,
     val eventId: String,
     val totalKm: Double? = null,
+    /** Waits for a manager. A frozen teammate on the same event does not hold this volunteer's km. */
+    val isFrozen: Boolean = false,
 )
 
 /** Extra km that is not an event participation (private-vehicle shift). */
@@ -32,7 +34,7 @@ fun buildFuelRefundRows(
     participations: List<FuelRefundParticipationInput>,
     credits: List<FuelRefundCreditInput> = emptyList(),
 ): List<FuelRefundRow> {
-    val withKm = participations.filter { it.totalKm != null }
+    val withKm = participations.filter { it.totalKm != null && !it.isFrozen }
     val byUser = withKm.groupBy { it.responderId }
     val extraByUser = credits.groupBy { it.responderId }
         .mapValues { entry -> entry.value.sumOf { it.totalKm } }

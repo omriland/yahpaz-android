@@ -336,6 +336,7 @@ fun ReturnDateField(
         },
     )
     if (showPicker) {
+        HoldsSigning()
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = isoDateToUtcMillis(value))
         val colors = DatePickerDefaults.colors(containerColor = FieldTheme.over)
         DatePickerDialog(

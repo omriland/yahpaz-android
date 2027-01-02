@@ -47,6 +47,8 @@ import com.yahpz.domain.SIGN_IN_FAILED_TEXT
 import com.yahpz.domain.SessionRestoreOutcome
 import com.yahpz.domain.ShiftBornFillDraft
 import com.yahpz.domain.ShiftDraft
+import com.yahpz.domain.SigningDocument
+import com.yahpz.domain.SigningState
 import com.yahpz.domain.StampTone
 import com.yahpz.domain.USER_DELETED
 import com.yahpz.domain.USER_SAVED
@@ -108,6 +110,7 @@ enum class ToolsDestination {
     PROFILE, MY_KM, MAP,
     REPORT_CATALOG, REPORT,
     ADMIN_USERS, CLOSED_LISTS, FUEL_QUARTER, BROADCAST,
+    MY_DOCUMENTS, ADMIN_DOCUMENTS,
     NEW_EVENT, EDIT_EVENT, NEW_SHIFT, EDIT_SHIFT
 }
 
@@ -124,6 +127,8 @@ private val RESTORABLE_TOOLS_DESTINATIONS = listOf(
     ToolsDestination.BROADCAST,
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.CLOSED_LISTS,
+    ToolsDestination.MY_DOCUMENTS,
+    ToolsDestination.ADMIN_DOCUMENTS,
 )
 
 /** The tab of a mobile view, or null for a view that opens over the tabs instead. */
@@ -147,6 +152,7 @@ private fun ToolsDestination.isAllowed(ui: AppUiState): Boolean = when (this) {
     ToolsDestination.CLOSED_LISTS,
     ToolsDestination.FUEL_QUARTER,
     ToolsDestination.BROADCAST,
+    ToolsDestination.ADMIN_DOCUMENTS,
     -> ui.canAdmin
     ToolsDestination.REPORT_CATALOG,
     ToolsDestination.REPORT,
@@ -155,7 +161,9 @@ private fun ToolsDestination.isAllowed(ui: AppUiState): Boolean = when (this) {
     ToolsDestination.NEW_SHIFT,
     ToolsDestination.EDIT_SHIFT,
     -> ui.canManageUnit
-    ToolsDestination.HUB, ToolsDestination.PROFILE, ToolsDestination.MY_KM, ToolsDestination.MAP -> true
+    ToolsDestination.HUB, ToolsDestination.PROFILE, ToolsDestination.MY_KM, ToolsDestination.MAP,
+    ToolsDestination.MY_DOCUMENTS,
+    -> true
 }
 
 data class AppUiState(
@@ -251,11 +259,17 @@ data class AppUiState(
     val assignEventId: String? = null,
     /** The profile could not load for lack of a connection: the user stays signed in and can retry. */
     val sessionOffline: Boolean = false,
+    /** Mandatory documents, and the screen that holds the app until they are signed. */
+    val signing: SigningState = SigningState(),
+    /** Every document the person is asked to sign, signed or not. Null until it loaded once. */
+    val myDocuments: List<SigningDocument>? = null,
+    val myDocumentsFailed: Boolean = false,
 ) {
     val isSignedIn: Boolean get() = userId != null && profile != null
     val canManageUnit: Boolean get() = managesUnit(roles)
     val canAdmin: Boolean get() = isAdmin(roles)
     val canRespond: Boolean get() = isResponder(roles)
+    val documentsToSign: Int get() = myDocuments.orEmpty().count { !it.isSigned }
 }
 
 /** One save of a report: what to write, and the photos waiting for its vehicles. */
@@ -286,6 +300,7 @@ class AppModel : ViewModel() {
     private var lastAndroidReportAtMs: Long? = null
     private var liveShiftScreenOpenedThisStart = false
     private var bootstrapJob: Job? = null
+    val signing = SigningController(viewModelScope, _state) { showToast(it, StampTone.DONE) }
 
     /** False only for a model the process has just built, which is what a link from an earlier process needs. */
     val hasBootstrapped: Boolean get() = bootstrapJob != null
@@ -409,17 +424,28 @@ class AppModel : ViewModel() {
 
     fun closeLiveShift() {
         _state.update { it.copy(liveShiftScreenId = null) }
+        refreshShiftBar()
     }
 
-    /** A failed fetch keeps the shift already known, so the bar does not blink off on a bad network. */
+    /** When the app opens or comes back: also takes the person to a shift that has started. */
     private suspend fun reloadCurrentShift() {
-        val row = runCatching { YahpazAPI.fetchMyCurrentShift() }.getOrElse { return }
+        fetchCurrentShift()?.let(::openLiveShiftOnFirstActiveStart)
+    }
+
+    /** After anything that may finish or reopen the shift's documentation. Never moves the person to another screen. */
+    fun refreshShiftBar() {
+        if (_state.value.isSignedIn) viewModelScope.launch { fetchCurrentShift() }
+    }
+
+    /**
+     * The server decides which shift the bar shows, if any. A failed fetch keeps the shift already known, so the
+     * bar does not blink off on a bad network. One at a time, so an answer from before a save never lands last.
+     */
+    private suspend fun fetchCurrentShift(): CurrentShift? = currentShiftMutex.withLock {
+        val row = runCatching { YahpazAPI.fetchMyCurrentShift() }.getOrElse { return null }
         val shift = row?.let(::currentShiftFromRow)
-        _state.update {
-            val screenGone = shift == null && it.liveShiftScreenId != null && it.liveShiftScreenId == it.currentShift?.id
-            it.copy(currentShift = shift, liveShiftScreenId = if (screenGone) null else it.liveShiftScreenId)
-        }
-        if (shift != null) openLiveShiftOnFirstActiveStart(shift)
+        _state.update { it.withCurrentShift(shift, Instant.now()) }
+        shift
     }
 
     private fun openLiveShiftOnFirstActiveStart(shift: CurrentShift) {
@@ -448,7 +474,10 @@ class AppModel : ViewModel() {
 
     fun onForeground() {
         viewModelScope.launch {
-            if (_state.value.isSignedIn) launch { reloadCurrentShift() }
+            if (_state.value.isSignedIn) {
+                launch { reloadCurrentShift() }
+                launch { signing.refresh() }
+            }
             reportAndroidSessionIfDue()
             val check = checkSideloadUpdates(BuildConfig.VERSION_CODE)
             if (check.force != null && _state.value.forceUpdate == null) {
@@ -620,6 +649,10 @@ class AppModel : ViewModel() {
         _state.update { it.copy(personalVehiclePromptOpen = true) }
     }
 
+    fun reloadMyDocuments() {
+        viewModelScope.launch { signing.reloadMine() }
+    }
+
     fun dismissPersonalVehiclePrompt() {
         _state.update { it.copy(personalVehiclePromptOpen = false) }
     }
@@ -631,6 +664,7 @@ class AppModel : ViewModel() {
             lastAndroidReportAtMs = null
             personalVehiclePromptShown = false
             liveShiftScreenOpenedThisStart = false
+            signing.stop()
             _state.value = AppUiState(booting = false)
         }
     }
@@ -674,12 +708,14 @@ class AppModel : ViewModel() {
             if (error != null) {
                 showToast(error, StampTone.PENDING)
                 if (error.contains("התחברו")) {
+                    signing.stop()
                     _state.value = AppUiState(booting = false)
                 }
                 return@launch
             }
             val id = YahpazAPI.sessionUserId()
             if (id == null) {
+                signing.stop()
                 _state.value = AppUiState(booting = false)
                 showToast(IMPERSONATION_STOPPED, StampTone.DONE)
                 return@launch
@@ -754,6 +790,12 @@ class AppModel : ViewModel() {
         } finally {
             _state.update { it.copy(shiftsLoading = false) }
         }
+    }
+
+    /** After a shift changed: the person's shift cards and the bar both read it. */
+    private fun refreshOwnShifts() {
+        viewModelScope.launch { reloadShifts() }
+        refreshShiftBar()
     }
 
     suspend fun reloadVehicles() {
@@ -885,6 +927,7 @@ class AppModel : ViewModel() {
         eventsRefresh = viewModelScope.launch {
             launch { reloadUnitEvents() }
             launch { reloadEvents() }
+            refreshShiftBar()
         }
     }
 
@@ -1475,7 +1518,7 @@ class AppModel : ViewModel() {
         crewOverlapRefusal(null, draft)?.let { return it }
         YahpazAPI.createUnitShift(draft)?.let { return it }
         reloadUnitShifts()
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         showToast(SHIFT_DRAFT_SAVED, StampTone.DONE)
         setTab(AppTab.UNIT_SHIFTS)
         return null
@@ -1485,7 +1528,7 @@ class AppModel : ViewModel() {
         crewOverlapRefusal(shiftId, draft)?.let { return it }
         YahpazAPI.updateUnitShift(shiftId, draft)?.let { return it }
         reloadUnitShifts()
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         showToast(SHIFT_DRAFT_SAVED, StampTone.DONE)
         closeTool()
         return null
@@ -1519,14 +1562,14 @@ class AppModel : ViewModel() {
     /** After the shared report saves: the inbox stamps and the shift cards both read it. */
     private fun refreshAfterShiftBornSave() {
         viewModelScope.launch { reloadEvents() }
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitShifts() }
     }
 
     suspend fun saveShiftOdometer(shiftId: String, odometerStart: String, odometerEnd: String, unit: OdometerUnit): String? {
         YahpazAPI.saveShiftOdometer(shiftId, odometerStart, odometerEnd, unit)?.let { return it }
         showToast(com.yahpz.domain.SHIFT_ODOMETER_SAVED, StampTone.DONE)
-        viewModelScope.launch { reloadShifts() }
+        refreshOwnShifts()
         if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitShifts() }
         return null
     }
@@ -1536,7 +1579,7 @@ class AppModel : ViewModel() {
         val error = YahpazAPI.updateUnitShift(shiftId, draft)
         if (error == null) {
             reloadUnitShifts()
-            viewModelScope.launch { reloadShifts() }
+            refreshOwnShifts()
         }
         return error
     }
@@ -1547,12 +1590,13 @@ class AppModel : ViewModel() {
                 val error = YahpazAPI.updateUnitShift(shiftId, draft)
                 if (error == null) {
                     reloadUnitShifts()
-                    reloadShifts()
+                    refreshOwnShifts()
                 }
             }
         }
     }
 
+    private val currentShiftMutex = Mutex()
     private val fillWriteMutex = Mutex()
     private val fillWriteLedger = FillWriteLedger()
 
@@ -1570,8 +1614,26 @@ class AppModel : ViewModel() {
     suspend fun saveFill(request: FillSaveRequest): String? {
         val ticket = fillWriteLedger.takeTicket()
         val error = surviveNavigation(fillWriteMutex) { writeFill(request, ticket) }
-        if (error == null) viewModelScope.launch { reloadEvents() }
+        if (error == null) {
+            viewModelScope.launch { reloadEvents() }
+            // A lead's event page reads the unit's lists, not their own.
+            if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitEvents() }
+        }
         return error
+    }
+
+    /** Every list shows the saved report at once; the reload that follows can be slow or fail. */
+    private fun showOwnReportSaved(assignmentId: String, complete: Boolean) {
+        val savedAt = Instant.now().toString()
+        fun List<EventListItem>.saved() = map { it.withOwnReportSaved(assignmentId, complete, savedAt) }
+        _state.update {
+            it.copy(
+                events = it.events.saved(),
+                unitEvents = it.unitEvents.saved(),
+                myActiveUnitEvents = it.myActiveUnitEvents.saved(),
+                myActivePinnedEvents = it.myActivePinnedEvents.saved(),
+            )
+        }
     }
 
     /** Saves in the background when the text differs from the server's. True when something was written. */
@@ -1605,6 +1667,7 @@ class AppModel : ViewModel() {
             return error
         }
         fillWriteLedger.saved(fill.assignmentId, request.draft, ticket, finished = request.complete)
+        showOwnReportSaved(fill.assignmentId, request.complete)
         if (request.complete) {
             FillDraftStore.clear(fill.assignmentId)
         } else {
@@ -1728,6 +1791,7 @@ class AppModel : ViewModel() {
                 launch { reloadEvents() }
                 launch { reloadShifts() }
                 launch { reloadVehicles() }
+                launch { signing.start(userId) }
             }
             maybeOpenPersonalVehiclePrompt()
             CrashReports.signedIn(userId)
@@ -1758,6 +1822,7 @@ class AppModel : ViewModel() {
     }
 
     private fun signOutLocally() {
+        signing.stop()
         _state.update {
             it.copy(
                 userId = null,

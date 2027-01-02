@@ -62,11 +62,8 @@ fun ProfileScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
         }
     }
     if (asksSignOut) {
-        ConfirmDialog(
-            title = "לצאת מהחשבון?",
-            text = "כדי לחזור תצטרכו להזין שוב דוא״ל וסיסמה.",
-            confirmTitle = "יציאה",
-            onConfirm = {
+        SignOutDialog(
+            onSignOut = {
                 asksSignOut = false
                 app.signOut()
             },
@@ -74,6 +71,15 @@ fun ProfileScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
         )
     }
 }
+
+@Composable
+internal fun SignOutDialog(onSignOut: () -> Unit, onDismiss: () -> Unit) = ConfirmDialog(
+    title = "לצאת מהחשבון?",
+    text = "כדי לחזור תצטרכו להזין שוב דוא״ל וסיסמה.",
+    confirmTitle = "יציאה",
+    onConfirm = onSignOut,
+    onDismiss = onDismiss,
+)
 
 @Composable
 private fun ProfileHead(profile: ProfileRecord, roles: List<String>) {

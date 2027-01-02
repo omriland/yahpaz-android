@@ -58,9 +58,8 @@ fun ReportScreen(app: AppModel, ui: AppUiState, onBack: () -> Unit) {
     var applying by remember { mutableStateOf(false) }
 
     suspend fun load() {
-        // Reports without a range still send the defaults; their loader ignores them.
-        val fromIso = normalizeReturnDate(from) ?: defaults.first.takeUnless { spec.hasDateRange }
-        val toIso = normalizeReturnDate(to) ?: defaults.second.takeUnless { spec.hasDateRange }
+        val fromIso = normalizeReturnDate(from)
+        val toIso = normalizeReturnDate(to)
         if (fromIso == null || toIso == null || !isValidReportRange(fromIso, toIso)) {
             rangeError = REPORT_RANGE_ERROR
             return
@@ -164,13 +163,11 @@ internal fun ReportContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(spec.includes, style = TypeScale.meta, color = FieldTheme.textSecondary)
-        if (spec.hasDateRange) {
-            FormFieldRow {
-                ReturnDateField("מתאריך", range.from, { onRange(it, range.to) }, Modifier.weight(1f), showCalendar = true)
-                ReturnDateField("עד תאריך", range.to, { onRange(range.from, it) }, Modifier.weight(1f), showCalendar = true)
-            }
-            range.error?.let { NoteBox(it, tone = NoteTone.BAD) }
+        FormFieldRow {
+            ReturnDateField("מתאריך", range.from, { onRange(it, range.to) }, Modifier.weight(1f), showCalendar = true)
+            ReturnDateField("עד תאריך", range.to, { onRange(range.from, it) }, Modifier.weight(1f), showCalendar = true)
         }
+        range.error?.let { NoteBox(it, tone = NoteTone.BAD) }
         YzButton(
             REPORT_LOAD_ACTION,
             onClick = onLoad,

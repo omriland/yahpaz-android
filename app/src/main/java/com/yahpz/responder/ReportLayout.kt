@@ -43,6 +43,8 @@ internal fun ReportPanes(
     modifier: Modifier = Modifier,
     docs: @Composable () -> Unit,
     media: @Composable () -> Unit,
+    /** The report's save buttons, under the photos. Side by side, the ones next to the text already show. */
+    mediaDock: @Composable () -> Unit = {},
 ) {
     val currentDocs by rememberUpdatedState(docs)
     val currentMedia by rememberUpdatedState(media)
@@ -67,6 +69,7 @@ internal fun ReportPanes(
             Box(hiddenUnless(pane == ReportPane.DOCS)) { movableDocs() }
             Box(hiddenUnless(pane == ReportPane.MEDIA)) { movableMedia() }
         }
+        if (pane == ReportPane.MEDIA) mediaDock()
     }
 }
 

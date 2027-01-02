@@ -36,8 +36,8 @@ android {
         applicationId = "com.yahpz.responder"
         minSdk = 26
         targetSdk = 36
-        versionCode = 88
-        versionName = "0.4.0"
+        versionCode = 94
+        versionName = "0.4.4"
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"\"")
         buildConfigField("String", "POSTHOG_HOST", "\"$postHogHost\"")
@@ -151,6 +151,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

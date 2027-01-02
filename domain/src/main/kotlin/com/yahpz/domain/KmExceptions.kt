@@ -6,6 +6,8 @@ data class KmExceptionResponderInput(
     val totalKm: Double? = null,
     val name: String? = null,
     val callsign: String? = null,
+    /** False once a manager approved this volunteer's km. A teammate on the event can still wait. */
+    val waitsForManager: Boolean = true,
 )
 
 data class KmExceptionEventInput(
@@ -42,6 +44,7 @@ data class KmExceptionRow(
 /**
  * Flatten events → exceptional responder rows; sort date desc, then km desc.
  * Only lead-entered `total_km` counts — participation status is irrelevant.
+ * Km a manager already approved are settled, so they are left out, like on the website.
  */
 fun buildKmExceptionRows(
     events: List<KmExceptionEventInput>,
@@ -53,6 +56,7 @@ fun buildKmExceptionRows(
         if (from != null && event.eventDate < from) continue
         if (to != null && event.eventDate > to) continue
         for (responder in event.responders) {
+            if (!responder.waitsForManager) continue
             val km = responder.totalKm ?: continue
             if (km < KM_EXCEPTION_THRESHOLD) continue
             rows += KmExceptionRow(

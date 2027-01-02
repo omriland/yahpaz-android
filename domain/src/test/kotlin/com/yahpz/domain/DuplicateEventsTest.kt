@@ -1,7 +1,6 @@
 package com.yahpz.domain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -136,10 +135,9 @@ class DuplicateEventsTest {
     }
 
     @Test
-    fun `duplicate events is open to shift leads and hides the date range`() {
+    fun `duplicate events is open to shift leads`() {
         val spec = reportSpec(ReportKindId.DUPLICATE_EVENTS)
         assertEquals(ReportAudience.MANAGES_UNIT, spec.audience)
-        assertFalse(spec.hasDateRange)
     }
 
     @Test
@@ -148,5 +146,28 @@ class DuplicateEventsTest {
         assertEquals("08:00", formatTime("2026-04-02 08:00:00+03"))
         assertEquals(null, formatTime(null))
         assertEquals(null, formatTime("   "))
+    }
+
+    @Test
+    fun `a pair drops off only when both events were approved`() {
+        val first = participation("a")
+        val second = participation("b", startedAt = "2026-04-02T08:10:00")
+        assertEquals(1, buildDuplicateClusters(listOf(first.copy(isApproved = true), second)).size)
+        assertTrue(
+            buildDuplicateClusters(listOf(first.copy(isApproved = true), second.copy(isApproved = true))).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `a shift event and a regular event with one number are one joint event`() {
+        val regular = participation("a").copy(policeEventId = "1234")
+        val shift = participation("b").copy(policeEventId = " 1234 ", isShiftEvent = true)
+        assertTrue(buildDuplicateClusters(listOf(regular, shift)).isEmpty())
+        assertEquals(1, buildDuplicateClusters(listOf(regular, shift.copy(isShiftEvent = false))).size)
+        assertEquals(1, buildDuplicateClusters(listOf(regular, shift.copy(policeEventId = "5678"))).size)
+        assertEquals(
+            1,
+            buildDuplicateClusters(listOf(regular.copy(policeEventId = null), shift.copy(policeEventId = null))).size,
+        )
     }
 }

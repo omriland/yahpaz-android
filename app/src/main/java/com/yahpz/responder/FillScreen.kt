@@ -91,6 +91,7 @@ private const val FILL_SAVE_DEBOUNCE_MS = 600L
 
 /** The plate registry can be slow; a report being finished does not wait for it longer than this. */
 private const val LOOKUP_BEFORE_FINISH_MS = 3_000L
+internal const val REPORT_SAVED_AND_SENT = "הדיווח שלך נשמר ונשלח"
 private const val EDIT_WINDOW_CHECK_MS = 30_000L
 
 @Composable
@@ -159,6 +160,9 @@ fun FillScreen(eventId: String, app: AppModel) {
         ) {
             is SettledPendingPlate.Error -> {
                 errors = errors.copy(treatedPlates = settled.message)
+                // The save can come from the photos, where the vehicle's number is not on the screen.
+                pane = ReportPane.DOCS
+                app.showToast(settled.message, StampTone.PENDING)
                 return false
             }
             is SettledPendingPlate.Ok -> {
@@ -246,7 +250,7 @@ fun FillScreen(eventId: String, app: AppModel) {
         app.showToast(
             when {
                 correctedFinished -> "העדכון נשמר"
-                complete -> "הדיווח הושלם"
+                complete -> REPORT_SAVED_AND_SENT
                 else -> "הטיוטה נשמרה"
             },
         )
@@ -352,7 +356,7 @@ fun FillScreen(eventId: String, app: AppModel) {
             .background(FieldTheme.page),
     ) {
         val fill = context
-        ScreenBar(title = "השלמת התיעוד שלי", sub = fill?.let(::fillSubtitle), onBack = { onFillBack() })
+        ScreenBar(title = fillTitle(fill), sub = fill?.let(::fillSubtitle), onBack = { onFillBack() })
         when {
             loading -> LoadingBlock("טוען את הדיווח…", Modifier.padding(16.dp))
             notAssigned -> EmptyState(
@@ -367,48 +371,52 @@ fun FillScreen(eventId: String, app: AppModel) {
                 actionTitle = "ניסיון נוסף",
                 onAction = { scope.launch { load() } },
             )
-            else -> ReportPanes(
-                sideBySide = currentAdaptiveLayout().reportSideBySide,
-                pane = pane,
-                onPaneChange = { pane = it },
-                docs = {
-                    FillDocs(
-                        state = FillDocsState(
-                            fill = fill,
-                            draft = draft,
-                            errors = errors,
-                            formError = formError,
-                            readOnly = isReadOnly(fill),
-                            correctingFinished = isCorrectingFinished(fill),
-                            restoredFromDevice = restoredFromDevice,
-                            savedLine = savedCaption(localSavedAt, isCorrectingFinished(fill)),
-                            completing = completing,
-                            savingDraft = savingDraft,
-                        ),
-                        onDraftChange = { draft = it },
-                        onAddPlate = { addPlate(draft.treatedPlatePending, draft.treatedPlatePendingType) },
-                        onScanPlate = { plateScanOpen = true },
-                        onSave = { complete -> startSave(fill, complete) },
-                        footer = { EnrichmentsButton(fill.eventId, ui.userId, onToast = { text, tone -> app.showToast(text, tone) }) },
-                    )
-                },
-                media = {
-                    FillMediaTab(
-                        eventId = fill.eventId,
-                        viewerId = ui.userId,
-                        canWrite = !fill.isCancelled,
-                        leftoverError = errors.eventMedia,
-                        modifier = Modifier.fillMaxSize(),
-                        dropUnfinishedTick = dropUnfinishedTick,
-                        formVehicles = draft.treatedPlates,
-                        plateOwner = MediaPlateOwner.Responder(fill.assignmentId),
-                        vehiclesSavedTick = vehiclesSavedTick,
-                        onPendingLinksChange = { pendingMediaLinks = it },
-                        onUnfinishedChange = { unfinishedMediaDrafts = it },
-                        onToast = { text, tone -> app.showToast(text, tone) },
-                    )
-                },
-            )
+            else -> {
+                val docsState = FillDocsState(
+                    fill = fill,
+                    draft = draft,
+                    errors = errors,
+                    formError = formError,
+                    readOnly = isReadOnly(fill),
+                    correctingFinished = isCorrectingFinished(fill),
+                    restoredFromDevice = restoredFromDevice,
+                    savedLine = savedCaption(localSavedAt, isCorrectingFinished(fill)),
+                    completing = completing,
+                    savingDraft = savingDraft,
+                )
+                ReportPanes(
+                    sideBySide = currentAdaptiveLayout().reportSideBySide,
+                    pane = pane,
+                    onPaneChange = { pane = it },
+                    docs = {
+                        FillDocs(
+                            state = docsState,
+                            onDraftChange = { draft = it },
+                            onAddPlate = { addPlate(draft.treatedPlatePending, draft.treatedPlatePendingType) },
+                            onScanPlate = { plateScanOpen = true },
+                            onSave = { complete -> startSave(fill, complete) },
+                            footer = { EnrichmentsButton(fill.eventId, ui.userId, onToast = { text, tone -> app.showToast(text, tone) }) },
+                        )
+                    },
+                    mediaDock = { FillDock(docsState, onSave = { complete -> startSave(fill, complete) }) },
+                    media = {
+                        FillMediaTab(
+                            eventId = fill.eventId,
+                            viewerId = ui.userId,
+                            canWrite = !fill.isCancelled,
+                            leftoverError = errors.eventMedia,
+                            modifier = Modifier.fillMaxSize(),
+                            dropUnfinishedTick = dropUnfinishedTick,
+                            formVehicles = draft.treatedPlates,
+                            plateOwner = MediaPlateOwner.Responder(fill.assignmentId),
+                            vehiclesSavedTick = vehiclesSavedTick,
+                            onPendingLinksChange = { pendingMediaLinks = it },
+                            onUnfinishedChange = { unfinishedMediaDrafts = it },
+                            onToast = { text, tone -> app.showToast(text, tone) },
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -441,6 +449,9 @@ fun FillScreen(eventId: String, app: AppModel) {
         )
     }
 }
+
+private fun fillTitle(fill: FillContext?): String =
+    if (fill?.participationStatus == ParticipationStatus.DONE) "הדיווח שלי" else "השלמת התיעוד שלי"
 
 private fun fillSubtitle(fill: FillContext): String =
     listOfNotNull(fill.eventTypeName, fill.roadName?.let(::roadLabel), fill.location).filter { it.isNotBlank() }.joinToString(" · ")
@@ -523,7 +534,7 @@ internal fun FillDocs(
             FillEventFacts(state.fill)
             footer()
         }
-        if (!readOnly) ActionDock { FillButtons(state, onSave) }
+        FillDock(state, onSave)
     }
 }
 
@@ -709,6 +720,12 @@ private fun FillTreatedPlates(
             )
         },
     )
+}
+
+/** The save buttons, the same under the text and under the photos. */
+@Composable
+internal fun FillDock(state: FillDocsState, onSave: (complete: Boolean) -> Unit) {
+    if (!state.readOnly) ActionDock { FillButtons(state, onSave) }
 }
 
 @Composable

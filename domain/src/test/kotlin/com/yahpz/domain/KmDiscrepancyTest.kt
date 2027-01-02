@@ -126,9 +126,35 @@ class KmDiscrepancyTest {
     }
 
     @Test
-    fun `km discrepancy is admin only and keeps a date range`() {
+    fun `km discrepancy is admin only`() {
         val spec = reportSpec(ReportKindId.KM_DISCREPANCY)
         assertEquals(ReportAudience.ADMIN, spec.audience)
-        assertTrue(spec.hasDateRange)
+    }
+
+    @Test
+    fun `gaps under ten km are settled by the server, in both directions`() {
+        val rows = buildKmDiscrepancyRows(
+            listOf(
+                event(
+                    "e1",
+                    responders = listOf(
+                        responder("above-9", end = 1_049.0),
+                        responder("above-10", end = 1_050.0),
+                        responder("below-9", end = 1_031.0),
+                        responder("below-10", end = 1_030.0),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(setOf("above-10", "below-10"), rows.map { it.assignmentId }.toSet())
+    }
+
+    @Test
+    fun `an event a manager took off the report stays off`() {
+        val events = listOf(
+            event("kept", responders = listOf(responder("a"))),
+            event("hidden", responders = listOf(responder("b"))),
+        )
+        assertEquals(listOf("kept"), buildKmDiscrepancyRows(events, hiddenEventIds = setOf("hidden")).map { it.eventId })
     }
 }

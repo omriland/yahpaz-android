@@ -21,6 +21,9 @@ data class DuplicateParticipation(
     val roadName: String? = null,
     val name: String? = null,
     val callsign: String? = null,
+    val isShiftEvent: Boolean = false,
+    /** A manager looked at the event and approved it. */
+    val isApproved: Boolean = false,
 )
 
 data class DuplicateCluster(
@@ -45,10 +48,18 @@ private fun startedMillis(value: String?): Long? {
     return ((days * 24L + time[0]) * 60L + time[1]) * 60_000L
 }
 
+/** A shift event and a regular event with one number and date are one joint event, not a duplicate. */
+private fun isJointPair(left: DuplicateParticipation, right: DuplicateParticipation): Boolean {
+    if (left.isShiftEvent == right.isShiftEvent) return false
+    val number = policeEventIdKey(left.policeEventId.orEmpty())
+    return number.isNotEmpty() && number == policeEventIdKey(right.policeEventId.orEmpty())
+}
+
 private fun matches(left: DuplicateParticipation, right: DuplicateParticipation): Boolean {
     if (left.eventId == right.eventId) return false
     if (left.responderId != right.responderId) return false
     if (left.eventDate != right.eventDate) return false
+    if (isJointPair(left, right)) return false
     val leftPlace = normalizedLocation(left.location) ?: return false
     val rightPlace = normalizedLocation(right.location) ?: return false
     if (leftPlace != rightPlace) return false
@@ -57,6 +68,7 @@ private fun matches(left: DuplicateParticipation, right: DuplicateParticipation)
     return kotlin.math.abs(leftStart - rightStart) <= WINDOW_MS
 }
 
+/** Clusters a manager still has to look at. One where every event was approved is left out. */
 fun buildDuplicateClusters(sources: List<DuplicateParticipation>): List<DuplicateCluster> {
     val parent = IntArray(sources.size) { it }
 
@@ -72,18 +84,21 @@ fun buildDuplicateClusters(sources: List<DuplicateParticipation>): List<Duplicat
         return root
     }
 
-    for (i in sources.indices) {
-        for (j in i + 1 until sources.size) {
-            if (!matches(sources[i], sources[j])) continue
-            val left = find(i)
-            val right = find(j)
-            if (left != right) parent[left] = right
+    // Only one volunteer's events on one day can match, so a long period is compared in small lists.
+    for (sameDay in sources.indices.groupBy { sources[it].responderId to sources[it].eventDate }.values) {
+        for ((position, i) in sameDay.withIndex()) {
+            for (j in sameDay.drop(position + 1)) {
+                if (!matches(sources[i], sources[j])) continue
+                val left = find(i)
+                val right = find(j)
+                if (left != right) parent[left] = right
+            }
         }
     }
 
     val groups = sources.indices.groupBy { find(it) }
     return groups.values
-        .filter { it.size >= 2 }
+        .filter { indices -> indices.size >= 2 && !indices.all { sources[it].isApproved } }
         .map { indices ->
             val members = indices.map { sources[it] }.sortedBy { it.startedAt.orEmpty() }
             DuplicateCluster(

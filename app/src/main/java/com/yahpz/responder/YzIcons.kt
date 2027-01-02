@@ -29,6 +29,7 @@ private fun lineIcon(name: String, vararg paths: String, filled: Boolean = false
 
 /** The app's icon set, from the redesign. */
 object YzIcons {
+    val Document: ImageVector by lazy { lineIcon("Document", "M6 3h8l5 5v13H6z", "M14 3v5h5M9 13h7M9 17h5") }
     val Home: ImageVector by lazy {
         lineIcon(
             "Home",

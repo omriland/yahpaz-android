@@ -28,6 +28,7 @@ import com.yahpz.domain.ON_SHIFT_BAR_ACTION
 import com.yahpz.domain.ShiftPhase
 import com.yahpz.domain.onShiftBarNote
 import com.yahpz.domain.onShiftBarTitle
+import com.yahpz.domain.postponedUntilClock
 import com.yahpz.domain.shiftWindowPhase
 import com.yahpz.domain.showBar
 import java.time.Instant
@@ -61,6 +62,15 @@ fun onShiftNotice(shift: CurrentShift?, now: Instant, onShiftScreen: Boolean, on
     )
 }
 
+/** Runs once when the shift's hours are over: everything may already be documented, and then the bar has to go. */
+@Composable
+fun OnShiftEnded(shift: CurrentShift?, now: Instant, onEnded: () -> Unit) {
+    val endedShiftId = shift?.takeIf { shiftWindowPhase(it.startsAt, it.endsAt, now) == ShiftPhase.FINISHING }?.id
+    LaunchedEffect(endedShiftId) {
+        if (endedShiftId != null) onEnded()
+    }
+}
+
 /** On the blue head of the main screens while a shift runs. The whole bar opens the shift. */
 @Composable
 fun OnShiftBar(notice: OnShiftNotice, modifier: Modifier = Modifier) {
@@ -87,5 +97,27 @@ fun OnShiftBar(notice: OnShiftNotice, modifier: Modifier = Modifier) {
         )
         Text(notice.note, style = TypeScale.meta, color = FieldTheme.onGo, maxLines = 1)
         Icon(YzIcons.Chevron, null, tint = FieldTheme.onGo, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** On the blue head while a postponed signing runs. The whole bar goes to the signing. */
+@Composable
+fun PostponedSigningBar(untilMs: Long, onSign: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(FieldTheme.navyRaised)
+            .clickable(role = Role.Button, onClick = onSign)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(YzIcons.Document, null, tint = FieldTheme.onNavy, modifier = Modifier.size(20.dp))
+        Text("החתימה נדחתה עד ${postponedUntilClock(untilMs)}", style = TypeScale.metaStrong, color = FieldTheme.onNavy, modifier = Modifier.weight(1f))
+        Text("לחתימה", style = TypeScale.metaStrong, color = FieldTheme.onNavy)
+        Icon(YzIcons.Chevron, null, tint = FieldTheme.onNavy, modifier = Modifier.size(20.dp))
     }
 }

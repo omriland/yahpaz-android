@@ -268,7 +268,8 @@ internal fun LeadFillSheet(request: LeadFillRequest, ui: AppUiState, actions: Le
                     responder = volunteer,
                     vehicleKinds = ui.lookups.vehicleKinds,
                     busLane = value.busLane,
-                    onToggleBusLane = { change(value.copy(busLane = it)) },
+                    busLaneLocation = value.busLaneLocation,
+                    onBusLaneChange = { marked, location -> change(value.copy(busLane = marked, busLaneLocation = location)) },
                     onChange = { row -> change(value.copy(responders = updateEventResponder(value.responders, row.responderId) { row })) },
                 )
             }

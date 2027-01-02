@@ -61,6 +61,7 @@ import com.yahpz.domain.formatPatrolCallsign
 import com.yahpz.domain.formatPlate
 import com.yahpz.domain.isAssignedVolunteerEventEditBlocked
 import com.yahpz.domain.israelNowTime
+import com.yahpz.domain.canEditOwnFinalLog
 import com.yahpz.domain.mineFillCtaLabel
 import com.yahpz.domain.parseServerInstant
 import com.yahpz.domain.persistedEventDraftForRow
@@ -169,6 +170,8 @@ data class ResponderSummary(
     @SerialName("ended_at") val endedAt: String? = null,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val profile: PersonName? = null,
+    /** When the report was first finished; the owner may still correct it for 12 hours after. */
+    @SerialName("finalized_at") val finalizedAt: String? = null,
 ) {
     /**
      * Whether the lead owes a kilometre figure. Unknown cars count as a yes, so a real gap never disappears.
@@ -230,6 +233,7 @@ data class EventListItem(
     val status: EventStatus,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("bus_lane") val busLane: Boolean = false,
+    @SerialName("bus_lane_location") val busLaneLocation: String? = null,
     val origin: String? = null,
     @SerialName("shift_lead_id") val shiftLeadId: String? = null,
     @SerialName("shift_id") val shiftId: String? = null,
@@ -282,7 +286,27 @@ data class EventListItem(
     /** Documentation CTA: the shared report for shift-born events, the own row otherwise. */
     fun fillCtaLabel(userId: String?): String? {
         val mine = userId?.let { ownParticipation(it) } ?: return null
-        return if (isShiftBorn) shiftBornFillCtaLabel(shiftBornSnapshot) else mineFillCtaLabel(mine)
+        return if (isShiftBorn) shiftBornFillCtaLabel(shiftBornSnapshot) else mineFillCtaLabel(mine, canEditFinishedReport(userId))
+    }
+
+    fun canEditFinishedReport(userId: String?, now: Instant = Instant.now()): Boolean {
+        val mine = responders.firstOrNull { it.responderId == userId } ?: return false
+        return !isShiftBorn && mine.status == ParticipationStatus.DONE &&
+            canEditOwnFinalLog(mine.status, mine.finalizedAt, isCancelled, now)
+    }
+
+    /** The event as it is right after this person saved their own report. */
+    fun withOwnReportSaved(assignmentId: String, complete: Boolean, savedAt: String): EventListItem {
+        if (responders.none { it.id == assignmentId && it.status != ParticipationStatus.DONE }) return this
+        return copy(
+            responders = responders.map { row ->
+                when {
+                    row.id != assignmentId -> row
+                    complete -> row.copy(status = ParticipationStatus.DONE, finalizedAt = row.finalizedAt ?: savedAt)
+                    else -> row.copy(status = ParticipationStatus.IN_PROGRESS)
+                }
+            },
+        )
     }
 
     fun ownParticipation(userId: String): ParticipationStatus? =
@@ -1243,8 +1267,13 @@ data class DuplicateResponderRow(
 )
 
 @Serializable
+data class KmGapHiddenEventRow(@SerialName("event_id") val eventId: String)
+
+@Serializable
 data class DuplicateEventRow(
     val id: String,
+    val origin: String = "manual",
+    @SerialName("approved_suspicious_duplicate") val isApproved: Boolean = false,
     @SerialName("event_date") val eventDate: String,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("police_event_id") val policeEventId: String? = null,
@@ -1270,6 +1299,8 @@ data class DuplicateEventRow(
                 roadName = road?.name,
                 name = row.profile?.fullName,
                 callsign = row.profile?.callsign,
+                isShiftEvent = origin == "shift",
+                isApproved = isApproved,
             )
         }
 }
@@ -1404,6 +1435,7 @@ data class ReportResponderRow(
     @SerialName("total_km")
     @Serializable(with = OptionalDoubleSerializer::class)
     val totalKm: Double? = null,
+    @SerialName("frozen_over_60km") val frozenOver60km: Boolean = false,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val profile: PersonName? = null,
 )
@@ -1466,6 +1498,7 @@ data class ReportEventRow(
                     totalKm = row.totalKm,
                     name = row.profile?.fullName,
                     callsign = row.profile?.callsign,
+                    waitsForManager = row.frozenOver60km,
                 )
             },
         )
@@ -1478,11 +1511,6 @@ data class FuelParticipationRow(
     @SerialName("total_km")
     @Serializable(with = OptionalDoubleSerializer::class)
     val totalKm: Double? = null,
-)
-
-@Serializable
-data class FuelEventFreezeRow(
-    val id: String,
     @SerialName("frozen_over_60km") val frozenOver60km: Boolean = false,
     @SerialName("frozen_suspicious_duplicate") val frozenSuspiciousDuplicate: Boolean = false,
 ) {
@@ -1542,6 +1570,7 @@ data class EventInsert(
     val notes: String? = null,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("bus_lane") val busLane: Boolean = false,
+    @SerialName("bus_lane_location") val busLaneLocation: String? = null,
     val status: String,
     @SerialName("shift_lead_id") val shiftLeadId: String,
     @SerialName("updated_at") val updatedAt: String,
@@ -1634,6 +1663,7 @@ data class EventFormDetail(
     val notes: String? = null,
     @SerialName("is_cancelled") val isCancelled: Boolean = false,
     @SerialName("bus_lane") val busLane: Boolean = false,
+    @SerialName("bus_lane_location") val busLaneLocation: String? = null,
     @SerialName("shift_lead_id") val shiftLeadId: String? = null,
     @SerialName("shift_lead")
     @Serializable(with = OptionalPersonNameSerializer::class)
@@ -1673,6 +1703,7 @@ data class EventFormDetail(
         responders = responders.map { it.toDraft(vehicleOwnerIds.contains(it.responderId)) },
         isCancelled = isCancelled,
         busLane = busLane,
+        busLaneLocation = busLaneLocation.orEmpty(),
         shiftLeadId = shiftLeadId.orEmpty(),
         secondaryLeads = secondaryLeads.map { it.asDomain() },
     )

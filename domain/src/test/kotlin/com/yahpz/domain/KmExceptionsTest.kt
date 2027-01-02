@@ -82,4 +82,21 @@ class KmExceptionsTest {
         assertEquals("1,500 ק״מ", rows[0].trailing)
         assertTrue(rows[0].detail!!.contains("כביש".let { "6" }))
     }
+
+    @Test
+    fun `approved km drop off while a teammate still waits`() {
+        val rows = buildKmExceptionRows(
+            listOf(
+                event(
+                    "e1",
+                    "2026-02-02",
+                    listOf(
+                        KmExceptionResponderInput(120.0, "אושר", "1", waitsForManager = false),
+                        KmExceptionResponderInput(90.0, "ממתין", "2", waitsForManager = true),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(listOf("ממתין"), rows.map { it.responderName })
+    }
 }

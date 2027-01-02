@@ -169,6 +169,7 @@ private data class StashedEventDraftPayload(
     val notes: String = "",
     val isCancelled: Boolean = false,
     val busLane: Boolean = false,
+    val busLaneLocation: String = "",
     val shiftLeadId: String = "",
     val responders: List<StashedEventResponderPayload> = emptyList(),
     val secondaryLeads: List<StashedSecondaryLeadPayload> = emptyList(),
@@ -223,6 +224,7 @@ private fun EventDraft.toPayload() = StashedEventDraftPayload(
     notes = notes,
     isCancelled = isCancelled,
     busLane = busLane,
+    busLaneLocation = busLaneLocation,
     shiftLeadId = shiftLeadId,
     responders = responders.map {
         StashedEventResponderPayload(
@@ -269,6 +271,7 @@ private fun StashedEventDraftPayload.toDomain() = EventDraft(
     notes = notes,
     isCancelled = isCancelled,
     busLane = busLane,
+    busLaneLocation = busLaneLocation,
     shiftLeadId = shiftLeadId,
     responders = responders.map {
         EventResponderDraft(
