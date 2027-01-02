@@ -29,6 +29,14 @@ fun treatedPlateCaption(model: String?, color: String?): String? {
     return null
 }
 
+/** Manufacturer, model and colour, as the registry has them: "מאזדה 3 · לבן". */
+fun treatedVehicleTitle(manufacturer: String?, model: String?, color: String?): String? {
+    val maker = normalizeManufacturer(manufacturer.orEmpty())
+    val nextModel = model?.trim().orEmpty()
+    val name = if (nextModel.contains(maker, ignoreCase = true)) nextModel else "$maker $nextModel".trim()
+    return treatedPlateCaption(model = name, color = color)
+}
+
 fun commitTreatedPlate(
     pending: String,
     plates: List<TreatedPlate>,

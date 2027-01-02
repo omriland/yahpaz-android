@@ -142,8 +142,11 @@ fun mineInboxIsOpen(participation: ParticipationStatus?, totalKm: Double?): Bool
     return totalKm == null
 }
 
-fun mineFillCtaLabel(status: ParticipationStatus): String? = when (status) {
-    ParticipationStatus.DONE -> null
+const val EDIT_FINISHED_REPORT_LABEL = "עריכת הדיווח"
+
+/** [finishedEditable]: a finished report still inside the time its owner may correct it. */
+fun mineFillCtaLabel(status: ParticipationStatus, finishedEditable: Boolean = false): String? = when (status) {
+    ParticipationStatus.DONE -> EDIT_FINISHED_REPORT_LABEL.takeIf { finishedEditable }
     ParticipationStatus.IN_PROGRESS -> "המשך התיעוד"
     ParticipationStatus.PENDING -> "השלמת התיעוד שלי"
 }

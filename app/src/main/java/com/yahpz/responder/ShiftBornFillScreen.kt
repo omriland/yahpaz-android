@@ -375,49 +375,47 @@ fun ShiftBornFillScreen(eventId: String, app: AppModel) {
                 onAction = { scope.launch { fetch() } },
             )
             ShiftBornLoad.READY -> if (ctx != null) {
+                val docsState = ShiftBornDocsState(
+                    context = ctx,
+                    draft = draft,
+                    leads = leads,
+                    errors = errors,
+                    formError = formError,
+                    notice = access?.notice?.takeIf { readOnly },
+                    readOnly = readOnly,
+                    canReopen = canReopen,
+                    conflict = conflict,
+                    restoredFromDevice = restoredFromDevice,
+                    platePending = platePending,
+                    platePendingType = platePendingType,
+                    plateError = plateError,
+                    saving = saving,
+                    completing = completing,
+                    now = now,
+                )
+                val docsActions = ShiftBornDocsActions(
+                    edit = ::edit,
+                    changePendingPlate = { value ->
+                        platePending = cleanPlateInput(platePendingType, value)
+                        plateError = null
+                    },
+                    changePlateType = { type ->
+                        platePendingType = type
+                        platePending = cleanPlateInput(type, platePending)
+                        plateError = null
+                    },
+                    addPlate = { addPlate(platePending, platePendingType) },
+                    scanPlate = { plateScanOpen = true },
+                    reopen = ::onReopen,
+                    save = ::onSave,
+                    complete = ::onComplete,
+                )
                 ReportPanes(
                     sideBySide = currentAdaptiveLayout().reportSideBySide,
                     pane = pane,
                     onPaneChange = { pane = it },
-                    docs = {
-                        ShiftBornDocs(
-                            state = ShiftBornDocsState(
-                                context = ctx,
-                                draft = draft,
-                                leads = leads,
-                                errors = errors,
-                                formError = formError,
-                                notice = access?.notice?.takeIf { readOnly },
-                                readOnly = readOnly,
-                                canReopen = canReopen,
-                                conflict = conflict,
-                                restoredFromDevice = restoredFromDevice,
-                                platePending = platePending,
-                                platePendingType = platePendingType,
-                                plateError = plateError,
-                                saving = saving,
-                                completing = completing,
-                                now = now,
-                            ),
-                            actions = ShiftBornDocsActions(
-                                edit = ::edit,
-                                changePendingPlate = { value ->
-                                    platePending = cleanPlateInput(platePendingType, value)
-                                    plateError = null
-                                },
-                                changePlateType = { type ->
-                                    platePendingType = type
-                                    platePending = cleanPlateInput(type, platePending)
-                                    plateError = null
-                                },
-                                addPlate = { addPlate(platePending, platePendingType) },
-                                scanPlate = { plateScanOpen = true },
-                                reopen = ::onReopen,
-                                save = ::onSave,
-                                complete = ::onComplete,
-                            ),
-                        )
-                    },
+                    docs = { ShiftBornDocs(docsState, docsActions) },
+                    mediaDock = { ShiftBornButtons(docsState, docsActions) },
                     media = {
                         FillMediaTab(
                             eventId = ctx.eventId,

@@ -275,7 +275,7 @@ private fun ShiftBornVehicleCounts(state: ShiftBornDocsState, actions: ShiftBorn
 }
 
 @Composable
-private fun ShiftBornButtons(state: ShiftBornDocsState, actions: ShiftBornDocsActions) {
+internal fun ShiftBornButtons(state: ShiftBornDocsState, actions: ShiftBornDocsActions) {
     if (state.readOnly && !state.canReopen) return
     val missing = state.missing
     ActionDock(summary = missing.takeIf { it.isNotEmpty() }?.let { "כדי לסיים חסרים: ${it.joinToString(", ")}." }) {

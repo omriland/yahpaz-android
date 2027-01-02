@@ -16,8 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -44,6 +45,7 @@ import com.yahpz.domain.buildProfileKmBreakdown
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -101,8 +103,10 @@ class ChangedScreensScreenshotTest(private val shape: String, private val qualif
             compose.onNodeWithText("לא הועלתה").assertIsDisplayed()
         } else {
             compose.onNodeWithText(EVENT_MEDIA_TAB_LABEL).performClick()
+            // One of the two is under the hidden text, the other under the photos.
+            val saveButtons = compose.onAllNodesWithText("סיום דיווח")
+            assertEquals(1, saveButtons.fetchSemanticsNodes().indices.count { saveButtons[it].isDisplayed() })
             compose.onNodeWithText("לא הועלתה").assertExists()
-            compose.onNodeWithText("סיום דיווח").assertIsNotDisplayed()
             capture("own-report-photos")
         }
     }
@@ -189,6 +193,7 @@ private fun OwnReport() {
                 )
             },
             media = { QueuedPhotos() },
+            mediaDock = { FillDock(FillDocsState(fill = fillContext(draft), draft = draft), onSave = {}) },
         )
     }
 }
