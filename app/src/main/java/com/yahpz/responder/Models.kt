@@ -61,6 +61,7 @@ import com.yahpz.domain.formatPatrolCallsign
 import com.yahpz.domain.formatPlate
 import com.yahpz.domain.isAssignedVolunteerEventEditBlocked
 import com.yahpz.domain.israelNowTime
+import com.yahpz.domain.canEditOwnFinalLog
 import com.yahpz.domain.mineFillCtaLabel
 import com.yahpz.domain.parseServerInstant
 import com.yahpz.domain.persistedEventDraftForRow
@@ -169,6 +170,8 @@ data class ResponderSummary(
     @SerialName("ended_at") val endedAt: String? = null,
     @Serializable(with = OptionalPersonNameSerializer::class)
     val profile: PersonName? = null,
+    /** When the report was first finished; the owner may still correct it for 12 hours after. */
+    @SerialName("finalized_at") val finalizedAt: String? = null,
 ) {
     /**
      * Whether the lead owes a kilometre figure. Unknown cars count as a yes, so a real gap never disappears.
@@ -283,7 +286,27 @@ data class EventListItem(
     /** Documentation CTA: the shared report for shift-born events, the own row otherwise. */
     fun fillCtaLabel(userId: String?): String? {
         val mine = userId?.let { ownParticipation(it) } ?: return null
-        return if (isShiftBorn) shiftBornFillCtaLabel(shiftBornSnapshot) else mineFillCtaLabel(mine)
+        return if (isShiftBorn) shiftBornFillCtaLabel(shiftBornSnapshot) else mineFillCtaLabel(mine, canEditFinishedReport(userId))
+    }
+
+    fun canEditFinishedReport(userId: String?, now: Instant = Instant.now()): Boolean {
+        val mine = responders.firstOrNull { it.responderId == userId } ?: return false
+        return !isShiftBorn && mine.status == ParticipationStatus.DONE &&
+            canEditOwnFinalLog(mine.status, mine.finalizedAt, isCancelled, now)
+    }
+
+    /** The event as it is right after this person saved their own report. */
+    fun withOwnReportSaved(assignmentId: String, complete: Boolean, savedAt: String): EventListItem {
+        if (responders.none { it.id == assignmentId && it.status != ParticipationStatus.DONE }) return this
+        return copy(
+            responders = responders.map { row ->
+                when {
+                    row.id != assignmentId -> row
+                    complete -> row.copy(status = ParticipationStatus.DONE, finalizedAt = row.finalizedAt ?: savedAt)
+                    else -> row.copy(status = ParticipationStatus.IN_PROGRESS)
+                }
+            },
+        )
     }
 
     fun ownParticipation(userId: String): ParticipationStatus? =

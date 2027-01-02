@@ -370,7 +370,7 @@ object YahpazAPI {
           shift_date, shift_kind, vehicle_type,
           personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
         ),
-        responders:event_responders(id, responder_id, status, fill_completable_at, total_km, started_at, ended_at, profile:profiles(full_name, callsign, vehicles(id, archived))),
+        responders:event_responders(id, responder_id, status, fill_completable_at, total_km, started_at, ended_at, finalized_at, profile:profiles(full_name, callsign, vehicles(id, archived))),
         treatment_detail, treatment_notes, on_site_patrol,
         shared_treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id)
     """.trimIndent()

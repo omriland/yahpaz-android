@@ -130,6 +130,24 @@ class TreatedPlatesTest {
     }
 
     @Test
+    fun vehicleTitleStartsWithTheManufacturer() {
+        assertEquals("מאזדה 3 · לבן", treatedVehicleTitle("מאזדה יפן", "3", "לבן"))
+        assertEquals("TOYOTA COROLLA", treatedVehicleTitle("TOYOTA", "TOYOTA COROLLA", null))
+        assertEquals("סאנגיונג", treatedVehicleTitle("סאנגיונג ד.קור", null, null))
+        assertEquals("REXTON · שחור", treatedVehicleTitle(null, "REXTON", "שחור"))
+        assertEquals(null, treatedVehicleTitle(null, null, null))
+    }
+
+    @Test
+    fun typedPlateIsLookedUpOnlyWhenItCanBeAWholeYellowNumber() {
+        assertEquals(false, canLookUpTypedPlate(PlateType.YELLOW, "1234"))
+        assertEquals(true, canLookUpTypedPlate(PlateType.YELLOW, "1234567"))
+        assertEquals(false, canLookUpTypedPlate(PlateType.MILITARY, "1234567"))
+        assertEquals(TypedPlateCheck.Idle, typedPlateAnswer("12345", null))
+        assertEquals(TypedPlateCheck.NotFound, typedPlateAnswer("1234567", null))
+    }
+
+    @Test
     fun setLeftWhereKeepsInternalSpaces() {
         val plates = listOf(TreatedPlate(plateNumber = "12-345-67"))
         val next = setTreatedPlateLeftWhere(plates, plateDigitsKey = "1234567", leftWhere = "חניון גרר")

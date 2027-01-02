@@ -76,6 +76,7 @@ class MineInboxTest {
         assertEquals("השלמת התיעוד שלי", mineFillCtaLabel(ParticipationStatus.PENDING))
         assertEquals("המשך התיעוד", mineFillCtaLabel(ParticipationStatus.IN_PROGRESS))
         assertNull(mineFillCtaLabel(ParticipationStatus.DONE))
+        assertEquals("עריכת הדיווח", mineFillCtaLabel(ParticipationStatus.DONE, finishedEditable = true))
     }
 
     @Test

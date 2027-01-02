@@ -13,6 +13,28 @@ data class PlateLookupHit(
     val manufacturer: String? = null,
 )
 
+/** A yellow plate of this many digits can already be a whole number. Shorter ones are old and rare. */
+private const val USUAL_PLATE_DIGITS = 7
+
+/** What the registry says about a number that is still being typed. */
+sealed interface TypedPlateCheck {
+    /** Nothing to say: no full number yet, or a plate type the registry does not have. */
+    data object Idle : TypedPlateCheck
+    data object Checking : TypedPlateCheck
+    data object NotFound : TypedPlateCheck
+    data class Found(val vehicle: PlateLookupHit) : TypedPlateCheck
+}
+
+fun canLookUpTypedPlate(type: PlateType, typed: String): Boolean =
+    type == PlateType.YELLOW && plateInputError(type, typed) == null
+
+/** No answer for a short number only means that the person is still typing it. */
+fun typedPlateAnswer(typed: String, hit: PlateLookupHit?): TypedPlateCheck = when {
+    hit != null -> TypedPlateCheck.Found(hit)
+    plateDigits(typed).length < USUAL_PLATE_DIGITS -> TypedPlateCheck.Idle
+    else -> TypedPlateCheck.NotFound
+}
+
 /** Strips non-digits then parses as Int (leading zeros drop via Int). */
 fun plateLookupMispar(plate: String): Int {
     val digits = plate.filter { it.isDigit() }

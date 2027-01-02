@@ -1,5 +1,6 @@
 package com.yahpz.responder
 
+import com.yahpz.domain.EDIT_FINISHED_REPORT_LABEL
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -556,12 +557,20 @@ private fun EventDock(
     val gaps = lead.fillable
     if (gaps.isNotEmpty()) {
         val title = if (gaps.size == 1) leadFillActionName(gaps) else "השלמת ${gaps.size} פרטים"
-        ActionDock { PrimaryButton(title, { onFillLead(gaps) }, icon = YzIcons.Edit, large = true) }
+        ActionDock {
+            if (event.canEditFinishedReport(ui.userId)) SavedReportLine(onEdit = { actions.fill(event.id) })
+            PrimaryButton(title, { onFillLead(gaps) }, icon = YzIcons.Edit, large = true)
+        }
+        return
+    }
+    if (event.canEditFinishedReport(ui.userId)) {
+        ActionDock { SavedReportLine(onEdit = { actions.fill(event.id) }) }
         return
     }
     val reportLabel = event.fillCtaLabel(ui.userId)?.takeIf { event.releasedToResponders() } ?: return
     val asked = progress?.asked.orEmpty()
-    ActionDock {
+    val isOwnDraft = !event.isShiftBorn && ui.userId?.let(event::ownParticipation) == ParticipationStatus.IN_PROGRESS
+    ActionDock(summary = DRAFT_NOT_SENT_NOTE.takeIf { isOwnDraft }) {
         PrimaryButton(
             title = if (asked.isEmpty()) reportLabel else progress?.actionName ?: reportLabel,
             onClick = {
@@ -571,6 +580,19 @@ private fun EventDock(
             large = true,
         )
     }
+}
+
+private const val DRAFT_NOT_SENT_NOTE = "הטיוטה נשמרה. הדיווח עוד לא נשלח."
+
+/** The person's own report is in. It says so first, and still lets them correct it. */
+@Composable
+private fun SavedReportLine(onEdit: () -> Unit) = Row(
+    Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    StatusLine(WorkStatus(REPORT_SAVED_AND_SENT, StatusTone.DONE, YzIcons.Check), Modifier.weight(1f))
+    YzButton(EDIT_FINISHED_REPORT_LABEL, onEdit, look = ButtonLook.OUTLINE, icon = YzIcons.Edit, small = true)
 }
 
 /** Opens the first map app that takes one of [uris]. False when none does. */

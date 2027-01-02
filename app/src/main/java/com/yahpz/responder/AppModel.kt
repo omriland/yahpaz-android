@@ -1614,8 +1614,26 @@ class AppModel : ViewModel() {
     suspend fun saveFill(request: FillSaveRequest): String? {
         val ticket = fillWriteLedger.takeTicket()
         val error = surviveNavigation(fillWriteMutex) { writeFill(request, ticket) }
-        if (error == null) viewModelScope.launch { reloadEvents() }
+        if (error == null) {
+            viewModelScope.launch { reloadEvents() }
+            // A lead's event page reads the unit's lists, not their own.
+            if (_state.value.canManageUnit) viewModelScope.launch { reloadUnitEvents() }
+        }
         return error
+    }
+
+    /** Every list shows the saved report at once; the reload that follows can be slow or fail. */
+    private fun showOwnReportSaved(assignmentId: String, complete: Boolean) {
+        val savedAt = Instant.now().toString()
+        fun List<EventListItem>.saved() = map { it.withOwnReportSaved(assignmentId, complete, savedAt) }
+        _state.update {
+            it.copy(
+                events = it.events.saved(),
+                unitEvents = it.unitEvents.saved(),
+                myActiveUnitEvents = it.myActiveUnitEvents.saved(),
+                myActivePinnedEvents = it.myActivePinnedEvents.saved(),
+            )
+        }
     }
 
     /** Saves in the background when the text differs from the server's. True when something was written. */
@@ -1649,6 +1667,7 @@ class AppModel : ViewModel() {
             return error
         }
         fillWriteLedger.saved(fill.assignmentId, request.draft, ticket, finished = request.complete)
+        showOwnReportSaved(fill.assignmentId, request.complete)
         if (request.complete) {
             FillDraftStore.clear(fill.assignmentId)
         } else {
